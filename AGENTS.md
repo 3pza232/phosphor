@@ -1,0 +1,33 @@
+# 卡带开发入口
+
+在仓库开发卡带时，源码位于 `package/carts/<id>/`。
+构建时同步到运行目录，直接修改运行副本会让同步工具跳过该目录。
+
+## 新建与运行
+
+以下命令从仓库根运行。示例用已有的 `build-release`，可换成自己的构建目录。
+首次构建可用 `cmake --preset dev -B build-release` 和 `cmake --build build-release`。
+新卡带用未占用的英文小写 id，已有卡带跳过生成步骤。
+
+```powershell
+./build-release/phosphor.exe --new package/carts/mygame
+cmake --build build-release
+Set-Location build-release
+./phosphor.exe --cart carts/mygame
+./phosphor.exe --check-cart carts/mygame
+python ../tools/cart_smoke.py --cart mygame
+```
+
+## 最小可玩闭环
+
+- 阅读 [开发指南](docs/devkit.md)、[格式](docs/cart-format.md) 与
+  [接口注解](package/devkit/phos.lua)。从 [潮汐邮差](package/carts/tidepost/) 可看到完整的小型回合制范例。
+- 规则模块只接收状态和动作。输入、音频、存档放入口，渲染只读状态。
+  随机事件用宿主提供的随机源，动画按 dt 推进。
+- 用 `phos.color` 取色。语义色与混色需要 API 8。按键名从 `phos.input.key_name` 获取。
+  同时检查默认主题和 inkstone、中英文长标签、失败与重开界面。
+- 用 `phos.observe` 暴露可断言的局面、目标和结果。用真实输入验证至少一次完整对局。
+  [控制通道示例](tools/tidepost_smoke.py) 演示隔离存档、按键、重载与断言。
+  不连续的数字键序列化后可能变成字符串，跳关存档用显式字符串键。
+- 新增卡带会改变卡带架。先跑 `python ../tools/shell_golden.py`，确认差异后再
+  用 `--write` 更新并审查 diff。单卡验证后执行 `python ../tools/run_checks.py`。
