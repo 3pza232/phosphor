@@ -8,7 +8,7 @@ namespace phos {
 
 /// 主机显示与 CRT 参数（S1 阶段七从 App 抽出的纯状态部分）：
 /// 持有三块显示面（screen/base/chrome）与当前 CRT 参数。
-/// 合成调用仍走 Display::present，Renderer/窗口交互仍由 App 执行——本类不依赖 render 层。
+/// 合成调用仍走 Renderer::present，Renderer/窗口交互仍由 App 执行——本类不依赖 render 层。
 class DisplayState {
 public:
     /// 三块面（卡带纹理视图 / 合成前底图 / 主机 chrome）与合成顺序，见 core/display.hpp

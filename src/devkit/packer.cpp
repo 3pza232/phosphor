@@ -1,7 +1,7 @@
 #include "devkit/packer.hpp"
 
 #include "cart/cart_files.hpp"
-#include "cart/cart_info.hpp"
+#include "core/cart_info.hpp"
 #include "cart/cartridge.hpp"
 
 #include <miniz.h>

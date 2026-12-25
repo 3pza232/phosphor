@@ -5,25 +5,11 @@
 
 namespace phos {
 
-class Renderer;
-struct FrameView;
-
-/// 主机显示面：三块字符网格 + 它们的合成顺序。**集中一处**，因为三者本是同一件事的三面：
-///   * `screen` —— 卡带纹理视图（底层 + 各图层的**文本**合成，一格一个字形）；文本导出与
-///     agent 读的就是它
-///   * `base`   —— 图层合成**之前**的那一帧（壳 + 卡带画的世界）；有图层的卡带渲染走它
-///   * `chrome` —— 主机 chrome（侧栏分隔线等）：画在**所有图层之上**，否则会被卡带世界盖住
-///
-/// 合成参数由 `core/composition.hpp` 的 `compose_frame` 统一给出；本单元不碰
-/// `HostContext`/API 层——于是它是纯展示单元，不反向依赖上层。
+/// 显示数据由 compose_frame 组装，窗口和离屏截图共享同一份合成参数。
 struct Display {
-    Screen screen;
-    Screen base;
-    Screen chrome;
-
-    /// 把一帧的组成合成到窗口：底（有层用 base）→ 逐层叠画 → chrome。
-    /// 组成由 compose_frame（core/composition.hpp）统一给出，顺序与离屏截图同源。
-    void present(Renderer& renderer, const FrameView& view) const;
+    Screen screen;  // 文本读回与无图层画面
+    Screen base;    // 合成前底图
+    Screen chrome;  // 主机顶层装饰
 };
 
 } // namespace phos

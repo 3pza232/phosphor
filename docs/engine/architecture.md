@@ -34,9 +34,8 @@
 > 图中 `core` 一行只指 core 自己的单元（`screen` / `surface` / `input` / `text` /
 > `audio` / `crt` / 旧 `core/ui` 原语 …），它们不得向上 include。
 >
-> `render` 消费 core 的 `Screen` / `CrtParams`（render → core），`core/display` 又调用
-> `Renderer`：两者在文件级**互相依赖**；门禁对这对方向都放行（不把 `render` 当作 core 的上层），
-> 收口方向见「演进预留」。
+> `Display` 持有三块字符网格。`core/composition` 生成 `FrameView`，
+> `Renderer::present` 在 `render/present.cpp` 中按顺序绘制。core 不依赖 render。
 >
 > `ui` 只**向下**依赖 `core/`（Screen / Surface / Text / Color）；`shell` 与 `api` 是它的
 > 消费者（外壳界面与卡带的 `phos.ui.render` 共用同一实现）。
@@ -44,45 +43,26 @@
 > `net` 只**向下**依赖 `core/`（日志 / JSON）与 `platform/socket`；`api/net_api` 向上把
 > `net` 包成 `phos.net`。设计见 `networking.md`。
 
-**依赖约束（本文件描述现状与设计意图，不是立法）：**
+### 允许的直接依赖
 
-> 这些约束的**目的是让改动便宜**：换渲染后端、换脚本引擎、把某个模块抽出去时，代价被限制在一个文件夹内。
-> 判断标准是"哪种做法更满足这些约束"，而非"哪种做法更符合本文档"。出现更满足约束的设计时，改动设计与本文档；
-> 不允许的是**代码与本文档互相不一致**却没人发现。因此每条都写成可机械核查的形式。
+`tools/check_includes.py` 的 `DEPS` 是跨模块依赖清单。检查覆盖源码直接引用，包括相对路径。
+脚本不展开宏和传递包含，也不验证对象的运行时所有权。
 
+| 模块 | 可引用的其他项目模块 |
+|---|---|
+| core | 无 |
+| agent、platform、render、ui | core |
+| shell | core、ui |
+| net | core、platform |
+| cart、pack | core、api |
+| api | core、cart、net、ui |
+| devkit | api、cart、core、pack、ui |
+| app、程序入口 | 全部 |
 
-1. **依赖方向向下**。组装层 `app/` 是**唯一**允许知道全部层的模块（它是顶层，不参与
-   "下层"排序）；其余模块一律不得 include `app/`。禁止表与 `tools/check_includes.py`
-   逐条对应，可机械核查：
-   - `core/` 不得 include `api/` / `cart/` / `pack/` / `shell/` / `agent/` / `net/` / `app/`
-   - `render/` 不得 include `shell/` / `api/` / `cart/` / `pack/` / `agent/` / `net/` / `app/`
-   - `shell/` 不得 include `cart/` / `pack/` / `agent/` / `net/` / `app/`（现存 4 处
-     `cart/` include 在门禁白名单内，原因与 TODO 写在那里）
-   - `ui/` 不得 include `shell/` / `api/` / `render/` / `cart/` / `pack/` / `agent/` / `net/`
-     （新层，门禁尚未覆盖，见「ui」一节）
-   跨层向上通信用回调/接口注入。`core` 与 `render` 互相 include（`Screen` / `Renderer`），
-   门禁对这对方向都放行——收口见「演进预留」。
-2. **Lua 类型只出现在 `api/`、`cart/`、`pack/`、`devkit/`**：前两者是 Lua 的宿主（装载并运行脚本），
-   第三个要核对注解与实现。`core/`、`render/`、`shell/`、`ui/`、`app/`、`platform/` 出现
-   `sol.hpp` / `lua.hpp` 即违规（`app/` 可以 include `cart/` 这类宿主头，但自己不直接碰 sol）
-3. **OpenGL 只出现在 `render/` 与 `platform/window.cpp`**：前者是渲染后端，
-   后者创建上下文并加载函数指针。其他模块出现 `glad.h` 即违规
-4. `cart/`、`pack/`、`agent/` 三者互不依赖，都只依赖 `core/`；把脚本里的表读成引擎类型、
-   装配脚本沙箱或读本地化字段时，可复用 api/ 的纯宿主辅助：`api/lua_value.hpp`（值读取：
-   `{r,g,b}` → `Color`）、`api/lua_guard.hpp`（预算 / print 重定向）、`api/lua_sandbox.hpp`
-   （沙箱底线 + manifest 本地化字段读法）——规则只写一份。
-   **现状有两处例外**（已知债务，清单只减不增）：
-   - `agent/cart_json.hpp` include `cart/cartridge.hpp`，实际只用 `CartInfo`（纯数据）——
-     改 include `cart/cart_info.hpp` 即可断开，或把 `cart_json` 移进 `cart/`
-   - `pack/pack.cpp` include `api/lua_sandbox.hpp`：内容包脚本与卡带/清单共用同一套沙箱底线
-     与本地化字段读法（`api/lua_guard.hpp` 原本已在用）
-5. 第三方库 include 只允许出现在对应封装模块内，禁止散布全工程
-
-`tools/check_includes.py` 机械核查第 1–3、5 条（core / render / shell 的禁止表、Lua、OpenGL）；
-第 4 条（`cart` / `pack` / `agent`）与 `ui/` 的方向检查尚未进门禁，按上面的清单人工守。
-
-若某条约束已经不成立，可以改代码去满足它（当它确实更优），
-也可以改本章去记录新的现状（当新做法确实更满足约束）——两者都可以，含糊其辞地留着不行。
+Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 platform/window.cpp。
+卡带脚本装配和 Lua 注册仍存在 cart 与 api 的双向依赖，替换脚本运行时时需同时调整两者。
+卡带元数据和存档容量限制分别在 `core/cart_info.hpp`、`core/save_limits.hpp` 定义。
+主机和测试链接同一组静态库 `phos_core`、`phos_ui`、`phos_shell`，这三个目标不引入 Lua 头。
 
 ## 二、模块职责
 
@@ -102,35 +82,28 @@
 |------|------|------|
 | `pack/ContentLibrary` | 内容包"有什么、选中哪个"（皮肤/色板/开机动画/音效），含扫描、按 id 定位、由主题解析色板 | 纯数据 + 扫描；App 只负责把选中项**应用**出去（要动渲染/音频） |
 | `App::CartTiming` | 卡带逐帧耗时（update / draw / 峰值 / 图层合成） | 纯数据；换卡 / 拔卡一次 `reset()` |
-| `Display` | 三块显示面（`screen` / `base` / `chrome`）与合成顺序（`present`） | 只依赖 core 与 `Renderer`（向下），**不吃 `HostContext`**，故是纯展示单元 |
+| `Display` | 屏幕、合成底图和顶层装饰 | 只保存字符网格 |
 | `App::AgentSession` | agent 控制通道的**会话语义**（单步推进 / 待回包的请求 / 注入按键的定时释放） | 纯数据；与通道的 I/O（`ControlChannel`）分开 |
 | `SoundState` | 事件音优先级/播放、采样解码缓存、音量应用 | sound_index/config 持久化仍归 ContentLibrary/App；不依赖 HostContext |
 | `TapeGlue` | 磁带码视图与存档交互胶水：save_of/open/import/apply_save_dir | 界面状态机/绘制仍在 shell/tape_view；--save-dir 覆盖只赋值 |
 | `BootSequence` | 开机已过时间/目标时长/完成判定（start 内 0.5s 下限） | 脚本装载/回退、模式切换、Esc 跳过仍归 App |
 | `DisplayState` | 三块显示面（screen/base/chrome）与 CRT 当前参数；resize/reset_chrome/apply_crt 纯状态部分 | present/Renderer/窗口尺寸仍由 App 调用；不依赖 render 类型 |
 | `AgentController` | agent 命令语义与状态：21 分支分发、40+ 字段状态快照、单步/取消/frame.read 会话胶水、观察 JSON | 协议 I/O 在 `agent/ControlChannel`；App 只构造 AgentServices 回调并采集 AgentState；DebugConsole 生命周期仍归 App |
-| `ShelfPlayback` | 架子包脚本与动画时钟：`reset/load/tick/draw/active` | Shell 画家/配置/packs 仍归 App；不持有回退策略 |
+| `ShelfPlayback` | 卡带架脚本和独立时钟 | 独立的 HostContext 同步显示参数，脚本失败时局部复位 |
 | `FontState` | 字体方案状态与加载：方案表/名字列表/当前字体链/声明字号与 min-max；`scan/load_chain/effective_px/clamp_px` | 只注入字体目录与配置值，不碰 Renderer/Window；字号=窗口尺寸仍归 App |
-| `HostCartBinding` | 卡带会话在 `HostContext` 上的 RAII 绑定：持有 `unique_ptr<Cartridge>`，构造挂入口、析构先清 HostContext 再销毁卡带 | 只依赖 `HostContext` + 回调；清理本体在 `App::unbind_host_cart`；开机/架子脚本仍由 App 持有（生命周期不重叠） |
+| `HostCartBinding` | 持有游戏卡带，开机脚本由 App 持有 | 替换和销毁时先调用 HostContext::reset_script，再清理通知与音频标志 |
+| `SaveCatalog` | 枚举、删除存档和导出磁带码 | 只接收存档目录，通过回调提供给 Shell |
 
-**判据**：一个关切若"只依赖 core/ 或同层、且不含设备副作用"，就抽成独立单元；若它需要反过来
-调用 App 的大量行为（卡带生命周期、控制通道命令分发），则先给它一个**注入式窄接口**
-（回调/接口，见第一节"跨层向上通信用回调/接口注入"）再抽；直接传 `App&` 相当于换个
-位置的上帝对象。`HostContext` 是 API 层与 App 的共享上下文，按设计就是聚合，不强行收窄。
-其中**脚本字段**（cart / cart_info / save / scenes / UI 态）的生命周期由 `HostCartBinding` 表达，卡带对象本身也归它所有；新子系统不要直接改这些字段，也不要再持有 `Cartridge` 指针。
-
-**第五步的结论：卡带生命周期 / 音频事件 / 控制命令分发不外抽。** 它们要动 shell / audio /
-net / input / host / control 多个协作者、且依赖 `HostContext`（api 层），而 `cart/` 按第一节
-第 4 条只能依赖 `core/`——硬抽要么违反分层、要么造一个"换位置的上帝对象"。它们本就是**组装点**
-（`App`）的职责。其中**纯的那部分照抽**：卡带架排序已收进 `cart/cart_info.hpp` 的
-`order_by_recent`（纯函数、可单测）。
+`App` 协调跨子系统的生命周期，向界面和控制通道注入操作回调。
+`HostContext::reset_script` 统一解除脚本引用，清空动作映射、输入焦点、待激活控件和 UI 快照。
+宿主服务与设备对象保留到主机关闭。卡带架排序使用 `core/cart_info.hpp` 的 `order_by_recent`。
 
 ### core —— 核心层
 
 | 单元 | 职责 |
 |------|------|
 | `Screen` | 字符网格：游戏画面的**逻辑抽象**，与渲染完全解耦 |
-| `Display` | 三块显示面（卡带纹理视图 `screen` / 合成前底图 `base` / 主机 chrome `chrome`）与它们的合成顺序（`present`） |
+| `Display` | 三块显示面（卡带纹理视图 `screen` / 合成前底图 `base` / 主机 chrome `chrome`），合成顺序由 `compose_frame` 描述 |
 | `Surface` | 网格上的一块**可写矩形**（内容区 / 侧栏面板 / 卡带绘制区域）：越界裁剪、透明底、宽字符占格的**唯一一份规则** |
 | `Input` | 统一输入队列。物理键盘与 agent 注入在此汇流（**没有手柄支持**），消费者无从分辨来源 |
 | `Audio` | 音频子系统：软件混音（波形/包络/扫频/噪声/音序器/采样），三层音量 |
@@ -424,8 +397,6 @@ PHOSPHOR/
 - 渲染后端抽象（**目标，未做**）：当前是具体的 `Renderer` 类，直接绑定 OpenGL 与内联
   shader；对外只有 `draw(Screen)` / `draw_layers` / `draw_overlay` / `read_frame` 这类
   网格级方法，没有"后端接口"这一层抽象。换 Vulkan 需先把"网格 → 顶点 / 纹理"的中间层抽出来
-- 分层收口：字体枚举已下沉 `core/font_files`，`pack` 保留 `FontScheme` 扫描（第一节第 4 条；`cart` ↔ `api` 头文件环已在 M0 断开）；`render/font` 不再保留目录枚举入口（`app/app_settings.cpp` 的方案兜底也直接用 `core/font_files`）；
-  `core/display` 对 `Renderer` 的调用改为注入窄接口或移出 core，解除 core ↔ render 互依
 - API 注册表开放：为主机插件（Lua Plugin）预留
 - Input 多源已完成于架构期（agent 需求倒逼），不得退化为直接读 GLFW
 - 控制通道协议版本号从 v1 开始携带，便于日后兼容演进

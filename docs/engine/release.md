@@ -1,11 +1,11 @@
 # 发布检查
 
 > 开发门禁是 `tools/run_checks.py`（每次提交跑）；这里是**发布前**的硬检查与人工项。
-> 一条命令：`python tools/release_check.py`（在仓库根或 `build/` 下均可）。
+> 在仓库根执行 `cmake --preset dev`、`cmake --build --preset dev`，再执行 `python tools/release_check.py --build build-dev`。验收后用 `python tools/package_release.py --build build-dev` 打包同一份可执行文件。
 
 ## 自动检查（release_check.py）
 
-- 构建产物存在（`build/phosphor.exe`、`build/phosphor_tests.exe`）。
+- 构建产物存在（`phosphor.exe`、`phosphor_tests.exe` 均在指定构建目录中）。
 - `--version` 可读，且当前版本出现在 `CHANGELOG.md`。
 - 工作树干净（`--allow-dirty` 可跳过）。
 - 14 项无头门禁、`--check-api`、`--check-packs --root package`、文本基线、像素基线。
@@ -15,10 +15,10 @@
 
 | 配置 | 命令 | 说明 |
 |---|---|---|
-| Release（发行） | `cmake --preset release && cmake --build --preset release` | 产物在 `build/`，可直接分发 |
+| Release（发行） | `cmake --preset release && cmake --build --preset release` | 产物在 `build/`，供本地运行，无测试目标 |
 | Dev（测试） | `cmake --preset dev` | 开测试目标、带调试信息 |
 | Sanity（容器断言） | `cmake --preset sanity` | Release + PHOSPHOR_SANITY：容器边界断言/栈保护，慢 |
-| 干净重建 | 删 `build/` 后重跑 release | 验证内容同步（carts/docs/theme/devkit/mods） |
+| 干净重建 | 用 `cmake --preset dev -B build-clean` 在新目录构建 | 验证内容同步（carts/docs/theme/devkit/mods） |
 | Debug（断言） | `cmake --preset debug && cmake --build --preset debug` | `build-debug/`：NDEBUG 关掉、assert 生效，跑一遍单测/门禁 |
 
 发布目录必须包含：`phosphor.exe`、`carts/ theme/ devkit/ mods/ docs/`、`lib*.dll`（如有）；打包见下节。

@@ -29,16 +29,16 @@ def run(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProc
 def find_build(explicit: str | None) -> Path:
     if explicit:
         return Path(explicit).resolve()
-    for name in ("build", "build-release", "build-ci"):
+    for name in ("build-dev", "build-ci", "build", "build-release"):
         candidate = REPO / name
-        if (candidate / "phosphor.exe").is_file():
+        if all((candidate / f).is_file() for f in ("phosphor.exe", "phosphor_tests.exe")):
             return candidate
     return REPO / "build"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="PHOSPHOR 发布前检查")
-    parser.add_argument("--build", help="构建目录（默认自动找 build/）")
+    parser.add_argument("--build", help="构建目录（默认优先查找 build-dev/ 和 build-ci/ 的完整测试构建）")
     parser.add_argument("--allow-dirty", action="store_true", help="允许工作树有未提交改动")
     args = parser.parse_args()
 
@@ -96,7 +96,7 @@ def main() -> int:
     if failures:
         print(f"结果：{len(failures)} 项失败：{', '.join(failures)}")
         return 1
-    print("结果：可以发布（硬检查全过；性能/像素基线为报告项）")
+    print("结果：可以发布（硬检查全过；性能预算为报告项）")
     return 0
 
 

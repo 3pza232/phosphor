@@ -55,9 +55,9 @@ cmake --build --preset release
 ```
 
 依赖已随仓库放在 `extern/`（glfw / lua / miniz / sol2 / imgui / stb / miniaudio），
-不需要额外安装。构建后 `build/` 就是可直接分发的运行包。
+不需要额外安装。构建后可以从 `build/` 直接运行。分发请使用 `tools/package_release.py` 生成的 ZIP，避免混入本机存档和配置。
 
-构建**默认不产出** `phosphor_tests`（纯逻辑单元测试）——`build/` 同时当发行目录用，
+构建**默认不产出** `phosphor_tests`（纯逻辑单元测试）——该目录用于本地运行，
 不该混进测试产物。要跑单元门禁就用 `dev` preset（产出独立目录 `build-dev/` 与测试目标）：
 
 ```bash
@@ -128,7 +128,7 @@ cmake --preset debug            # build-debug/：Debug + 测试目标（assert �
 | `docs/engine/` | 引擎实现文档：分层 / 代码规范 / 绘制模型 / 图层 / 联机 / 现状体检 / 演进路线（**不随发行包发布**） |
 | `tools/` | 开发脚本（自测、演示、构建期同步） |
 | `tests/` | C++ 纯逻辑单元测试（`phosphor_tests` 目标；由 `run_checks.py` 的 unit 门禁调用） |
-| `build/` | 构建产物，**同时就是可直接分发/试玩的运行目录**：`carts/ devkit/ theme/ mods/ saves/ docs/` 与 exe 同级，全部是真实文件（不含任何路径联接） |
+| `build/` | 构建产物，本地运行目录：`carts/ devkit/ theme/ mods/ saves/ docs/` 与 exe 同级，全部是真实文件（不含任何路径联接） |
 
 ## 文档
 

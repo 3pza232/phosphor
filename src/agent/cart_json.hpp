@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cart/cartridge.hpp"
+#include "core/cart_info.hpp"
 
 #include <string>
 #include <vector>

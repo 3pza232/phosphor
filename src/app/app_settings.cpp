@@ -131,9 +131,7 @@ void App::apply_shelf(int select) {
 
     // 先卸下旧包脚本（连同它留下的 host 指针），并收回画家：新选择可能是内置样式，
     // 也可能加载失败——两种情况下内容区都必须能立即回退
-    const bool had_script = shelf_playback_.active();
     shelf_playback_.reset();
-    if (had_script) clear_host_cart();
     shell_.set_shelf_painter({});
 
     if (select == 0) {
@@ -188,7 +186,6 @@ void App::draw_shelf_content(Screen& screen, const ui::Rect& content, const Shel
     // 本帧报错：收回脚本、清画家，并**当帧**回退内置样式（不留半张脸）
     log::warn("shelf script draw failed, falling back to built-in: " + error);
     shelf_playback_.reset();
-    clear_host_cart();
     shell_.set_shelf_painter({});
     shelf::draw_builtin(screen, content, view, style);
 }

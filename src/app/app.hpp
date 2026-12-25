@@ -70,17 +70,8 @@ private:
     void load_cart(int index);
     void load_cart_path(const std::string& path);
     void eject_cart();
-    /// 结束当前宿主脚本会话并清空 HostContext 的脚本态（幂等）。正常路径走 RAII 绑定：
-    /// 已有 script_binding_ 时 reset() 它，由 HostCartBinding 析构统一清理；没有绑定对象时
-    /// （架子包的装配在 app_settings，尚未接入绑定）直接走 unbind_host_cart()。
-    /// **新代码优先用 arm_script_binding + 绑定 reset**，不要再在这里加手工清理点
     void clear_host_cart();
-    /// 脚本态清理的**唯一实现**：清空 HostContext 里指向脚本的字段与随脚本存在的 UI 态，
-    /// 并清 toast、复位场景音频标志。由绑定析构或兼容入口调用，不要在别处内联复制一份
-    void unbind_host_cart();
-    /// 武装一次宿主脚本会话并**移交**脚本对象：绑定接管 cart 的所有权（nullptr = 没有
-    /// 脚本对象，如内置开机自检）。已在会话中时在同一会话内换脚本对象（重载 / 开机期插卡），
-    /// 不重置 UI/toast 态。于是"重置绑定" = 清 HostContext + 销毁卡带，App 不再单独 reset 卡带
+    /// 开机脚本由 App 持有，此时传空指针，只绑定宿主状态。
     void arm_script_binding(std::unique_ptr<Cartridge> cart);
     /// 当前卡带：由 script_binding_ 持有（无卡带 / 开机 / 架子会话时为 nullptr）。
     /// 调用点自己判空；const 方法也可调用（访问器只是转发，不转移所有权）
@@ -134,9 +125,6 @@ private:
 
     // 存档管理（Shell 只做视图，App 注入数据与文件操作）
     void bind_save_hooks();
-    std::vector<save::Entry> scan_saves() const;
-    bool delete_save(const save::Entry& entry);
-    bool read_save_code(const save::Entry& entry, std::string& cart_name, std::string& code);
 
     // 按键重绑定（Shell 只做视图；App 持有映射并写 config / 开 Window 捕获）
     void bind_control_hooks();

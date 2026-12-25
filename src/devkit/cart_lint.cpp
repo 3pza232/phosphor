@@ -1,7 +1,7 @@
 #include "devkit/cart_lint.hpp"
 
 #include "cart/cart_files.hpp"
-#include "cart/cart_info.hpp"
+#include "core/cart_info.hpp"
 #include "cart/cartridge.hpp"
 
 #include <algorithm>

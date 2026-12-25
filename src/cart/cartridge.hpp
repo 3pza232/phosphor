@@ -1,7 +1,7 @@
 #pragma once
 
 #include "cart/cart_files.hpp"
-#include "cart/cart_info.hpp"
+#include "core/cart_info.hpp"
 #include "cart/save_store.hpp"
 #include "cart/scene.hpp"
 #include "core/defaults.hpp"

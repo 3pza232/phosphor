@@ -2,8 +2,8 @@
 
 #include "app/tape_glue.hpp"
 #include "cart/cart_scanner.hpp"
-#include "cart/cart_info.hpp"
-#include "cart/save_store.hpp"
+#include "core/cart_info.hpp"
+#include "app/save_catalog.hpp"
 #include "core/composition.hpp"
 #include "core/effects.hpp"
 #include "core/log.hpp"
@@ -46,24 +46,6 @@ std::string screenshot_file_path() {
     return std::string("screenshots/") + stamp + ".png";
 }
 
-/// 存档文件的修改时间 → 界面展示串（本地时区；文件时钟与系统时钟在 C++17 只能近似换算）
-std::string format_file_time(std::filesystem::file_time_type time) {
-    using namespace std::chrono;
-    const auto delta = time - std::filesystem::file_time_type::clock::now();
-    const auto system_time =
-        system_clock::now() + duration_cast<system_clock::duration>(delta);
-    const std::time_t seconds = system_clock::to_time_t(system_time);
-    std::tm local{};
-#ifdef _WIN32
-    localtime_s(&local, &seconds);
-#else
-    localtime_r(&seconds, &local);
-#endif
-    char stamp[24];
-    std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M", &local);
-    return stamp;
-}
-
 } // namespace
 
 int App::run(const CliOptions& opts) {
@@ -71,7 +53,6 @@ int App::run(const CliOptions& opts) {
     if (opts.recent) recent_path_ = *opts.recent;
     config_ = load_config(config_path_);
     init_agent_services();  // 控制通道的窄接口：动作回调 + 状态快照
-    bind_save_hooks();      // 存档管理屏的数据/删除钩子（Shell 只做视图）
     input_bindings_ = config_.input_bindings;
     bind_control_hooks();   // 按键重绑定：映射保存 + Window 捕获开关
 
@@ -153,6 +134,7 @@ int App::run(const CliOptions& opts) {
     headless_ = opts.headless;
     control_port_ = (opts.control && *opts.control > 0) ? *opts.control : 0;
     TapeGlue::apply_save_dir(host_, opts.save_dir);  // 工具脚本用它隔离真实存档
+    bind_save_hooks();
     if (opts.headless) host_.fps = kLogicFps;  // 无头模式没有真实渲染帧率，报逻辑帧率
 
     // 控制通道（agent 接口）：仅在显式请求时开启，且只监听本机回环地址
@@ -378,13 +360,11 @@ void App::tick_shell(Renderer* renderer, Window* window) {
     // 卡带架样式包：架子模式下每帧推进它的 update(dt)（可选）。内容区的绘制由 draw 阶段的
     // 回调完成——update 与 draw 落在同一逻辑帧，脚本看到的时间与画画用的时间才一致
     if (shelf_playback_.active() && shell_.mode() == ShellMode::shelf) {
-        host_.time += kLogicStep;  // 让包里的 phos.sys.time() 也随架子时钟走
         std::string error;
-        if (!shelf_playback_.tick(kLogicStep, error)) {
+        if (!shelf_playback_.tick(kLogicStep, host_, error)) {
             // 脚本出错：收回脚本并清掉画家，本帧起回退内置样式。必须留痕，不能静默半张脸
             log::warn("shelf script update failed, falling back to built-in: " + error);
             shelf_playback_.reset();
-            clear_host_cart();
             shell_.set_shelf_painter({});
         }
     }
@@ -572,11 +552,12 @@ void App::save_screenshot_shortcut() {
 }
 
 void App::bind_save_hooks() {
+    const SaveCatalog saves(host_.save_dir);
     shell_.set_save_hooks(
-        [this] { return scan_saves(); },
-        [this](const save::Entry& entry) { return delete_save(entry); },
-        [this](const save::Entry& entry, std::string& cart_name, std::string& code) {
-            return read_save_code(entry, cart_name, code);
+        [saves] { return saves.scan(); },
+        [saves](const save::Entry& entry) { return saves.remove(entry); },
+        [saves](const save::Entry& entry, std::string& cart_name, std::string& code) {
+            return saves.export_code(entry, cart_name, code);
         });
 }
 
@@ -596,65 +577,6 @@ void App::bind_control_hooks() {
             capture_next_key_ = false;
             captured_physical_key_.clear();
         });
-}
-
-std::vector<save::Entry> App::scan_saves() const {
-    std::vector<save::Entry> entries;
-    std::error_code ec;
-    if (!std::filesystem::is_directory(host_.save_dir, ec)) return entries;
-
-    for (const auto& item : std::filesystem::directory_iterator(host_.save_dir, ec)) {
-        if (!item.is_regular_file(ec)) continue;
-        const std::string name = item.path().filename().string();
-        // 命名规则：<id>.sav（槽 0）与 <id>.s{1..9}.sav；其余文件不认识，跳过
-        if (name.size() <= 4 || name.compare(name.size() - 4, 4, ".sav") != 0) continue;
-        std::string stem = name.substr(0, name.size() - 4);
-
-        save::Entry entry;
-        entry.slot = 0;
-        if (stem.size() >= 3 && stem[stem.size() - 3] == '.' && stem[stem.size() - 2] == 's' &&
-            stem.back() >= '0' && stem.back() <= '9') {
-            entry.slot = stem.back() - '0';
-            stem.resize(stem.size() - 3);
-        }
-        if (stem.empty()) continue;  // 只有 ".sav" 的文件不算存档
-
-        entry.cart_id = stem;
-        entry.path = item.path().string();
-        entry.bytes = std::filesystem::file_size(item.path(), ec);
-        if (ec) {
-            ec.clear();
-            entry.bytes = 0;
-        }
-        entry.modified = format_file_time(item.last_write_time(ec));
-        entries.push_back(std::move(entry));
-    }
-
-    std::sort(entries.begin(), entries.end(), [](const save::Entry& a, const save::Entry& b) {
-        if (a.cart_id != b.cart_id) return a.cart_id < b.cart_id;
-        return a.slot < b.slot;
-    });
-    return entries;
-}
-
-bool App::delete_save(const save::Entry& entry) {
-    std::error_code ec;
-    std::filesystem::remove(entry.path, ec);
-    if (ec) {
-        log::warn("save delete failed: " + entry.path + " | " + ec.message());
-        return false;
-    }
-    log::info("save deleted: " + entry.path);
-    return true;
-}
-
-bool App::read_save_code(const save::Entry& entry, std::string& cart_name, std::string& code) {
-    // 读码也走 SaveStore：坏档/旧格式的校验与升级逻辑不在界面层重复实现
-    SaveStore store;
-    if (!store.open(host_.save_dir, entry.cart_id, entry.slot)) return false;
-    cart_name = entry.cart_id;
-    code = store.export_code();
-    return true;
 }
 
 int App::run_windowed(const CliOptions& opts) {
@@ -785,11 +707,8 @@ int App::run_windowed(const CliOptions& opts) {
         // 窗口尺寸可能刚被"改字号 / 换主题"改过（handle_intent 在 advance 之后才 resize）：
         // present 前重新对齐帧缓冲尺寸，否则这一帧的视口仍是旧尺寸，画面会露出一条黑边
         renderer.set_framebuffer_size(window.framebuffer_width(), window.framebuffer_height());
-        // 底 + 逐层叠画 + 主机 chrome：组成由 compose_frame 一处决定，顺序收在 Display::present
-        const ui::Rect content{host_.content_x, host_.content_y, host_.content_w, host_.content_h};
-        display_state_.display().present(
-            renderer, compose_frame(display_state_.display(), host_.layers, content, playing(),
-                                    host_.panel_w > 0));
+        renderer.present(compose_frame(display_state_.display(), host_.layers, content_rect(), playing(),
+                                       host_.panel_w > 0));
         // frame.read 的读回点：本帧已画完、尚未 swap。放在调试台之前，
         // 读回的是卡带画面本身，不含仪表盘
         complete_frame_read(&renderer);

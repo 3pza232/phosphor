@@ -16,11 +16,7 @@ void App::handle_escape() {
         return;
     }
     if (in_boot()) {
-        mode_ = Mode::shelf;
-        script_binding_.reset();  // 先清 HostContext（跳过开机会话）
-        boot_script_.reset();     // 再销毁开机脚本
-        shell_.set_external_boot(false);
-        shell_.to_shelf();
+        end_boot();
         return;
     }
     if (playing()) {

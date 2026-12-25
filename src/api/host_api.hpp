@@ -96,23 +96,14 @@ struct HostContext {
     // 每次插卡由 App 重置，于是层随卡带生命周期
     LayeredScreen layers;
 
+    /// 解除脚本引用并清除该会话的输入映射和 UI 状态。
+    void reset_script();
+
     int panel_origin_x() const { return content_x + content_w - panel_w; }
 };
 
-/// 一次"宿主脚本会话"的 RAII 绑定（卡带 / 开机动画 / 卡带架样式包）。
-///
-/// 生命周期归属：HostContext 里的 `save` / `cart_files` / `cart_info` / `cart` / `scenes`
-/// 都指向当前脚本对象（Cartridge）——脚本装配时写入（`Cartridge::assemble`），脚本销毁前
-/// 必须置空，否则 API 层手里就是悬垂指针。清理本体在 `App::unbind_host_cart()`；
-/// 动作表（`input_actions`）由本对象在构造 / 析构 / 换脚本时清空。
-///
-/// **所有权**：卡带脚本对象由本对象持有（`std::unique_ptr<Cartridge>`）。于是"重置绑定"是一个
-/// 原子语义：先清 HostContext 的脚本字段，再销毁卡带——不存在"忘了单独 reset 卡带"这条路。
-/// 内置开机自检没有脚本对象，持 nullptr；开机动画 / 架子包脚本仍由 App 持有（生命周期与
-/// 卡带会话不完全重叠），本对象只负责清 HostContext。
-///
-/// 析构顺序是契约：先 on_release() 清 HostContext，再销毁 `cart_`。卡带（Lua state /
-/// 场景栈 / UI 态）析构期间，谁都不可能再从 HostContext 拿到它。
+/// 绑定卡带或开机脚本的宿主状态。替换、析构时先解绑，再通知 App，最后释放卡带。
+/// 开机脚本由 App 单独持有，卡带架使用自己的 HostContext。
 class HostCartBinding {
 public:
     /// 接管 cart 的所有权（可为 nullptr：没有脚本对象的会话）。
@@ -126,15 +117,10 @@ public:
     /// 当前卡带（不转移所有权；没有脚本对象时为 nullptr）
     Cartridge* cart() const { return cart_.get(); }
 
-    /// 同一会话内换脚本对象（重载 / 开机期间插卡）：先摘掉 HostContext 里指向旧对象的指针，
-    /// 再销毁旧对象、接管新的。会话级的 UI/toast 清理不在这里做——调用方按旧时点清
     void replace_cart(std::unique_ptr<Cartridge> cart);
 
 private:
-    /// 把 cart_ 的入口挂进 HostContext（`cart_files` 仍由 Cartridge::assemble 打开包时写入）
     void install_host_entries();
-    /// 只摘 HostContext 里指向脚本的 5 个指针（不动 toast / UI 态）
-    void detach_host_entries();
 
     HostContext& host_;
     std::unique_ptr<Cartridge> cart_;
@@ -142,7 +128,6 @@ private:
 };
 
 /// 向 Lua 沙箱注册 phos.* API（见 docs/api-reference.md）。
-/// 这是全工程唯一允许接触 Lua 的模块。
 void register_host_api(sol::state& lua, HostContext& host);
 
 /// 将色板写入已注册的 phos.color 表（切换主题时热更新）

@@ -607,16 +607,13 @@ void register_host_api(sol::state& lua, HostContext& host) {
 HostCartBinding::HostCartBinding(HostContext& host, std::unique_ptr<Cartridge> cart,
                                  std::function<void()> on_release)
     : host_(host), cart_(std::move(cart)), on_release_(std::move(on_release)) {
-    host_.input_actions.clear();  // 动作表属于脚本会话：新会话从空表开始
+    host_.reset_script();
     install_host_entries();
 }
 
 HostCartBinding::~HostCartBinding() {
-    // 顺序是有意的：先清 HostContext，再销毁卡带。卡带析构（Lua state / 场景栈 / UI 态）
-    // 期间不会再有人从 HostContext 拿到它
+    host_.reset_script();
     if (on_release_) on_release_();
-    host_.input_actions.clear();  // 动作表属于脚本会话，随会话结束清空
-    cart_.reset();
 }
 
 void HostCartBinding::install_host_entries() {
@@ -628,19 +625,26 @@ void HostCartBinding::install_host_entries() {
     host_.scenes = &cart_->scenes();
 }
 
-void HostCartBinding::detach_host_entries() {
-    host_.cart = nullptr;
-    host_.cart_info = nullptr;
-    host_.cart_files = nullptr;
-    host_.save = nullptr;
-    host_.scenes = nullptr;
+void HostContext::reset_script() {
+    cart = nullptr;
+    cart_info = nullptr;
+    cart_files = nullptr;
+    save = nullptr;
+    scenes = nullptr;
+    input_actions.clear();
+    cart_ui.screens.clear();
+    cart_ui_json.clear();
+    last_ui_screen = "cart";
+    last_ui_focus.clear();
+    pending_ui_focus.clear();
+    pending_ui_activate.clear();
 }
 
 void HostCartBinding::replace_cart(std::unique_ptr<Cartridge> cart) {
-    detach_host_entries();     // HostContext 先不再指向旧脚本
-    host_.input_actions.clear();  // 旧脚本的动作表不能跨重载/换卡存活
-    cart_ = std::move(cart);   // 旧脚本在此销毁
-    install_host_entries();    // 新脚本就位（assemble 还会写 cart_files 等）
+    host_.reset_script();
+    if (on_release_) on_release_();
+    cart_ = std::move(cart);
+    install_host_entries();
 }
 
 } // namespace phos

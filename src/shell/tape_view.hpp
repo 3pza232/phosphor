@@ -1,7 +1,7 @@
 #pragma once
 
-#include "cart/save_store.hpp"
 #include "core/input.hpp"
+#include "core/save_limits.hpp"
 #include "core/ui.hpp"
 #include "shell/messages.hpp"
 #include "ui/element.hpp"
@@ -58,7 +58,7 @@ public:
 private:
     std::string cart_;
     std::string code_;
-    static constexpr std::size_t kMaxChars = SaveStore::kMaxCodeChars;
+    static constexpr std::size_t kMaxChars = SaveLimits::kMaxCodeChars;
     Result result_ = Result::none;
     bool available_ = false;
     bool edit_ = false;  // true = 输入页，false = 查看页

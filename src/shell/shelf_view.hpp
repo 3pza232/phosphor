@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cart/cartridge.hpp"
+#include "core/cart_info.hpp"
 #include "core/screen.hpp"
 #include "core/ui.hpp"
 #include "shell/messages.hpp"

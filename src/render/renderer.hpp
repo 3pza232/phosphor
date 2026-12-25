@@ -15,6 +15,7 @@
 namespace phos {
 
 class FontChain;
+struct FrameView;
 
 /// 网格渲染器：Screen → 字体图集 → OpenGL。
 /// 后处理参数：扫描线与色调由 palette 内容包覆盖，辉光/孔径格栅由 CRT 档位给出。
@@ -22,6 +23,7 @@ class FontChain;
 class Renderer {
 public:
     Renderer();
+    void present(const FrameView& view);
     ~Renderer();
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;

@@ -70,13 +70,24 @@ file(GLOB_RECURSE PHOS_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.cpp)
 # 所以集中在这里定义一次。散在各文件里容易漏——漏一处就少一份运行时检查，
 # 而编译器不会提醒你漏了。
 add_compile_definitions(SOL_ALL_SAFETIES_ON=1)
+# 主机与测试共享同一组对象文件。底层目标不继承 Lua 和 OpenGL 的头文件搜索路径。
+foreach(module IN ITEMS core ui shell)
+    file(GLOB module_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/${module}/*.cpp")
+    list(REMOVE_ITEM PHOS_SOURCES ${module_sources})
+    add_library(phos_${module} STATIC ${module_sources})
+    target_include_directories(phos_${module} PUBLIC "${CMAKE_SOURCE_DIR}/src")
+endforeach()
+target_include_directories(phos_core PRIVATE ${EXTERN}/miniaudio)
+target_link_libraries(phos_ui PUBLIC phos_core)
+target_link_libraries(phos_shell PUBLIC phos_ui)
+
 add_executable(phosphor WIN32 ${PHOS_SOURCES})
 target_include_directories(phosphor PRIVATE
     ${CMAKE_SOURCE_DIR}/src
     ${EXTERN}/stb
     ${EXTERN}/sol2
     ${EXTERN}/miniaudio)
-target_link_libraries(phosphor PRIVATE glad glfw lua miniz imgui opengl32 gdi32 user32 shell32)
+target_link_libraries(phosphor PRIVATE phos_shell glad glfw lua miniz imgui opengl32 gdi32 user32 shell32)
 # 控制通道使用 Winsock，输入法开关使用 IMM32（均仅 Windows）
 if(WIN32)
     target_link_libraries(phosphor PRIVATE ws2_32 imm32)
@@ -121,44 +132,16 @@ if(PHOSPHOR_BUILD_TESTS)
         tests/test_core.cpp
         tests/test_ui.cpp
         tests/test_shell_ui.cpp
-        src/core/color.cpp
-        src/core/text.cpp
-        src/core/format.cpp
-        src/core/text_input.cpp
-        src/core/log.cpp
-        src/core/json_lite.cpp
-        src/core/config.cpp
-        src/core/palette.cpp
-        src/core/skin.cpp
-        src/core/crt.cpp
-        src/core/screen.cpp
-        src/core/screen_text.cpp
-        src/core/screen_draw.cpp
-        src/core/screen_store.cpp
-        src/ui/screen_stack.cpp
-        src/core/surface.cpp
-        src/core/layered_screen.cpp
-        src/core/input.cpp
-        src/core/mods.cpp
-        src/core/ui.cpp
-        src/ui/theme.cpp
-        src/ui/element.cpp
-        src/ui/layout.cpp
-        src/ui/frame.cpp
-        src/ui/toast.cpp
+        src/app/save_catalog.cpp
         src/pack/builtin.cpp
         src/cart/save_store.cpp
-        src/cart/cart_files.cpp
-        src/shell/shelf_search.cpp
-        src/shell/tape_view.cpp
-        src/shell/settings_view.cpp
-        src/shell/messages.cpp)
+        src/cart/cart_files.cpp)
     target_include_directories(phosphor_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
     # 符号表：崩溃时 gdb 能指到行；不改变优化级别（测的是 Release 代码）
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(phosphor_tests PRIVATE -g)
     endif()
-    target_link_libraries(phosphor_tests PRIVATE miniz)  # .phos 容器读取（cart_files）
+    target_link_libraries(phosphor_tests PRIVATE phos_shell miniz)  # .phos 容器读取（cart_files）
     if(MINGW)
         target_link_options(phosphor_tests PRIVATE -static-libgcc -static-libstdc++)
     endif()

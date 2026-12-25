@@ -4,6 +4,7 @@
 
 #include "harness.hpp"
 
+#include "app/save_catalog.hpp"
 #include "core/color.hpp"
 #include "core/composition.hpp"
 #include "core/config.hpp"
@@ -25,7 +26,7 @@
 #include "core/ui.hpp"
 #include "ui/frame.hpp"
 #include "cart/cart_files.hpp"
-#include "cart/cart_info.hpp"
+#include "core/cart_info.hpp"
 #include "cart/save_store.hpp"
 #include "pack/builtin.hpp"
 #include "pack/content_library.hpp"
@@ -2014,6 +2015,29 @@ TEST(save_store_export_import_roundtrip) {
     CHECK_EQ(*b.get("best"), std::string("1337"));
 
     std::filesystem::remove_all(dir, ec);
+}
+
+TEST(save_catalog_lists_only_addressable_slots) {
+    const auto dir = unit_scratch("catalog");
+    std::filesystem::create_directories(dir);
+    SaveStore store;
+    CHECK(store.open(dir.string(), "pilot", 3));
+    CHECK(store.set("chapter", "two"));
+    for (const auto* name : {"pilot.s0.sav", "pilot.s10.sav", ".sav", "pilot.sav.v1"})
+        std::ofstream(dir / name) << "ignored";
+    const SaveCatalog catalog(dir.string());
+    const auto items = catalog.scan();
+    CHECK_EQ(items.size(), size_t(1));
+    if (items.empty()) return;
+    CHECK_EQ(items.front().slot, 3);
+    std::string name, tape;
+    CHECK(catalog.export_code(items.front(), name, tape));
+    CHECK_EQ(tape, store.export_code());
+    auto mismatch = items.front();
+    mismatch.slot = 2;
+    CHECK(!catalog.remove(mismatch));
+    CHECK(catalog.remove(items.front()));
+    CHECK(catalog.scan().empty());
 }
 
 TEST(save_store_rejects_invalid_tapes_before_commit) {

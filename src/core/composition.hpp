@@ -5,8 +5,6 @@
 
 namespace phos {
 
-struct FrameView;
-
 /// 一帧的组成（**纯数据**，不依赖 Renderer）：哪块当底、是否叠图层、是否叠主机 chrome、
 /// 内容区几何。present / CPU 截图都从这里取参数，不再各自拼 layered/overlay。
 struct FrameView {

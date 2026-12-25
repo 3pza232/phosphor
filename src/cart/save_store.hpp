@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/json_lite.hpp"
+#include "core/save_limits.hpp"
 
 #include <map>
 #include <optional>
@@ -15,7 +16,7 @@ namespace phos {
 ///
 /// 值支持文本 / 数字 / 布尔 / 对象 / 数组（v2 正文就是一份 JSON 对象）；旧格式存档
 /// （每行 key=value、无头部）继续可读，首次打开自动升级并保留 .v1 备份。
-class SaveStore {
+class SaveStore : public SaveLimits {
 public:
     /// 存档值 = 通用 JSON 值：对象/数组可嵌套（Lua 表由 API 边界负责构造与拆解），
     /// 序列化稳定（对象键升序、数字可无损回读）。null 不是合法存档值。
@@ -51,13 +52,6 @@ public:
     /// 码非法（含非十六进制字符、键值越界、条目过多）或写盘失败时不做任何改动并返回 false。
     bool import_code(const std::string& code);
 
-    static constexpr size_t kMaxKeyLength = 64;
-    static constexpr size_t kMaxValueLength = 4096;
-    static constexpr size_t kMaxEntries = 256;
-    // JSON 控制字符最多展开为六字节，另计头部、分隔符和十六进制编码。
-    static constexpr size_t kMaxCodeChars =
-        2 * (128 + kMaxEntries * (6 * (kMaxKeyLength + kMaxValueLength) + 8));
-    static constexpr int kMaxSlot = 9;
 
 private:
     /// 整份原子写盘（临时文件 + rename）；返回是否成功（调用方据此向卡带回报真实结果）
