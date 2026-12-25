@@ -30,7 +30,7 @@ def main():
 
         h.step(35)
         assert press("a x a b")["hero"]["skill"][0] == 1
-        for run in range(2):
+        for run in range(4):
             press("a")
             for i in range(35):
                 s = state()
@@ -46,7 +46,17 @@ def main():
                 h.step(12)
 
             assert state()["mode"] == "won", state()
-            press("b left" if run == 0 else "b")
+            press("b left" if run < 3 else "b")
+        assert press("k")["mode"] == "camp"
+        before = press("m a")["hero"]
+        assert before["lock"][0] == 1
+        after = press("z")["hero"]
+        assert after["ore"] == before["ore"] - 6
+        assert after["traits"][0] != before["traits"][0]
+        h.send("cart.reload")
+        h.step(35)
+        assert press("a")["hero"] == after
+        assert press("m x b")["hero"]["lock"][0] == 0
         assert press("z a")["hero"]["forge"][0] == 1
         press("b b down x")
         assert state()["active"] == 2

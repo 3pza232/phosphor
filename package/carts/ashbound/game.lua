@@ -1,3 +1,4 @@
+local A = require("armory")
 local G = {}
 G.maps = {
   { "盐滩", "Salt Flats" },
@@ -37,8 +38,9 @@ function G.bind(p, i)
 end
 
 function G.new()
-  return {
-    v = 1,
+  local p = {
+    v = 2,
+    trials = 0,
     level = 1,
     xp = 0,
     stage = 1,
@@ -55,6 +57,8 @@ function G.new()
     worn = 0,
     relic = { 0, 0, 0, 0 },
   }
+  A.prepare(p)
+  return p
 end
 
 -- 存档读回的数值可能为浮点数，坐标和数组索引需要整型。
@@ -62,7 +66,13 @@ local function nat(x)
   return type(x) == "number" and x >= 0 and x % 1 == 0
 end
 function G.normalize(p)
-  if type(p) ~= "table" or p.v ~= 1 then
+  if type(p) ~= "table" then
+    return false
+  end
+  if p.v == 1 and A.migrate(p) then
+    p.trials = 0
+  end
+  if p.v ~= 2 then
     return false
   end
   if p.seals == nil then
@@ -85,7 +95,8 @@ function G.normalize(p)
       p[k] = math.floor(p[k])
     end
   end
-  return p.worn <= #G.relics
+  return A.valid(p)
+    and p.worn <= #G.relics
     and (p.worn == 0 or p.relic[p.worn] == 2)
     and p.stage >= 1
     and p.stage <= #G.maps
@@ -106,17 +117,26 @@ function G.sealCount(p)
   return n
 end
 
-function G.stats(p)
+function G.stats(p, slot, preview)
   local function power(i)
-    return p.gear[i] + p.forge[i] * 2
+    return (i == slot and p.rack[A.id(i, preview)] or p.gear[i]) + p.forge[i] * 2
   end
   local hp, atk = 90 + p.level * 10 + power(2) * 7, 10 + p.level * 2 + power(1) * 2
   local seals = G.sealCount(p)
   hp, atk = hp + seals * 5, atk + seals
+  local count, traits = A.bonus(p, slot, preview)
+  hp = hp + 18 * traits[2]
+  atk = atk + 3 * traits[1]
+  if count[1] >= 2 then
+    atk = atk * 115 // 100
+  end
+  if count[3] >= 2 then
+    hp = hp * 125 // 100
+  end
   if p.worn == 4 then
     hp, atk = hp // 2, atk * 2
   end
-  return hp, atk, 6 + power(3) * 0.6
+  return hp, atk, 6 + power(3) * 0.6 + traits[3] + (count[2] >= 2 and 4 or 0)
 end
 
 function G.need(p)
@@ -178,13 +198,8 @@ function G.reward(p, stage, victory, random, elite)
     local roll = random(1, 100)
     r.quality = roll <= 6 and 4 or roll <= 25 and 3 or roll <= 60 and 2 or 1
     r.rating = tier + r.quality - 1 + (elite and 2 or 0)
-    if r.rating > p.gear[slot] then
-      p.gear[slot] = r.rating
-      r.equipped = true
-    else
-      p.ore = p.ore + r.quality
-      r.ore = r.ore + r.quality
-    end
+    r.set = A.family(stage, random)
+    A.store(p, r, random)
     if stage == p.stage and stage < #G.maps then
       p.stage = stage + 1
     end
@@ -192,6 +207,24 @@ function G.reward(p, stage, victory, random, elite)
       p.cleared = true
     end
   end
+  return r
+end
+function G.trialReward(p, won, random)
+  if not won then
+    return { ore = 0, core = 0, xp = 0 }
+  end
+  p.trials = p.trials + 1
+  local r = {
+    ore = 16,
+    core = 6,
+    xp = 0,
+    quality = 4,
+    slot = (p.trials - 1) % 3 + 1,
+    set = random(1, 3),
+    rating = 12 * p.cycle + 10 + math.min(9, p.trials),
+  }
+  p.ore, p.core = p.ore + r.ore, p.core + r.core
+  A.store(p, r, random)
   return r
 end
 return G

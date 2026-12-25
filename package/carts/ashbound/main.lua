@@ -1,3 +1,4 @@
+local A = require("armory")
 local G = require("game")
 local F = require("combat")
 local view = require("view")
@@ -55,6 +56,7 @@ local function persist()
 end
 
 local function camp()
+  r.trial = false
   r.mode, r.fight, r.stage, r.elite = "camp", nil, r.p.stage, false
 end
 local function commit(op)
@@ -94,6 +96,9 @@ function init()
     battle = function()
       return r.fight
     end,
+    trial = function()
+      return r.trial or false
+    end,
     stage = function()
       return r.stage
     end,
@@ -124,7 +129,8 @@ local function battle(dt, key)
   sound(f.sound)
   if outcome then
     r.mode = outcome
-    r.reward = G.reward(r.p, r.stage, outcome == "won", phos.sys.random, r.elite)
+    r.reward = r.trial and G.trialReward(r.p, outcome == "won", phos.sys.random)
+      or G.reward(r.p, r.stage, outcome == "won", phos.sys.random, r.elite)
     r.saved = write(r.active, r.p)
     sound(outcome)
   end
@@ -181,7 +187,17 @@ function update(dt)
     r.stage = (r.stage - 1 + delta) % r.p.stage + 1
     if key("a") then
       r.mode = "fight"
-      r.fight = F.new(r.p, r.stage, r.elite)
+      r.fight = F.new(r.p, r.stage, r.elite, r.trial)
+    elseif key("k") then
+      if G.sealCount(r.p) >= 3 then
+        r.elite = false
+        r.trial, r.mode = true, "fight"
+        r.fight = F.new(r.p, r.stage, false, true)
+      else
+        phos.ui.toast(T("集齐三枚刻印开启四王连战", "Earn three seals to unlock Boss Rush"))
+      end
+    elseif key("m") then
+      r.mode, r.index, r.family = "armory", 1, math.max(1, r.p.set[1])
     elseif key("y") then
       r.elite = not r.elite
     elseif key("h") then
@@ -195,6 +211,32 @@ function update(dt)
       r.mode, r.slot = "slots", r.active
     elseif key("c") and r.p.cleared then
       r.confirm = "cycle"
+    end
+  elseif r.mode == "armory" then
+    if key("left") or key("right") then
+      r.index = (r.index - 1 + delta) % 3 + 1
+    else
+      r.family = (r.family - 1 + delta) % 3 + 1
+    end
+    if key("b") then
+      r.mode = "camp"
+      return
+    end
+    local changed = false
+    if key("a") then
+      changed = A.wear(r.p, r.index, r.family)
+    elseif key("x") then
+      A.auto(r.p, r.index)
+      changed = true
+    elseif key("z") then
+      changed = A.roll(r.p, r.index, r.family, phos.sys.random)
+    else
+      return
+    end
+    if changed and persist() then
+      sound("heal")
+    else
+      sound("hurt")
     end
   elseif r.mode == "relic" then
     r.index = (r.index - 1 + delta) % #G.relics + 1
@@ -228,7 +270,7 @@ function update(dt)
       return
     end
     if key("a") then
-      r.fight = F.new(r.p, r.stage, r.elite)
+      r.fight = F.new(r.p, r.stage, r.elite, r.trial)
       r.mode = "fight"
     else
       camp()

@@ -1,3 +1,4 @@
+local A = require("armory")
 local G = require("game")
 local Art = require("art")
 local function T(zh, en)
@@ -94,14 +95,27 @@ return function(r)
     put(34, 1, "MP " .. math.floor(f.mp) .. "/100")
     bar(34, 2, 19, f.mp, 100, y)
     put(57, 1, (f.elite and "* " or "") .. label(G.maps[f.stage]), y)
-    put(57, 3, fmt(T("第 %d / 3 波", "WAVE %d / 3"), f.wave))
+    put(
+      57,
+      3,
+      fmt(f.trial and T("四王 %d / 4", "RUSH %d / 4") or T("第 %d / 3 波", "WAVE %d / 3"), f.wave)
+    )
+    if f.trial then
+      local tips = {
+        T("狂暴后防冲击波", "Rage: jump the shockwave"),
+        T("当心背后回射", "Watch for return fire"),
+        T("狂暴后吸灵", "Rage: MP drain"),
+        T("两侧夹击", "Crossfire"),
+      }
+      center(7, tips[f.wave], y)
+    end
     local names = {
       { "破浪将", "Breaker" },
       { "风弩师", "Gale Archer" },
       { "鲸骨王", "Whale King" },
       { "焚海主", "Ash Regent" },
     }
-    if f.wave == 3 then
+    if f.trial or f.wave == 3 then
       local e = f.foes[1]
       if e.kind >= 3 then
         center(5, label(names[e.kind - 2]) .. "  " .. math.ceil(e.hp) .. " / " .. e.max, d)
@@ -182,11 +196,21 @@ return function(r)
       Art.sky(r.time, i)
       Art.hero(39, 32, 2)
       put(2, 5, fmt(T("刻印 %d/12", "SEALS %d/12"), G.sealCount(p)), dim)
+      put(
+        44,
+        5,
+        key("k")
+          .. T("四王连战 ", "Boss Rush ")
+          .. (G.sealCount(p) < 3 and T("需三刻印", "3 seals") or ("x" .. p.trials)),
+        y
+      )
       center(8, fmt("%02d / %02d    ", i, #G.maps) .. label(G.maps[i]), y)
       local slot = (i - 1) % 3 + 1
       center(
         11,
         T("掉落  /  ", "LOOT  /  ")
+          .. (i <= 9 and label(A.sets[1 + (i - 1) // 3]) or T("随机套系", "Random set"))
+          .. " / "
           .. label(G.items[slot])
           .. (p.book[slot] == 0 and T(" + 铸谱机会", " + blueprint chance") or ""),
         fg
@@ -215,7 +239,9 @@ return function(r)
       center(34, T("左右选关    ", "Choose stage    ") .. key("a") .. T("出战", "Fight"), a)
       line(
         39,
-        key("h")
+        key("m")
+          .. T("装备库  ", "Gear  ")
+          .. key("h")
           .. T("法宝    ", "Relics    ")
           .. key("z")
           .. T("铸造    ", "Forge    ")
@@ -232,6 +258,128 @@ return function(r)
             "Beat guardians to advance. Replay stages for plans and stronger gear."
           ),
         dim
+      )
+    elseif m == "armory" then
+      local slot, set = r.index, r.family
+      local function desc(pair)
+        return T(pair[3], pair[4])
+      end
+      local id = A.id(slot, set)
+      local have = p.rack[id] > 0
+      local current = A.bonus(p)
+      local icons = { { 1, 3, 6, 76, 56, 48, 72, 128 }, { 102, 255, 189, 60, 60, 60, 126, 126 }, {
+        24,
+        60,
+        126,
+        90,
+        90,
+        126,
+        24,
+        60,
+      } }
+      for i, icon in ipairs(icons) do
+        for row, bits in ipairs(icon) do
+          for col = 0, 7 do
+            if bits & (128 >> col) ~= 0 then
+              S.plot(26 + (i - 1) * 40 + col, 14 + row, slot == i and y or dim)
+            end
+          end
+        end
+      end
+      center(
+        6,
+        T(
+          "装备库   /   左右选部位，上下选套系",
+          "ARMORY   /   Left-right: slot    Up-down: set"
+        ),
+        y
+      )
+      for i, item in ipairs(G.items) do
+        put(
+          18 + (i - 1) * 20,
+          9,
+          label(item) .. (p.lock[i] == 1 and " [L]" or ""),
+          slot == i and y or fg
+        )
+      end
+      for family, name in ipairs(A.sets) do
+        local row = 10 + family * 4
+        put(2, row, label(name) .. " " .. current[family] .. "/3", family == set and y or dim)
+        for i = 1, 3 do
+          local idx = A.id(i, family)
+          local text = p.set[i] == family and "* " or "  "
+          text = text
+            .. (p.rack[idx] > 0 and fmt("%02d ", p.rack[idx]) .. label(A.traits[p.traits[idx]]) or "--")
+          local selected = idx == id
+          local plate = selected and y or C.surface
+          S.back_rect(17 + (i - 1) * 20, row - 1, 16, 3, plate)
+          put(18 + (i - 1) * 20, row, text, selected and bg or p.set[i] == family and a or fg, plate)
+        end
+      end
+      if have then
+        local nh, na, nr = G.stats(p, slot, set)
+        center(
+          25,
+          desc(A.traits[p.traits[id]])
+            .. fmt(
+              T("    换装  生命%+d  攻击%+d  回灵%+.1f", "    Equip  HP%+d  ATK%+d  MP%+.1f"),
+              nh - hp,
+              na - atk,
+              nr - regen
+            ),
+          a
+        )
+      else
+        center(
+          25,
+          fmt(T("未收集   /   第 %d 关定向掉落", "Missing   /   Hunt stage %d"), id),
+          dim
+        )
+      end
+      local family = A.sets[set]
+      if have then
+        local after = A.bonus(p, slot, set)
+        center(
+          27,
+          fmt(
+            T(
+              "换装后   赤锋 %d   玄潮 %d   岩骨 %d",
+              "After equip   Ember %d   Tide %d   Stone %d"
+            ),
+            after[1],
+            after[2],
+            after[3]
+          ),
+          dim
+        )
+      end
+      center(
+        29,
+        T("两件  ", "2pc  ")
+          .. desc(family)
+          .. "      "
+          .. T("三件  ", "3pc  ")
+          .. T(family[5], family[6]),
+        y
+      )
+      center(
+        31,
+        T(
+          "* 已穿戴   [L] 锁定套系   同套升级保留词缀",
+          "* Equipped   [L] Set locked   Upgrades keep traits"
+        ),
+        dim
+      )
+      line(
+        39,
+        key("a")
+          .. T("穿戴锁定  ", "Equip+lock  ")
+          .. key("x")
+          .. T("自动择优  ", "Auto  ")
+          .. key("z")
+          .. T("洗炼 6 矿  ", "Roll 6 ore  ")
+          .. key("b")
+          .. T("返回", "Back")
       )
     elseif m == "relic" then
       center(7, T("法 宝 炉  /  仅可佩戴一件", "RELICS  /  ONE ACTIVE"), a)
@@ -324,12 +472,19 @@ return function(r)
           { { "凡铁", "Common" }, { "精工", "Fine" }, { "稀世", "Rare" }, { "传说", "Legend" } }
         center(
           18,
-          label(grades[loot.quality]) .. "   " .. label(G.items[loot.slot]) .. "  " .. loot.rating,
+          label(grades[loot.quality])
+            .. "   "
+            .. label(A.sets[loot.set])
+            .. " "
+            .. label(G.items[loot.slot])
+            .. "  "
+            .. loot.rating,
           y
         )
         center(
           21,
           loot.equipped and T("已自动装备，保留锻造等级", "Equipped. Forge levels retained.")
+            or loot.stored and T("已收入装备库", "Stored in armory")
             or T("旧品已拆解为矿砂", "Salvaged for ore"),
           dim
         )

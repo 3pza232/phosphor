@@ -1,8 +1,17 @@
+local A = require("armory")
 local G = require("game")
 local F = {}
 local function spawn(f)
   f.wave = f.wave + 1
-  local boss = f.wave == 3
+  if f.wave > 1 and f.sets[3] == 3 then
+    f.hp = math.min(f.max, f.hp + f.max // 5)
+  end
+  if f.trial then
+    f.stage = 3 * f.wave
+    f.tier = 6 + f.wave * 2 + f.depth
+    f.shots, f.hazard = {}, nil
+  end
+  local boss = f.trial or f.wave == 3
   for i = 1, boss and 1 or math.min(6, 2 + f.tier // 6) do
     local kind = boss and 3 + (f.stage - 1) // 3 or 1 + (i + f.wave + f.stage) % 2
     local hp = math.floor(
@@ -13,10 +22,13 @@ local function spawn(f)
   end
 end
 
-function F.new(p, stage, elite)
+function F.new(p, stage, elite, trial)
   local hp, atk, regen = G.stats(p)
   local f = {
     stage = stage,
+    sets = A.bonus(p),
+    trial = trial,
+    depth = p.cycle * #G.maps,
     elite = elite,
     tier = stage + p.cycle * #G.maps + (elite and 4 or 0),
     skill = p.skill,
@@ -102,7 +114,7 @@ function F.step(f, dt, k)
   if k.wave and f.mp >= f.waveCost and f.burst == 0 then
     f.mp, f.burst = f.mp - f.waveCost, 0.55
     for _, v in ipairs({ -50, 50 }) do
-      shoot(f, f.x, v, f.atk * (2 + 0.42 * f.skill[1]))
+      shoot(f, f.x, v, f.atk * (2 + 0.42 * f.skill[1]) * (f.sets[2] == 3 and 1.5 or 1))
     end
     f.sound = "wave"
   end
@@ -113,7 +125,7 @@ function F.step(f, dt, k)
     for _, e in ipairs(f.foes) do
       local d = (e.x - f.x) * f.dir
       if f.y < 5 and d >= -3 and d <= 10 then
-        e.hp = e.hp - f.atk * (f.combo == 3 and 2 or 1)
+        e.hp = e.hp - f.atk * (f.combo == 3 and (f.sets[1] == 3 and 4 or 2) or 1)
         e.flash = 0.12
         f.mp = math.min(100, f.mp + 3)
         if f.worn == 1 then
@@ -162,6 +174,16 @@ function F.step(f, dt, k)
       e.wait = e.wait - dt
       local ranged = e.kind == 2 or e.kind == 4 or e.kind == 6
       if e.wait <= 0 then
+        if e.kind == 4 or e.kind == 6 then
+          -- 弩师的回射从另一侧逼近，焚海主则从两侧同时夹击。
+          if e.enraged or e.kind == 6 then
+            shoot(f, dir > 0 and 79 or 0, -dir * 14, nil)
+          end
+        elseif e.kind == 3 and e.enraged then
+          shoot(f, e.x, dir * 29, nil)
+        elseif e.kind == 5 and e.enraged then
+          f.mp = math.max(0, f.mp - 5)
+        end
         if ranged then
           shoot(f, e.x, dir * (17 + e.kind), nil)
         end
@@ -189,7 +211,7 @@ function F.step(f, dt, k)
     return "lost"
   end
   if #f.foes == 0 then
-    if f.wave == 3 then
+    if f.wave == (f.trial and 4 or 3) then
       return "won"
     end
     spawn(f)
