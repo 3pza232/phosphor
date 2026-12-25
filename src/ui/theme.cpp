@@ -15,6 +15,7 @@ Theme theme_from_skin(const Skin& skin) {
     theme.accent = skin.accent;
     theme.border = skin.frame;
     theme.border_focus = skin.accent;
+    theme.highlight_row = true;
     theme.selection_bg = skin.panel;
     theme.selection_fg = skin.accent;
     theme.disabled = scale_color(skin.ui_dim, 0.7f);

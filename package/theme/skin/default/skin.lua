@@ -1,36 +1,26 @@
--- PHOSPHOR P-1：出厂机身（极简工业风：双实线规矩 + 素壁 + 铭牌）
-local W = 84
-local function plate(text)
-  local inner = 80
-  if phos.text.width(text) > inner then text = phos.text.truncate(text, inner) end
-  return "  " .. text .. string.rep(" ", inner - phos.text.width(text)) .. "  "
+-- P-1 · 夜航
+local function strip(left, right)
+  return "  " .. left .. string.rep(" ", 80 - #left - #right) .. right .. "  "
 end
 
 return {
   screen = { x = 2, y = 3 },
   palette = "default",
-  left  = "||",
-  right = "||",
-  top = {
-    string.rep("=", W),
-    plate("PHOSPHOR P-1         CRT DISPLAY UNIT           SER. 0001"),
-    string.rep("=", W),
-  },
-  bottom = {
-    string.rep("=", W),
-    plate("MODEL P-1            NO USER SERVICEABLE PARTS INSIDE"),
-    string.rep("=", W),
-  },
+  left = " ", right = " ",
+  top = { "", strip("/// PHOSPHOR", "P-1   /   CRT"), "" },
+  bottom = { "", strip("PWR   +", "///   ///   ///"), "" },
   colors = {
-    frame  = { 70,  95,  70 },
-    accent = { 110, 255, 150 },
-    ui_fg  = { 225, 255, 225 },
-    ui_bg  = { 0,   0,   0 },
-    ui_dim = { 95,  120, 95 },
-    panel  = { 10,  20,  13 },
+    frame  = { 92, 135, 169 },
+    accent = { 90, 249, 211 },
+    ui_fg  = { 234, 246, 255 },
+    ui_bg  = { 10, 15, 31 },
+    ui_dim = { 152, 179, 207 },
+    panel  = { 29, 55, 79 },
+  },
+  ui = {
+    glyphs = { h = "─", v = "│", tl = "┌", tr = "┐", bl = "└", br = "┘" },
   },
   lamps = {
-    { x = 0,  y = 6,  color = { 80,  255, 120 }, period = 2.4 },
-    { x = 83, y = 6,  color = { 255, 90,  90  }, period = 9.0 },
+    { x = 8, y = 49, color = { 90, 249, 211 }, period = 3.2 },
   },
 }

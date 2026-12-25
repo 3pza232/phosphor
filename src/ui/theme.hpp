@@ -47,6 +47,7 @@ struct Theme {
     Color accent{80, 255, 120};   ///< 强调、选中
     Color border{60, 80, 60};     ///< 边框
     Color border_focus{80, 255, 120};
+    bool highlight_row = false;  ///< 主机菜单使用整行选中底色，透明卡带界面默认关闭。
     Color selection_bg{0, 0, 0};  ///< 选中行底色（不透明场景用）
     Color selection_fg{80, 255, 120};
     Color warning{255, 200, 80};

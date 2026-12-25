@@ -5,6 +5,7 @@
 #include "core/text.hpp"
 #include "core/version.hpp"
 #include "shell/boot_view.hpp"
+#include "shell/finish.hpp"
 #include "shell/layout.hpp"
 #include "shell/messages.hpp"
 #include "shell/settings_view.hpp"
@@ -996,10 +997,7 @@ ui::Rect Shell::content_rect() const { return phos::content_rect(skin_); }
 
 ui::Rect Shell::settings_area() const {
     const ui::Rect content = content_rect();
-    // 行区左缘对齐分区标题（content.x+4）、首行在标题栏与分隔线之下（content.y+8）；
-    // 预览框绝对定位在底部六行，坐标与旧版逐格一致
-    return ui::Rect{content.x + 4, content.y + ShellLayout::kContentTop * 2, content.w - 8,
-                    content.h - ShellLayout::kContentTop * 2};
+    return {content.x + 4, content.y + 5, content.w - 8, content.h - 9};
 }
 
 SettingsContext Shell::make_settings_context() const {
@@ -1113,19 +1111,32 @@ void Shell::draw_chrome(Screen& screen, const std::string& title,
                         const std::string& right_text) const {
     const ui::Rect content = content_rect();
     ui::fill(screen, content, U' ', style_.fg, style_.bg);
-    ui::print(screen, content.x + ShellLayout::kMarginX, content.y + ShellLayout::kTitleY, title,
-              style_.accent, style_.bg);
-    if (!right_text.empty())
-        ui::print(screen, content.right() - ShellLayout::kMarginX -
-                              text::display_width(right_text) + 1,
-                  content.y + ShellLayout::kTitleY, right_text, style_.dim, style_.bg);
-    ui::divider(screen, content.x, content.y + ShellLayout::kRuleY, content.w, style_.dim, style_.bg);
+    const int y = content.y + ShellLayout::kTitleY;
+    const Color band = finish::mix(style_.bg, style_.frame, .24f);
+    screen.fill(content.x, content.y, content.w, 3, U' ', style_.fg, band);
+    screen.print(content.x + 2, y, "///", style_.accent);
+    screen.print(content.x + 7, y, title, style_.fg);
+    const std::string label = right_text.empty() ? "PHOSPHOR  /  P-1" : right_text;
+    screen.print(content.right() - text::display_width(label) - 1, y, label, style_.accent);
 }
 
 void Shell::draw_footer(Screen& screen, const std::string& hints) const {
-    const ui::Rect content = content_rect();
-    ui::print(screen, content.x + ShellLayout::kMarginX,
-              content.bottom() - ShellLayout::kFooterGap + 1, hints, style_.dim, style_.bg);
+    const ui::Rect area = content_rect();
+    const int y = area.bottom() - ShellLayout::kFooterGap + 1;
+    const Color band = finish::mix(style_.bg, style_.frame, .18f);
+    screen.fill(area.x, y - 1, area.w, 3, U' ', style_.fg, band);
+    const auto line = text::truncate(hints, area.w - 4);
+    const int x = area.x + (area.w - text::display_width(line)) / 2;
+    screen.print(x, y, line, style_.fg);
+    // 文案中的方括号定义键帽位置，中文和英文使用相同的渲染路径。
+    for (auto i = line.find('['); i != std::string::npos; i = line.find('[', i + 1)) {
+        const auto end = line.find(']', i);
+        if (end == std::string::npos) break;
+        const auto key = line.substr(i + 1, end - i - 1);
+        screen.print(x + text::display_width(line.substr(0, i)), y, " " + key + " ",
+                     style_.bg, style_.accent);
+        i = end;
+    }
 }
 
 void Shell::draw_boot(Screen& screen) const {
@@ -1137,16 +1148,18 @@ void Shell::draw_boot(Screen& screen) const {
 }
 
 void Shell::draw_shelf(Screen& screen) {
-    const std::vector<int> matches = shelf_matches();
-    // 视图只认"一串卡带 + 一个光标"：把命中结果拷成一份临时表递过去，
-    // 渲染层不必知道有搜索这回事（搜索是外壳的状态，不是渲染的知识）
-    std::vector<CartInfo> shown;
-    shown.reserve(matches.size());
-    int shown_cursor = 0;
-    for (std::size_t i = 0; i < matches.size(); ++i) {
-        shown.push_back(carts_[static_cast<std::size_t>(matches[i])]);
-        if (matches[i] == shelf_cursor_) shown_cursor = static_cast<int>(i);
+    std::vector<CartInfo> filtered;
+    int shown_cursor = shelf_cursor_;
+    if (shelf_search_.visible()) {
+        const auto matches = shelf_matches();
+        filtered.reserve(matches.size());
+        shown_cursor = 0;
+        for (int i : matches) {
+            if (i == shelf_cursor_) shown_cursor = static_cast<int>(filtered.size());
+            filtered.push_back(carts_[i]);
+        }
     }
+    const auto& shown = shelf_search_.visible() ? filtered : carts_;
 
     const std::string counter = shown.empty()
         ? std::string("0 / 0")
@@ -1179,11 +1192,10 @@ void Shell::draw_shelf(Screen& screen) {
     }
 
     if (!shelf_search_.visible()) {
-        // 有 mod 才追加 M 提示（没有 mod 时页脚与从前逐字节一致）
         std::string hints = tr(lang_, Msg::shelf_insert_hint);
         if (!mods_.empty()) hints += std::string("   ") + tr(lang_, Msg::mods_hint);
         draw_footer(screen, hints);
-    } else if (matches.empty() && !carts_.empty())
+    } else if (shown.empty() && !carts_.empty())
         draw_footer(screen, tr(lang_, Msg::shelf_search_empty));
     else
         draw_footer(screen, tr(lang_, Msg::shelf_search_hint));
@@ -1244,6 +1256,10 @@ void Shell::draw_about(Screen& screen) {
 
 void Shell::draw_paused(Screen& screen) {
     const ui::Rect area = content_rect();
+    const auto box = ui::Rect::centered(area, ShellLayout::kPauseW, ShellLayout::kPauseH);
+    const Color shadow = finish::mix(style_.bg, style_.accent, .14f);
+    screen.fill(box.x + 1, box.y + 1, box.w, box.h, U' ', shadow, shadow);
+    screen.print(box.x, box.y - 3, "II  /  PAUSE", style_.accent);
     ui::Frame frame(kPausedScreen, ui_state_, ui_theme_, area, nullptr, ui::Keys::host());
     build_paused_menu(frame.root(), area);
     frame.run();  // draw 路径只排布（输入在 update_paused 里已处理）
@@ -1279,13 +1295,9 @@ void Shell::draw_error(Screen& screen) {
 
     ui::Frame frame("shell.error", ui_state_, ui_theme_, content, nullptr, ui::Keys::host());
     ui::Node& root = frame.root();
-    root.props.opaque = true;
-    root.props.has_bg = true;
-    root.props.bg = ui_theme_.bg;
-    root.props.has_fg = true;
-    root.props.fg = ui_theme_.text;
+    draw_chrome(screen, tr(lang_, Msg::error_title), "P-1  /  ERROR");
+    screen.print(content.x + 4, content.y + 7, "!  ", ui_theme_.danger, kKeepBg, 2);
 
-    // 错误屏是"固定版面"：坐标与旧实现逐格一致，故意用绝对定位而不是流式布局
     auto place = [&root](ui::Kind kind, std::string id, int x, int y, int w) -> ui::Node& {
         ui::Node& node = root.add(kind, std::move(id));
         node.props.absolute = true;
@@ -1295,27 +1307,15 @@ void Shell::draw_error(Screen& screen) {
         return node;
     };
 
-    ui::Node& title = place(ui::Kind::text, "error/title", 2, 1, content.w - 2);
-    title.props.text = tr(lang_, Msg::error_title);
-    title.props.danger = true;
-
-    ui::Node& rule = place(ui::Kind::divider, "error/rule", 0, 2, content.w);
-    rule.props.has_fg = true;
-    rule.props.fg = ui_theme_.text_dim;
-
-    ui::Node& body = place(ui::Kind::text, "error/body", 4, 6, content.w - 4);
+    ui::Node& body = place(ui::Kind::text, "error/body", 4, 11, content.w - 4);
     body.props.text = tr(lang_, Msg::error_body);
 
-    // 卡带给出的错误原文：折行 + 最多 12 行，超出的部分不再画（与旧 text_block 一致）
-    ui::Node& message = place(ui::Kind::text, "error/message", 4, 8, 70);
+    ui::Node& message = place(ui::Kind::text, "error/message", 4, 14, 70);
     message.props.text = error_message_;
     message.props.overflow = ui::Overflow::wrap;
     message.props.lines = 12;
 
-    ui::Node& footer = place(ui::Kind::text, "error/footer", 4, content.h - 3, content.w - 4);
-    footer.props.text = tr(lang_, Msg::error_footer);
-    footer.props.dim = true;
-
+    draw_footer(screen, tr(lang_, Msg::error_footer));
     frame.run();
     frame.paint(screen);
 }

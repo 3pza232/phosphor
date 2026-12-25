@@ -1,8 +1,4 @@
--- TUBE WARMUP：显像管预热
--- 阶段一 0.0~0.7s：中央亮线展开 + 亮度冲击波
--- 阶段二 0.7~ :  自检逐行打出，扫描头来回移动
--- 阶段三 末段：整屏轻微抖动后稳定
-
+-- P-1：显像管展开、逐行点亮标志、自检完成。
 local t = 0
 local H = 45
 local W = 80
@@ -100,68 +96,55 @@ function update(dt)
   end
 end
 
-function draw()
-  local S, C = phos.screen, phos.color
-  S.clear()
+local S, C = phos.screen, phos.color
+local bg, muted = C.rgb(10,15,31), C.rgb(43,64,91)
+local mint, ice = C.rgb(90,249,211), C.rgb(218,242,255)
+local logo = {
+  "####. #...# .###. .#### ####. #...# .###. ####.",
+  "#...# #...# #...# #.... #...# #...# #...# #...#",
+  "#...# #...# #...# #.... #...# #...# #...# #...#",
+  "####. ##### #...# .###. ####. ##### #...# ####.",
+  "#.... #...# #...# ....# #.... #...# #...# #.#..",
+  "#.... #...# #...# ....# #.... #...# #...# #..#.",
+  "#.... #...# .###. ####. #.... #...# .###. #...#",
+}
 
-  -- 阶段一：亮线从中央展开（带亮度冲击波）
-  if t < 0.7 then
-    local p = t / 0.7
-    local half = math.floor(p * 22)
-    for dy = -half, half do
-      local y = 22 + dy
-      local edge = math.abs(dy) == half
-      local ch = edge and "#" or (math.abs(dy) % 3 == 0 and "=" or "-")
-      local col = edge and C.white or C.green
-      for x = 0, W - 1 do
-        S.put(x, y, ch, col)
-      end
+function draw()
+  S.fill(0,0,W,H," ",bg,bg)
+  local extent = math.min(22, math.floor(t * 32))
+  for y = 22-extent,22+extent do
+    local d = math.abs(22-y)
+    if d == extent and extent < 22 then
+      S.fill(0,y,W,1," ",mint,mint)
+    elseif y % 3 == 1 then
+      for x = 3,76,4 do S.put(x,y,".",muted) end
     end
-    -- 冲击波：向外扩散的亮点环
-    local ring = math.floor(p * 30)
-    if ring > 0 and ring < 30 then
-      for x = 0, W - 1, 2 do
-        S.put(x, 22 - ring, ".", C.dark_gray)
-        S.put(x, 22 + ring, ".", C.dark_gray)
-      end
-    end
-    return
   end
 
-  -- 阶段二：自检逐行打出 + 扫描头
-  local phase = t - 0.7
-  local visible = math.floor(phase / 0.28) + 1
-
-  for i = 1, #checks do
-    if i <= visible then
-      local line = checks[i]
-      S.print(22, 13 + (i - 1) * 2, line, C.green)
-      -- 最近一行显示光标
-      if i == visible then
-        local cursor = 22 + #line
-        if math.floor(t * 5) % 2 == 0 then
-          S.put(cursor + 1, 13 + (i - 1) * 2, "|", C.white)
-        else
-          S.put(cursor + 1, 13 + (i - 1) * 2, " ", C.black)
+  for row,line in ipairs(logo) do
+    local y = 11 + row
+    if math.abs(y-22) < extent then
+      local c = C.rgb(220-row*19,245,255-row*6)
+      for i=1,#line do
+        if line:sub(i,i) == "#" then
+          local x = i + 15
+          S.put(x+1,y+1," ",muted,muted)
+          S.put(x,y," ",c,c)
         end
       end
     end
   end
 
-  -- 扫描头：顶部来回移动的亮点，制造"机器在工作"的动感
-  local sweep = math.floor((0.5 + 0.5 * math.sin(t * 2.0)) * (W - 3)) + 1
-  S.put(sweep, 2, "#", C.white)
-  S.put(sweep - 1, 2, "=", C.dark_gray)
-  S.put(sweep + 1, 2, "=", C.dark_gray)
-
-  -- 阶段三：末段整屏轻微抖动（电压不稳的余韵）
-  if phase > 2.0 then
-    local jitter = math.floor(phase * 12) % 3
-    if jitter == 1 then
-      S.put(1, 44, "!", C.dark_gray)
-      S.put(W - 2, 0, "!", C.dark_gray)
-    end
-  end
+  if t < 0.7 then return end
+  local step = math.min(#checks,math.floor((t-0.7)/0.28)+1)
+  local progress = math.min(46,math.floor((t-0.7)*18))
+  S.fill(17,24,46,1," ",muted,muted)
+  S.fill(17,24,progress,1," ",mint,mint)
+  local line = checks[step]
+  if line == "" then line = checks[step-1] end
+  S.print(40-math.floor(phos.text.width(line)/2),28,line,ice,bg)
+  local version = "P-1   /   SYSTEM " .. phos.sys.version()
+  S.print(40-math.floor(#version/2),38,version,mint,bg)
 end
 
 duration = 3.8   -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s

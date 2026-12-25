@@ -133,10 +133,10 @@ HOST_SCENES = (
 
 
 def find_exe() -> tuple[Path, Path]:
-    """返回 (exe, 工作目录)。优先仓库根的 build/phosphor.exe，其次当前目录。"""
+    """返回 (exe, 工作目录)。优先使用当前构建目录，避免误测其他预设的旧产物。"""
     candidates = (
-        (REPO / "build" / "phosphor.exe", REPO / "build"),
         (Path.cwd() / "phosphor.exe", Path.cwd()),
+        (REPO / "build" / "phosphor.exe", REPO / "build"),
     )
     for exe, workdir in candidates:
         if exe.is_file():

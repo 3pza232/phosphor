@@ -194,31 +194,32 @@ void add_setting_item(ui::Node& root, SettingId id, const SettingsContext& ctx) 
     if (id == SettingId::back) {
         ui::Node& back = root.add(ui::Kind::button, row_id);
         back.props.text = row_text(id, ctx);
-        back.props.indent = 2;
+        back.props.width = 39;
+        back.props.indent = 1;
         back.props.text_gap = 2;
     } else {
         ui::Node& option = root.add(ui::Kind::option, row_id);
         option.props.text = row_text(id, ctx);
-        option.props.indent = 2;
+        option.props.width = 39;
+        option.props.indent = 1;
         option.props.text_gap = 2;
     }
 }
 
 void add_preview(ui::Node& root, const SettingsContext& ctx, const ui::Rect& area) {
-    // 字形预览：固定在区域底部的六行盒子（与旧版 layout 完全一致的位置）
     ui::Node& preview = root.add(ui::Kind::box, "settings/preview");
     preview.props.absolute = true;
-    preview.props.x = 2;
-    preview.props.y = std::max(0, area.h - 10);
-    preview.props.width = std::max(2, area.w - 4);
-    preview.props.height = 6;
+    preview.props.x = area.w - 31;
+    preview.props.y = 14;
+    preview.props.width = 31;
+    preview.props.height = 7;
     preview.props.border = ui::Border::single;
-    preview.props.padding = ui::Insets{1, 0, 1, 0};
+    preview.props.padding = ui::Insets{2, 1, 2, 1};
     preview.props.gap = 0;
     preview.props.title = tr(ctx.lang, Msg::font_preview);
 
     auto& sample = preview.add_text("settings/preview/ascii",
-                                    "ABCDEFG abcdefg 0123456789  !?@#&%");
+                                    "Aa Bb Cc  0123456789  !?#");
     sample.props.overflow = ui::Overflow::clip;
     auto& blank = preview.add_spacer("settings/preview/gap");
     blank.props.height = 1;
@@ -233,22 +234,24 @@ std::string glyph_utf8(char32_t cp) {
 
 /// 主题样张：12 个主题色角色 + 字形 + 标题/正文/次要文字 + 选中行/bar。
 /// 全部走声明式组件与 theme token，不写绝对坐标；紧凑排成 5 行内容（边框另 2 行）。
-void add_theme_sample(ui::Node& root, const SettingsContext& ctx) {
+void add_theme_sample(ui::Node& root, const SettingsContext& ctx, int width) {
     const ui::Theme& theme = ctx.theme;
     const bool en = ctx.lang == Lang::en;
 
     ui::Node& sample = root.add_box("settings/theme/sample", en ? "THEME SAMPLE" : "主题样张");
+    sample.props.absolute = true;
+    sample.props.x = width - 31;
+    sample.props.y = 0;
+    sample.props.width = 31;
+    sample.props.height = 13;
     sample.props.border = ui::Border::single;
     sample.props.opaque = true;
     sample.props.has_bg = true;
     sample.props.bg = theme.surface;
     sample.props.has_fg = true;
     sample.props.fg = theme.text;
-    // 样张是紧凑预览：仍用主题 metrics，但把内缩/间距夹到小值，
-    // 免得上限 16 的皮肤度量把 12 格色板/字形行挤出设置区
-    const int pad_x = std::min(std::max(0, theme.metrics.pad_x), 2);
-    sample.props.padding = ui::Insets{pad_x, 0, pad_x, 0};
-    sample.props.gap = 0;  // 紧凑：设置屏还要容纳 12 行设置与底部字体预览
+    sample.props.padding = ui::Insets{2, 1, 2, 1};
+    sample.props.gap = 1;
 
     // 12 个可直接从 Theme 读到的颜色角色（disabled 属于文字态，不占色板格）
     const std::array<Color, 12> palette{{
@@ -265,6 +268,7 @@ void add_theme_sample(ui::Node& root, const SettingsContext& ctx) {
             const int index = row * 6 + col;
             ui::Node& swatch =
                 swatches.add_text("settings/theme/swatch_" + std::to_string(index), "  ");
+            swatch.props.opaque = true;
             swatch.props.has_bg = true;
             swatch.props.bg = palette[static_cast<size_t>(index)];
             swatch.props.has_fg = true;
@@ -277,13 +281,10 @@ void add_theme_sample(ui::Node& root, const SettingsContext& ctx) {
     const std::string frame = glyph_utf8(tl) + glyph_utf8(h) + glyph_utf8(h) + glyph_utf8(tr) +
                               " " + glyph_utf8(v) + " " + glyph_utf8(bl) + glyph_utf8(h) +
                               glyph_utf8(h) + glyph_utf8(br);
-    std::string glyph_line = (en ? "FRAME " : "边框 ") + frame;
-    glyph_line += en ? "  CURSOR " : "  光标 ";
-    glyph_line += glyph_utf8(theme.glyphs.cursor);
-    glyph_line += en ? "  SCROLL " : "  滚动 ";
-    glyph_line += glyph_utf8(theme.glyphs.scroll_thumb) + glyph_utf8(theme.glyphs.scroll_track);
-    glyph_line += en ? "  TABLE " : "  表线 ";
-    glyph_line += glyph_utf8(theme.glyphs.table_rule);
+    const auto& glyphs = theme.glyphs;
+    const auto glyph_line = frame + "  " + glyph_utf8(glyphs.cursor) + "  " +
+                            glyph_utf8(glyphs.scroll_thumb) + glyph_utf8(glyphs.scroll_track) +
+                            "  " + glyph_utf8(glyphs.table_rule);
     sample.add_text("settings/theme/glyphs", glyph_line);
 
     ui::Node& styles = sample.add_row("settings/theme/styles");
@@ -295,7 +296,8 @@ void add_theme_sample(ui::Node& root, const SettingsContext& ctx) {
     ui::Node& state = sample.add_row("settings/theme/state");
     state.props.gap = std::min(std::max(1, theme.metrics.gap), 2);
     ui::Node& selected =
-        state.add_text("settings/theme/selected", en ? "> SELECTED ITEM" : "> 选中项");
+        state.add_text("settings/theme/selected", en ? "> ACTIVE" : "> 选中项");
+    selected.props.opaque = true;
     selected.props.has_bg = true;
     selected.props.bg = theme.selection_bg;
     selected.props.has_fg = true;
@@ -395,12 +397,28 @@ std::vector<SettingId> settings_visible_items(const SettingsSearch& search) {
 
 void build_settings(ui::Node& root, const SettingsContext& ctx, const ui::Rect& area,
                     const SettingsSearch* search) {
+    root.props.gap = 1;
+    const bool en = ctx.lang == Lang::en;
+    auto& shortcuts = root.add_box("settings/shortcuts", en ? "SHORTCUTS" : "快捷操作");
+    shortcuts.props.absolute = true;
+    shortcuts.props.x = area.w - 31;
+    shortcuts.props.y = 22;
+    shortcuts.props.width = 31;
+    shortcuts.props.height = 10;
+    shortcuts.props.border = ui::Border::single;
+    shortcuts.props.padding = ui::Insets{2, 1, 2, 1};
+    shortcuts.props.gap = 0;
+    shortcuts.add_text("keys/search", en ? "/    Search" : "/    搜索设置");
+    shortcuts.add_text("keys/about", en ? "F1   About" : "F1   关于本机");
+    shortcuts.add_text("keys/save", en ? "F3   Manage saves" : "F3   存档管理");
+    shortcuts.add_text("keys/control", en ? "F4   Controls" : "F4   按键设置");
+    shortcuts.add_text("keys/reload", en ? "F5   Reload packs" : "F5   重载资源");
     if (search && search->active) {
         const std::vector<SettingId> items = settings_visible_items(*search);
         const bool english = ctx.lang == Lang::en;
         std::string prompt = english ? "SEARCH: " : "搜索: ";
         prompt += search->query;
-        prompt += english ? "  (" : "  (";
+        prompt += "  (";
         prompt += std::to_string(items.size());
         prompt += english ? " matches)" : " 项)";
         prompt += english ? "   / type   [Esc] close" : "   / 输入   [Esc] 退出";
@@ -419,26 +437,17 @@ void build_settings(ui::Node& root, const SettingsContext& ctx, const ui::Rect& 
     }
 
     int section = 0;
-    bool first = true;
-    int gap = 0;
     for (const Row& row : kRows) {
         if (row.header) {
-            if (!first) {
-                ui::Node& blank = root.add_spacer("settings/gap_" + std::to_string(gap++));
-                blank.props.height = 1;
-            }
             ui::Node& title = root.add_text("settings/section_" + std::to_string(section++),
                                             tr(ctx.lang, row.label));
-            title.props.dim = true;
-            first = false;
+            title.props.accent = true;
             continue;
         }
         add_setting_item(root, row.id, ctx);
-        // 主题/皮肤行下方紧跟一张主题样张；只在完整树里出现（搜索态保持紧凑）
-        if (row.id == SettingId::theme) add_theme_sample(root, ctx);
-        first = false;
     }
 
+    add_theme_sample(root, ctx, area.w);
     add_preview(root, ctx, area);
 }
 

@@ -526,6 +526,8 @@ void paint_list(Screen& screen, const Node& node, const Theme& theme, const Stat
                               node.props.disabled[static_cast<size_t>(index)];
         const Color fg = disabled ? theme.disabled
                                   : (selected && focused ? theme.selection_fg : resolve_fg(node, theme));
+        if (selected && focused && theme.highlight_row)
+            screen.fill(node.inner.x, node.inner.y + row, node.inner.w, 1, U' ', fg, theme.selection_bg);
         surface.put(node.props.indent, row,
                     selected ? theme.glyphs.cursor : U' ', focused ? theme.accent : fg, bg);
         const std::string& item = node.props.items[static_cast<size_t>(index)];
@@ -638,6 +640,8 @@ void paint_node(Screen& screen, Node& node, const Theme& theme, const State& sta
             const Color fg = node.props.enabled ? (focused ? theme.selection_fg : resolve_fg(node, theme))
                                                 : theme.disabled;
             const Color bg = node.props.opaque ? resolve_bg(node, theme) : kKeepBg;
+            if (focused && theme.highlight_row)
+                screen.fill(node.inner.x, node.inner.y, node.inner.w, 1, U' ', fg, theme.selection_bg);
             if (focused)
                 surface.put(node.props.indent, 0, theme.glyphs.cursor, theme.accent, bg);
             const int text_x = node.props.indent + node.props.text_gap;
@@ -716,6 +720,8 @@ void paint_node(Screen& screen, Node& node, const Theme& theme, const State& sta
             const Color fg = node.props.enabled ? (focused ? theme.selection_fg : resolve_fg(node, theme))
                                                 : theme.disabled;
             const Color bg = node.props.opaque ? resolve_bg(node, theme) : kKeepBg;
+            if (focused && theme.highlight_row)
+                screen.fill(node.inner.x, node.inner.y, node.inner.w, 1, U' ', fg, theme.selection_bg);
             if (focused)
                 surface.put(node.props.indent, 0, theme.glyphs.cursor, theme.accent, bg);
             const int box_x = node.props.indent + node.props.text_gap;

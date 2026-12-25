@@ -63,7 +63,10 @@ local function draw_icon(x, y, rows, colors, step, bright, fallback)
           if ch ~= " " and ch ~= "." then
             local rgb = colors[ch]
             local c = rgb and col(rgb, bright) or fallback
-            bput(x + math.floor(col_i / step), y + dy, ch, c)
+            local py = y + dy
+            if py >= band_top and py < band_bottom then
+              S.put(x + math.floor(col_i / step), py, " ", c, c)
+            end
           end
         end
       end
@@ -100,10 +103,10 @@ function draw(ctx)
 
   local w, h = ctx.content.w, ctx.content.h
 
-  -- 布局：让开主机 chrome 的标题行 + 分隔线（上 3 行）与页脚（下 2 行）；
+  -- 布局：让开主机 chrome 的标题行 + 分隔线（上 3 行）与页脚（下 3 行）；
   -- 底部 info_h 行留给当前卡带的名称 + 简介，其余给网格
   local top = 3
-  local footer = 2
+  local footer = 3
   local info_h = 3
   local grid_top = top
   local grid_h = h - top - footer - info_h
@@ -158,27 +161,23 @@ function draw(ctx)
         local selected = (i == sel)
         local x = origin_x + c * cell_w
 
-        local border = selected and col(pal.accent, breath) or col(pal.dim, 0.7)
+        local border = selected and col(pal.accent, breath) or col(pal.dim, 0.54)
         local fg = selected and col(pal.fg) or col(pal.dim)
-        local bright = selected and 1.0 or 0.55
+        local bright = selected and 1.0 or 0.84
 
-        -- 边框
-        for dx = 1, cell_w - 2 do
-          bput(x + dx, y, "-", border)
-          bput(x + dx, y + cell_h - 1, "-", border)
+        local face = col(pal.dim, selected and 0.32 or 0.18)
+        for py = math.max(band_top, y+1), math.min(band_bottom-1, y+cell_h-2) do
+          S.fill(x+1, py, cell_w-2, 1, " ", face, face)
         end
-        for dy = 1, cell_h - 2 do
-          bput(x, y + dy, "|", border)
-          bput(x + cell_w - 1, y + dy, "|", border)
+        if y+1 >= band_top and y+1 < band_bottom then
+          S.fill(x+1, y+1, cell_w-2, 1, " ", border, border)
+          S.print(x+2, y+1, string.format("%02d", i), face, border)
+          S.print(x+15, y+1, "///", face, border)
         end
-        bput(x, y, "+", border)
-        bput(x + cell_w - 1, y, "+", border)
-        bput(x, y + cell_h - 1, "+", border)
-        bput(x + cell_w - 1, y + cell_h - 1, "+", border)
 
         -- 图标（内容盒内居中；有字符画用 1x/2x 缩放的图标，没有就画兜底卡带盒）
         local inner_w = cell_w - 2
-        local inner_h = cell_h - 3  -- 最后一行留给名字
+        local inner_h = cell_h - 4  -- 最后一行留给名字
         local rows_icon = cart.icon_rows
         if rows_icon and #rows_icon > 0 then
           local src_w, src_h = 0, #rows_icon
@@ -190,7 +189,7 @@ function draw(ctx)
           local dw = math.floor((src_w + step - 1) / step)
           local dh = math.floor((src_h + step - 1) / step)
           local ix = x + 1 + math.max(0, math.floor((inner_w - dw) / 2))
-          local iy = y + 1 + math.max(0, math.floor((inner_h - dh) / 2))
+          local iy = y + 2 + math.max(0, math.floor((inner_h - dh) / 2))
           draw_icon(ix, iy, rows_icon, cart.icon_colors or {}, step, bright, col(pal.accent))
         else
           draw_placeholder(x + math.floor(cell_w / 2), y + 3, bright, col(pal.accent))

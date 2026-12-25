@@ -13,12 +13,17 @@ return {
   phos_api = 7,           -- 用到 phos.screen.back（独立底色，世代 3）
 
   icon = {
-    "          ",
-    "  ##  ##  ",
-    " ######## ",
-    "  ##  ##  ",
-    " ######## ",
-    "  ##  ##  ",
+    "...ooooo...",
+    "..oyyyyyo..",
+    ".oypppppyo.",
+    ".oyyypyyyo.",
+    ".oypppppyo.",
+    "..oyyyyyo..",
+    "...ooooo...",
   },
-  icon_colors = { ["#"] = { 240, 200, 120 } },
+  icon_colors = {
+    ["o"] = { 255, 160, 71 },
+    ["y"] = { 255, 224, 129 },
+    ["p"] = { 255, 89, 126 },
+  },
 }

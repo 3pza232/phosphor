@@ -446,18 +446,22 @@ TEST(ui_settings_geometry_matches_shell_layout) {
 
     const ui::Node* preview = find_node(frame.root(), "settings/preview");
     CHECK(preview != nullptr);
-    CHECK_EQ(preview->rect.x, 9);
-    CHECK_EQ(preview->rect.y, 38);
-    CHECK_EQ(preview->rect.w, 68);
-    CHECK_EQ(preview->rect.h, 6);
+    CHECK_EQ(preview->rect.x, area.right() - 30);
+    CHECK_EQ(preview->rect.y, area.y + 14);
+    CHECK_EQ(preview->rect.w, 31);
+    CHECK_EQ(preview->rect.h, 7);
 
     const ui::Node* cjk = find_node(frame.root(), "settings/preview/cjk");
     CHECK(cjk != nullptr);
-    CHECK_EQ(cjk->rect.y, 41);
+    CHECK_EQ(cjk->rect.y, preview->rect.y + 4);
+    CHECK(cjk->rect.right() < preview->rect.right());
 
     const ui::Node* theme_row = find_node(frame.root(), "settings/theme");
     CHECK(theme_row != nullptr);
-    CHECK_EQ(theme_row->rect.y, 12);  // 首行是分区标题，第一项在它下一行
+    CHECK_EQ(theme_row->rect.y, area.y + 2);
+    CHECK(theme_row->rect.right() < preview->rect.x);
+    const auto* keys = find_node(frame.root(), "settings/shortcuts");
+    CHECK(keys && keys->rect.y > preview->rect.bottom() && keys->rect.bottom() <= area.bottom());
     CHECK_EQ(theme_row->rect.x, 7);
 }
 

@@ -99,7 +99,7 @@ constexpr std::array<Entry, static_cast<size_t>(Msg::count)> kTable{{
     // 字体字号
     {"字号", "FONT SIZE"},
     {"字形预览", "GLYPH PREVIEW"},
-    {"汉字样本：你好，世界！（全角标点）", "CJK sample: 你好，世界！ (full-width)"},
+    {"汉字样本：你好，世界！", "CJK  你好，世界！"},
 
     // Mod 管理器（卡带架 M 键浮窗）
     {"模组", "MODS"},
