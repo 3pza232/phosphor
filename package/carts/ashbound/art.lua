@@ -84,7 +84,7 @@ local function sprite(x, y, rows, scale, flip, flash)
   end
 end
 
-function A.sky(t, stage)
+function A.sky(t, stage, sun)
   local S, C = phos.screen, phos.color
   local hue = ({ C.warning, C.accent, C.muted, C.danger })[1 + (stage - 1) // 3]
   local bg = C.background
@@ -94,7 +94,7 @@ function A.sky(t, stage)
     S.back_rect(0, y, 80, 1, c)
     if math.abs(y - 14) <= 6 then
       local w = math.floor(math.sqrt(42 - (y - 14) ^ 2))
-      S.back_rect(57 - w, y, 2 * w + 1, 1, moon)
+      S.back_rect((sun or 57) - w, y, 2 * w + 1, 1, moon)
     end
   end
   for layer = 1, 2 do

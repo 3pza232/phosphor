@@ -1,3 +1,4 @@
+local Icons = require("icons")
 local A = require("armory")
 local G = require("game")
 local Art = require("art")
@@ -30,236 +31,273 @@ return function(r)
   local function center(row, text, c)
     put(math.max(0, 40 - phos.text.width(text) // 2), row, text, c)
   end
-  local function bar(x, row, w, value, max, c)
-    S.back_rect(x, row, w, 1, C.surface)
-    if value > 0 then
-      S.back_rect(x, row, math.ceil(value / max * w), 1, c)
-    end
-  end
-  local function line(row, text)
-    center(row, text, a)
-  end
   S.clear(fg, bg)
   local p, m = r.p, r.mode
-  if m == "slots" then
-    Art.sky(r.time, 1)
-    Art.hero(40, 32, 3)
-    center(1, T("烬 海 行 者    /    ASHBOUND", "A S H B O U N D"), y)
-    line(4, T("十二关隘  ·  重燃海心炉", "Twelve passes to the sea furnace"))
-    for i = 1, 3 do
-      local data = r.slots[i]
-      local desc = not data and T("空白旅程", "Empty")
-        or data == "bad" and T("无法读取", "Unreadable")
-        or fmt(
-          T("等级 %02d   第 %d 轮   关隘 %02d", "LV %02d   Cycle %d   Stage %02d"),
-          data.level,
-          data.cycle + 1,
-          data.stage
-        )
+  local plate = C.surface
+  local rule = C.mix(bg, fg, 0.24)
+  local function box(x, row, w, h, c)
+    S.fill(x, row, w, h, " ", c, c)
+  end
+  local function title(x, row, text, c, b)
+    S.print(x, row, text, c, b or bg, 2)
+  end
+  local function dock(top, bottom)
+    box(2, 38, 76, 1, rule)
+    center(40, top, a)
+    center(43, bottom or "", fg)
+  end
+  local function gauge(x, row, w, ratio, c)
+    S.back_rect(x, row, w, 1, rule)
+    local filled = math.min(w, math.ceil(w * ratio))
+    if filled > 0 then
+      S.back_rect(x, row, filled, 1, c)
+    end
+  end
+  local function section(x, row, w, text)
+    box(x, row, w, 1, rule)
+    put(x, row, " " .. text .. " ", bg, a)
+  end
+  local function page(text)
+    title(2, 1, text, y)
+    put(32, 1, fmt("LV %02d", p.level), a)
+    put(45, 1, fmt("XP  %d / %d", p.xp, G.need(p)), dim)
+    gauge(45, 3, 32, p.xp / G.need(p), a)
+    put(2, 4, fmt(T("旅程 %d   周目 %d", "SAVE %d   CYCLE %d"), r.active, p.cycle + 1), dim)
+    box(2, 34, 76, 4, plate)
+    for i, v in ipairs({ p.ore, p.core, p.points }) do
+      local x = 4 + (i - 1) * 25
+      Icons.draw(x, 34, i + 11, y, 1)
       put(
-        3,
-        33 + i,
-        (i == r.slot and "> " or "  ") .. i .. "   " .. desc .. (r.active == i and "   *" or ""),
-        i == r.slot and y or dim
+        x + 5,
+        36,
+        ({ T("矿砂", "ORE"), T("炉心", "CORES"), T("技能点", "POINTS") })[i] .. "  " .. v,
+        fg,
+        plate
       )
     end
-    line(
-      38,
-      key("a")
-        .. T("读取 / 新建    ", "Load / New    ")
+  end
+  if m == "slots" then
+    Art.sky(r.time, 1, 35)
+    Art.hero(24, 32, 3)
+    title(3, 1, T("烬 海 行 者", "ASHBOUND"), y)
+    put(3, 4, T("ASHBOUND   /   重燃海心炉", "REKINDLE THE SEA FURNACE"), dim)
+    box(43, 0, 37, 34, bg)
+    section(45, 2, 33, T("旅程档案", "VOYAGES"))
+    for i = 1, 3 do
+      local data = r.slots[i]
+      local selected = i == r.slot
+      local row = 5 + (i - 1) * 10
+      local b = selected and C.mix(bg, y, 0.15) or plate
+      box(45, row, 33, 8, b)
+      box(45, row, 1, 8, selected and y or rule)
+      put(
+        48,
+        row + 1,
+        fmt("FILE   /   %02d", i) .. (r.active == i and T("   使用中", "   ACTIVE") or ""),
+        selected and y or dim,
+        b
+      )
+      if type(data) == "table" then
+        put(48, row + 3, fmt("LV.%02d   ", data.level) .. label(G.maps[data.stage]), fg, b)
+        put(
+          48,
+          row + 5,
+          fmt(
+            T("第 %d 轮   刻印 %d/12", "Cycle %d   Seals %d/12"),
+            data.cycle + 1,
+            G.sealCount(data)
+          ),
+          a,
+          b
+        )
+        gauge(48, row + 7, 27, (data.cleared and 12 or data.stage - 1) / 12, a)
+      else
+        put(
+          48,
+          row + 4,
+          data and T("无法读取", "Unreadable") or T("+  新旅程", "+  New journey"),
+          data and d or fg,
+          b
+        )
+      end
+    end
+    put(
+      3,
+      35,
+      T(
+        "上下选档   /   战后与升级自动保存",
+        "Select with up/down   /   Autosave after combat and upgrades"
+      ),
+      dim
+    )
+    local data = r.slots[r.slot]
+    local actions = data == "bad" and ""
+      or key("a") .. (data and T("继续", "Continue") or T("新建", "New"))
+    if data then
+      actions = actions
+        .. "    "
         .. key("z")
         .. T("重开    ", "Replace    ")
         .. key("c")
         .. T("清除", "Erase")
-    )
-    if p then
-      line(
-        40,
-        key("x") .. T("另存至选中栏    ", "Copy to slot    ") .. key("b") .. T("返回", "Back")
-      )
     end
-    center(
-      43,
-      T(
-        "上下选择  /  战后与升级时自动保存",
-        "Up / Down   Auto-save after battles and upgrades"
-      ),
-      dim
+    dock(
+      actions,
+      p and key("x") .. T("另存到此栏    ", "Copy here    ") .. key("b") .. T("返回", "Back")
+        or ""
     )
   elseif m == "fight" then
     local f = r.fight
     Art.sky(r.time, f.stage)
     Art.battle(f)
-    put(2, 1, "HP " .. f.hp .. "/" .. f.max, f.hp < f.max * 0.3 and d or fg)
-    bar(2, 2, 28, f.hp, f.max, f.hp < f.max * 0.3 and d or a)
-    put(34, 1, "MP " .. math.floor(f.mp) .. "/100")
-    bar(34, 2, 19, f.mp, 100, y)
-    put(57, 1, (f.elite and "* " or "") .. label(G.maps[f.stage]), y)
+    local low = f.hp < f.max * 0.3
+    local function meter(x, id, text, ratio, c)
+      Icons.draw(x, 0, id, c, 1)
+      put(x + 5, 1, text, c)
+      gauge(x + 5, 3, 20, ratio, c)
+    end
+    meter(2, 15, T("生命 ", "HP ") .. f.hp .. "/" .. f.max, f.hp / f.max, low and d or a)
+    meter(29, 16, T("灵力 ", "MP ") .. math.floor(f.mp) .. "/100", f.mp / 100, y)
+    put(57, 1, (f.elite and "* " or "") .. label(G.maps[f.stage]), fg)
     put(
       57,
       3,
-      fmt(f.trial and T("四王 %d / 4", "RUSH %d / 4") or T("第 %d / 3 波", "WAVE %d / 3"), f.wave)
-    )
-    if f.trial then
-      local tips = {
-        T("狂暴后防冲击波", "Rage: jump the shockwave"),
-        T("当心背后回射", "Watch for return fire"),
-        T("狂暴后吸灵", "Rage: MP drain"),
-        T("两侧夹击", "Crossfire"),
-      }
-      center(7, tips[f.wave], y)
-    end
-    local names = {
-      { "破浪将", "Breaker" },
-      { "风弩师", "Gale Archer" },
-      { "鲸骨王", "Whale King" },
-      { "焚海主", "Ash Regent" },
-    }
-    if f.trial or f.wave == 3 then
-      local e = f.foes[1]
-      if e.kind >= 3 then
-        center(5, label(names[e.kind - 2]) .. "  " .. math.ceil(e.hp) .. " / " .. e.max, d)
-      else
-        center(5, T("清剿援军", "Reinforcements"), d)
-      end
-    end
-    line(
-      35,
-      T("左右 移动    上 跳跃    ", "Arrows Move / Jump    ")
-        .. key("a")
-        .. T("按住连斩    ", "Hold slash    ")
-        .. key("b")
-        .. T("撤退", "Retreat")
-    )
-    local function ready(cd, cost)
-      if cd > 0 then
-        return fmt("%.1fs", cd)
-      end
-      return f.mp < cost and T("缺灵", "LOW") or "OK"
-    end
-    center(
-      38,
-      key("z")
-        .. label(G.skills[1])
-        .. " "
-        .. f.waveCost
-        .. "  "
-        .. ready(f.burst, f.waveCost)
-        .. "     "
-        .. key("x")
-        .. label(G.skills[2])
-        .. " 40  "
-        .. ready(f.heal, 40)
-    )
-    center(40, key("space") .. label(G.skills[4]) .. "  " .. ready(f.dash, 0), y)
-    center(
-      43,
-      f.hazard and T("落火！跳起或离开红色地面", "ERUPTION! Jump or leave the marked ground")
-        or T(
-          "!! 即将攻击   /   跳过飞弹，影步可穿敌，近战命中回灵",
-          "!! Attack soon   Jump bolts, dash through foes, slash to regain MP"
-        ),
+      fmt(f.trial and T("四王 %d / 4", "RUSH %d / 4") or T("第 %d / 3 波", "WAVE %d / 3"), f.wave),
       dim
     )
+    local e = f.foes[1]
+    if e and e.kind >= 3 then
+      local boss = ({
+        T("破浪将", "Breaker"),
+        T("风弩师", "Gale Archer"),
+        T("鲸骨王", "Whale King"),
+        T("焚海主", "Ash Regent"),
+      })[e.kind - 2]
+      put(2, 5, boss .. (e.enraged and T(" 狂暴", " RAGE") or ""), d)
+      gauge(21, 5, 40, e.hp / e.max, d)
+      put(63, 5, math.ceil(e.hp) .. "/" .. e.max, fg)
+    else
+      put(2, 5, fmt(T("剩余敌人  %d", "FOES  %d"), #f.foes), dim)
+    end
+    local function slot(i, k, skill, cd, full, cost)
+      local x = 1 + (i - 1) * 20
+      local lowMP = f.mp < cost
+      local locked = skill == 2 and f.hp >= f.max
+      local c = cd > 0 and dim or lowMP and d or locked and dim or a
+      box(x, 35, 18, 5, plate)
+      Icons.draw(x + 1, 35, 3 + skill, c, 1)
+      put(x + 6, 35, phos.text.fit(key(k), 12), fg, plate)
+      put(x + 6, 37, label(G.skills[skill]), c, plate)
+      local status = cd > 0 and fmt("%.1fs", cd)
+        or lowMP and T("缺灵", "LOW MP")
+        or locked and T("满血", "FULL")
+        or skill == 3 and fmt("%d / 3", f.combo)
+        or cost > 0 and ("MP " .. cost)
+        or T("就绪", "READY")
+      put(x + 6, 39, status, c, plate)
+      gauge(x, 40, 18, 1 - cd / full, c)
+    end
+    slot(1, "a", 3, f.swing, G.skillValue[3](f.skill[3]), 0)
+    slot(2, "z", 1, f.burst, G.waveCD, f.waveCost)
+    slot(3, "x", 2, f.heal, G.healCD, G.healCost)
+    slot(4, "space", 4, f.dash, G.skillValue[4](f.skill[4]), 0)
+    local tips = {
+      T("狂暴后防冲击波", "Rage: jump shockwaves"),
+      T("当心背后回射", "Watch for return fire"),
+      T("狂暴后吸灵", "Rage: MP drain"),
+      T("两侧夹击", "Crossfire"),
+    }
+    local tip = f.hazard and T("落火！跳起或离开标记", "ERUPTION! Jump or move")
+      or e and e.kind >= 3 and tips[e.kind - 2]
+      or T("按住连斩回灵", "Hold slash for MP")
+    put(2, 43, T("左右移动  上跳跃", "Arrows move / jump"), dim)
+    center(43, tip, f.hazard and d or y)
+    put(65, 43, key("b") .. T("撤退", "Retreat"), dim)
   else
     local hp, atk, regen = G.stats(p)
-    put(
-      2,
-      1,
-      fmt(
-        T("旅程 %d   第 %d 轮   等级 %d", "SAVE %d   CYCLE %d   LV %d"),
-        r.active,
-        p.cycle + 1,
-        p.level
-      ),
-      y
-    )
-    put(49, 1, "XP  " .. p.xp .. " / " .. G.need(p))
-    bar(49, 3, 27, p.xp, G.need(p), a)
-    put(
-      2,
-      3,
-      fmt(T("生命 %d   攻击 %d   回灵 %.1f/s", "HP %d   ATK %d   MP %.1f/s"), hp, atk, regen)
-    )
-    center(
-      36,
-      fmt(
-        T("矿砂 %d      炉心 %d      技能点 %d", "ORE %d      CORES %d      SKILL POINTS %d"),
-        p.ore,
-        p.core,
-        p.points
-      ),
-      y
-    )
     if m == "camp" then
       local i = r.stage
-      Art.sky(r.time, i)
-      Art.hero(39, 32, 2)
-      put(2, 5, fmt(T("刻印 %d/12", "SEALS %d/12"), G.sealCount(p)), dim)
-      put(
-        44,
-        5,
-        key("k")
-          .. T("四王连战 ", "Boss Rush ")
-          .. (G.sealCount(p) < 3 and T("需三刻印", "3 seals") or ("x" .. p.trials)),
-        y
-      )
-      center(8, fmt("%02d / %02d    ", i, #G.maps) .. label(G.maps[i]), y)
+      local seals = G.sealCount(p)
+      Art.sky(r.time, i, 34)
+      Art.hero(24, 32, 2)
+      box(43, 5, 37, 28, bg)
+      put(2, 1, fmt(T("旅程 %d  /  周目 %d", "SAVE %d  /  CYCLE %d"), r.active, p.cycle + 1), dim)
+      put(2, 3, fmt("LV.%02d   XP %d / %d", p.level, p.xp, G.need(p)), a)
+      gauge(2, 4, 38, p.xp / G.need(p), a)
+      put(45, 1, fmt(T("生命 %d    攻击 %d", "HP %d    ATK %d"), hp, atk))
+      put(45, 3, fmt(T("回灵 %.1f/s   刻印 %d/12", "MP %.1f/s   Seals %d/12"), regen, seals), dim)
+      section(45, 6, 33, fmt(" %02d / 12 ", i))
+      title(46, 8, label(G.maps[i]), y)
       local slot = (i - 1) % 3 + 1
-      center(
-        11,
+      put(
+        46,
+        12,
         T("掉落  /  ", "LOOT  /  ")
-          .. (i <= 9 and label(A.sets[1 + (i - 1) // 3]) or T("随机套系", "Random set"))
-          .. " / "
-          .. label(G.items[slot])
-          .. (p.book[slot] == 0 and T(" + 铸谱机会", " + blueprint chance") or ""),
+          .. (i <= 9 and label(A.sets[1 + (i - 1) // 3]) or T("随机", "Any"))
+          .. " "
+          .. label(G.items[slot]),
         fg
       )
       if i % 3 == 0 and p.relic[i // 3] == 0 then
-        center(14, T("制作书  /  ", "PLAN  /  ") .. label(G.relics[i // 3]), y)
+        put(46, 14, T("制作书  ", "PLAN  ") .. label(G.relics[i // 3]), a)
+      elseif p.book[slot] == 0 then
+        put(46, 14, T("可获得部位铸谱", "Forge plan available"), a)
       end
-      center(
-        16,
-        key("y")
-          .. (
-            r.elite
-              and T("封印试炼  /  强敌 · 双倍收益", "SEALED  /  Elite foes, double rewards")
-            or T("普通  /  切换封印试炼", "NORMAL  /  Toggle sealed hunt")
-          ),
-        r.elite and d or a
+      section(45, 17, 33, T("出征", "SORTIE"))
+      put(
+        46,
+        19,
+        key("y") .. (r.elite and T("封印试炼  x2", "Sealed hunt  x2") or T("普通模式", "Normal")),
+        r.elite and d or fg
       )
-      if r.elite then
-        center(
-          18,
-          G.sealed(p, i) and T("本关已刻印", "Seal earned")
-            or T("首胜刻印  生命 +5  攻击 +1", "First seal: HP +5  ATK +1"),
-          y
-        )
+      put(
+        46,
+        21,
+        G.sealed(p, i) and T("刻印已获取", "Seal claimed")
+          or T("试炼首胜  生命+5 攻击+1", "First seal: HP +5 ATK +1"),
+        dim
+      )
+      put(
+        46,
+        24,
+        key("k")
+          .. T("四王连战 ", "Rush ")
+          .. (seals < 3 and fmt("%d/3", seals) or ("x" .. p.trials)),
+        seals < 3 and dim or y
+      )
+      put(46, 27, T("左右选关", "Arrows choose stage"), dim)
+      box(45, 29, 33, 3, y)
+      put(55, 30, key("a") .. T("出战", "Fight"), bg, y)
+      for n = 1, #G.maps do
+        local x = 2 + 3 * (n - 1)
+        local selected = n == i
+        put(x, 34, fmt("%02d", n), selected and bg or n <= p.stage and a or dim, selected and y or bg)
+        if G.sealed(p, n) then
+          put(x, 35, "==", a)
+        end
       end
-      center(34, T("左右选关    ", "Choose stage    ") .. key("a") .. T("出战", "Fight"), a)
-      line(
-        39,
+      put(
+        45,
+        34,
+        fmt(T("矿砂%d 炉心%d 技能点%d", "Ore %d Core %d SP %d"), p.ore, p.core, p.points),
+        y
+      )
+      dock(
         key("m")
           .. T("装备库  ", "Gear  ")
           .. key("h")
-          .. T("法宝    ", "Relics    ")
+          .. T("法宝  ", "Relics  ")
           .. key("z")
-          .. T("铸造    ", "Forge    ")
+          .. T("铸造  ", "Forge  ")
           .. key("x")
-          .. T("技能    ", "Skills    ")
+          .. T("技能  ", "Skills  ")
           .. key("b")
-          .. T("存档管理", "Saves")
-      )
-      center(
-        42,
+          .. T("存档", "Saves"),
         p.cleared and key("c") .. T("开启下一轮", "Next cycle")
-          or T(
-            "击败守关者解锁新关。重复刷关可获取铸谱与更强装备。",
-            "Beat guardians to advance. Replay stages for plans and stronger gear."
-          ),
-        dim
+          or T("关卡下方的刻痕代表已完成试炼", "Underlined stages have a seal")
       )
     elseif m == "armory" then
+      page(T("装备库", "ARMORY"))
       local slot, set = r.index, r.family
       local function desc(pair)
         return T(pair[3], pair[4])
@@ -267,33 +305,10 @@ return function(r)
       local id = A.id(slot, set)
       local have = p.rack[id] > 0
       local current = A.bonus(p)
-      local icons = { { 1, 3, 6, 76, 56, 48, 72, 128 }, { 102, 255, 189, 60, 60, 60, 126, 126 }, {
-        24,
-        60,
-        126,
-        90,
-        90,
-        126,
-        24,
-        60,
-      } }
-      for i, icon in ipairs(icons) do
-        for row, bits in ipairs(icon) do
-          for col = 0, 7 do
-            if bits & (128 >> col) ~= 0 then
-              S.plot(26 + (i - 1) * 40 + col, 14 + row, slot == i and y or dim)
-            end
-          end
-        end
+      for i = 1, 3 do
+        Icons.draw(13 + (i - 1) * 20, 8, i, slot == i and y or dim, 1)
       end
-      center(
-        6,
-        T(
-          "装备库   /   左右选部位，上下选套系",
-          "ARMORY   /   Left-right: slot    Up-down: set"
-        ),
-        y
-      )
+      center(6, T("左右选部位，上下选套系", "Left-right: slot    Up-down: set"), y)
       for i, item in ipairs(G.items) do
         put(
           18 + (i - 1) * 20,
@@ -370,8 +385,7 @@ return function(r)
         ),
         dim
       )
-      line(
-        39,
+      dock(
         key("a")
           .. T("穿戴锁定  ", "Equip+lock  ")
           .. key("x")
@@ -381,64 +395,112 @@ return function(r)
           .. key("b")
           .. T("返回", "Back")
       )
-    elseif m == "relic" then
-      center(7, T("法 宝 炉  /  仅可佩戴一件", "RELICS  /  ONE ACTIVE"), a)
-      for i, item in ipairs(G.relics) do
-        local status = p.worn == i and T("佩戴中", "Active")
-          or p.relic[i] == 2 and T("已制成", "Owned")
-          or p.relic[i] == 1 and T("已有制作书", "Plan learned")
-          or fmt(T("第 %d 关掉落", "Plan at stage %d"), i * 3)
-        put(10, 8 + 4 * i, (r.index == i and "> " or "  ") .. label(item), r.index == i and y or fg)
-        put(42, 8 + 4 * i, status, p.worn == i and a or dim)
-      end
-      local item = G.relics[r.index]
-      center(28, T(item[3], item[4]), y)
-      center(
-        31,
-        T("制作需 12 矿砂与 4 炉心。换装免费。", "Craft: 12 ore + 4 cores. Swap freely."),
-        dim
-      )
-      line(
-        40,
-        key("a") .. T("制作 / 切换    ", "Craft / Toggle    ") .. key("b") .. T("返回", "Back")
-      )
-    elseif m == "forge" or m == "skill" then
-      local skill = m == "skill"
-      local list = skill and G.skills or G.items
-      center(7, skill and T("传 习 堂", "SKILL HALL") or T("海 火 铸 坊", "SEA FORGE"), y)
-      for i, item in ipairs(list) do
-        local text = skill and ("LV " .. p.skill[i] .. " / 10")
-          or fmt(
-            T("品阶 %d    锻造 +%d    %s", "Rating %d   Forge +%d   %s"),
-            p.gear[i],
-            p.forge[i],
-            p.book[i] == 1 and T("已习得", "Learned") or T("缺铸谱", "No plan")
-          )
-        put(10, 8 + i * 4, (r.index == i and "> " or "  ") .. label(item), r.index == i and y or fg)
-        put(33, 8 + i * 4, text, r.index == i and a or dim)
-      end
+    elseif m == "skill" or m == "forge" or m == "relic" then
+      local skill, relic = m == "skill", m == "relic"
+      local list = skill and G.skills or relic and G.relics or G.items
       local i = r.index
+      local function icon(n)
+        return n + (skill and 3 or relic and 7 or 0)
+      end
+      page(
+        skill and T("传习堂", "SKILLS")
+          or relic and T("法宝炉", "RELICS")
+          or T("海火铸坊", "FORGE")
+      )
+      section(2, 7, 32, T("上下选择", "SELECT"))
+      section(37, 7, 41, T("详情", "DETAILS"))
+      for n, item in ipairs(list) do
+        local row = 9 + (n - 1) * 6
+        local b = i == n and C.mix(bg, y, 0.16) or plate
+        box(2, row, 32, 5, b)
+        box(2, row, 1, 5, i == n and y or rule)
+        Icons.draw(4, row, icon(n), i == n and y or dim, 1)
+        put(10, row + 1, label(item), i == n and y or fg, b)
+        local status
+        if skill then
+          status = fmt("LV %02d / 10", p.skill[n])
+          gauge(23, row + 3, 9, p.skill[n] / 10, a)
+        elseif relic then
+          status = p.worn == n and T("佩戴中", "Active")
+            or p.relic[n] == 2 and T("已制成", "Owned")
+            or p.relic[n] == 1 and T("已有制作书", "Plan learned")
+            or fmt(T("第 %02d 关掉落", "Stage %02d"), n * 3)
+        else
+          status = fmt(T("品阶 %d   锻造 +%d", "Tier %d   Forge +%d"), p.gear[n], p.forge[n])
+        end
+        put(10, row + 3, status, relic and p.worn == n and a or dim, b)
+      end
+      Icons.draw(39, 10, icon(i), y, 2)
+      put(50, 12, label(list[i]), y)
+      local action = T("升级", "Upgrade")
+      local function missing(ore, core)
+        if p.ore >= ore and p.core >= core then
+          return
+        end
+        return fmt(
+          T("还缺  矿砂 %d  炉心 %d", "Need %d ore / %d cores"),
+          math.max(0, ore - p.ore),
+          math.max(0, core - p.core)
+        )
+      end
+      local reason
       if skill then
-        local info = {
-          { "双向剑气，伤害 +42% 攻击", "Wave damage +42% ATK" },
-          { "治疗量 +3.5% 最大生命", "Heal +3.5% max HP" },
-          { "每斩间隔缩短 0.012 秒", "Slash interval -0.012 s" },
-          { "冲刺冷却缩短 0.08 秒", "Dash cooldown -0.08 s" },
-        }
-        center(28, label(info[i]), y)
-        center(31, T("消耗 1 技能点", "Costs 1 skill point"))
+        local n = p.skill[i]
+        local function effect(level)
+          local value = G.skillValue[i](level)
+          if i == 1 then
+            return fmt("%.0f%% ATK", value * 100)
+          end
+          if i == 2 then
+            return fmt("%.1f%% HP", value * 100)
+          end
+          return fmt(i == 3 and "%.3f s" or "%.2f s", value)
+        end
+        put(50, 15, "LV " .. n .. " / 10", dim)
+        put(
+          38,
+          20,
+          ({
+            T("双向剑气基础伤害", "Base wave damage"),
+            T("恢复最大生命", "Restore max HP"),
+            T("挥击间隔", "Slash interval"),
+            T("影步冷却", "Dash cooldown"),
+          })[i]
+        )
+        put(38, 23, effect(n) .. (n < 10 and "  >  " .. effect(n + 1) or ""), a)
+        put(38, 27, T("消耗  1 技能点", "Cost: 1 point"), dim)
+        reason = n == 10 and T("已满级", "MAX LEVEL")
+          or p.points == 0 and T("缺少技能点", "No points")
+      elseif relic then
+        local item = list[i]
+        local owned = p.relic[i] == 2
+        action = p.worn == i and T("卸下", "Remove")
+          or owned and T("佩戴", "Equip")
+          or T("制作并佩戴", "Craft + equip")
+        put(50, 15, T("限佩戴一件", "One active"), dim)
+        put(38, 20, T(item[3], item[4]), a)
+        put(38, 24, fmt(T("制作书   第 %02d 关", "Plan: stage %02d"), i * 3))
+        if not owned then
+          put(38, 27, T("消耗  12 矿砂  4 炉心", "Cost: 12 ore / 4 cores"), dim)
+          reason = p.relic[i] == 0 and T("尚缺制作书", "Plan required") or missing(12, 4)
+        end
       else
         local ore, core = G.cost(p, i)
-        center(
-          27,
-          ({ T("攻击 +4", "ATK +4"), T("生命 +14", "HP +14"), T("每秒回灵 +1.2", "MP/s +1.2") })[i],
-          a
+        put(50, 15, "+" .. p.forge[i] .. "  >  +" .. (p.forge[i] + 1), a)
+        put(
+          38,
+          20,
+          ({
+            T("基础攻击 +4", "Base ATK +4"),
+            T("基础生命 +14", "Base HP +14"),
+            T("回灵 +1.2/s", "MP +1.2/s"),
+          })[i]
         )
-        center(29, fmt(T("消耗矿砂 %d  炉心 %d", "Costs %d ore / %d cores"), ore, core))
-        center(
-          32,
+        put(
+          38,
+          23,
           fmt(
-            T("铸谱来源  第 %d / %d / %d / %d 关", "Plans from stages %d / %d / %d / %d"),
+            T("铸谱  %02d / %02d / %02d / %02d", "Plans  %02d / %02d / %02d / %02d"),
             i,
             i + 3,
             i + 6,
@@ -446,67 +508,81 @@ return function(r)
           ),
           dim
         )
+        put(38, 27, fmt(T("消耗  %d 矿砂  %d 炉心", "Cost: %d ore / %d cores"), ore, core))
+        reason = p.book[i] == 0 and T("尚缺铸谱", "Plan required") or missing(ore, core)
       end
-      line(40, key("a") .. T("升级    ", "Upgrade    ") .. key("b") .. T("返回", "Back"))
+      put(38, 31, reason or T("已就绪", "READY"), reason and d or a)
+      dock(
+        key("a") .. action .. "       " .. key("b") .. T("返回", "Back"),
+        T("成功后自动保存", "Changes save automatically")
+      )
     else
       local loot = r.reward
-      center(
-        9,
-        m == "won" and T("关 隘 已 破", "PASS CLEARED") or T("败 退", "DEFEATED"),
-        m == "won" and a or d
-      )
-      center(
-        13,
-        fmt(
-          T("经验 +%d   矿砂 +%d   炉心 +%d", "XP +%d   Ore +%d   Core +%d"),
-          loot.xp,
-          loot.ore,
-          loot.core
-        )
-      )
-      if loot.plan then
-        center(28, T("法宝制作书  /  ", "RELIC PLAN  /  ") .. label(G.relics[loot.plan]), y)
+      local win = m == "won"
+      page(win and T("关隘已破", "VICTORY") or T("败退", "DEFEAT"))
+      section(2, 7, 76, r.trial and T("四王连战", "BOSS RUSH") or label(G.maps[r.stage]))
+      for i, n in ipairs({ loot.xp, loot.ore, loot.core }) do
+        local x = 2 + 26 * (i - 1)
+        box(x, 9, 24, 6, plate)
+        Icons.draw(x + 2, 10, ({ 14, 12, 13 })[i], a, 1)
+        put(x + 9, 10, ({ T("经验", "XP"), T("矿砂", "ORE"), T("炉心", "CORES") })[i], dim, plate)
+        put(x + 9, 13, "+" .. n, fg, plate)
       end
       if loot.rating then
+        Icons.draw(7, 18, loot.slot, y, 3)
         local grades =
-          { { "凡铁", "Common" }, { "精工", "Fine" }, { "稀世", "Rare" }, { "传说", "Legend" } }
-        center(
+          { T("凡铁", "Common"), T("精工", "Fine"), T("稀世", "Rare"), T("传说", "Legend") }
+        put(
+          24,
           18,
-          label(grades[loot.quality])
-            .. "   "
+          grades[loot.quality]
+            .. "  /  "
             .. label(A.sets[loot.set])
-            .. " "
-            .. label(G.items[loot.slot])
             .. "  "
+            .. label(G.items[loot.slot])
+            .. "  +"
             .. loot.rating,
           y
         )
-        center(
+        put(
+          24,
           21,
-          loot.equipped and T("已自动装备，保留锻造等级", "Equipped. Forge levels retained.")
+          loot.equipped and T("已装备，保留锻造等级", "Equipped. Forge levels retained.")
             or loot.stored and T("已收入装备库", "Stored in armory")
-            or T("旧品已拆解为矿砂", "Salvaged for ore"),
-          dim
+            or T("已分解，矿砂计入上方收益", "Salvaged. Ore included above."),
+          a
         )
         if loot.book then
-          center(25, T("获得铸谱  /  ", "NEW PLAN  /  ") .. label(G.items[loot.slot]), a)
+          put(24, 24, T("+ 铸谱  ", "+ PLAN  ") .. label(G.items[loot.slot]))
         end
-      end
-      if loot.seal then
-        center(15, T("获得刻印  生命 +5  攻击 +1", "SEAL  HP +5  ATK +1"), y)
+        if loot.plan then
+          put(24, 26, T("+ 制作书  ", "+ RELIC PLAN  ") .. label(G.relics[loot.plan]))
+        end
+        if loot.seal then
+          put(24, 28, T("+ 刻印  生命 +5  攻击 +1", "+ SEAL  HP +5  ATK +1"), y)
+        end
+      else
+        title(30, 19, T("整备再战", "REGROUP"), d)
+        center(
+          25,
+          T("跳跃躲避飞弹，影步可穿过敌人。", "Jump over shots or dash through enemies."),
+          dim
+        )
       end
       center(
-        31,
-        r.saved and T("旅程已保存", "Saved")
-          or T("保存失败，按确认重试", "Save failed. Confirm to retry."),
-        r.saved and dim or d
+        32,
+        r.saved and T("旅程已保存", "Saved") or T("保存失败，请重试", "Save failed. Retry."),
+        r.saved and a or d
       )
-      line(40, key("a") .. T("再战    ", "Replay    ") .. key("b") .. T("回营", "Camp"))
+      dock(key("a") .. T("再战    ", "Replay    ") .. key("b") .. T("回营", "Camp"))
     end
   end
   if r.confirm then
-    S.fill(6, 15, 68, 12, " ", fg, bg)
-    center(18, label(prompts[r.confirm]), d)
-    line(23, key("a") .. T("确认    ", "Confirm    ") .. key("b") .. T("取消", "Cancel"))
+    box(7, 14, 66, 16, y)
+    box(8, 15, 64, 14, bg)
+    local slot = m == "slots" and r.slot or r.active
+    center(17, fmt(T("确认操作    /    存档 %02d", "CONFIRM    /    FILE %02d"), slot), y)
+    center(21, label(prompts[r.confirm]), fg)
+    center(26, key("a") .. T("确认      ", "Confirm      ") .. key("b") .. T("取消", "Cancel"), a)
   end
 end

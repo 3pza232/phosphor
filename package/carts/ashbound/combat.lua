@@ -99,27 +99,27 @@ function F.step(f, dt, k)
     f.vy = 0
   end
   if k.dash and f.dash == 0 then
-    f.dash = 1.6 - 0.08 * f.skill[4]
+    f.dash = G.skillValue[4](f.skill[4])
     f.hit = 0.42
     f.x = f.x + f.dir * 12
     f.sound = "dash"
   end
   f.x = math.max(4, math.min(75, f.x + 22 * k.dx * dt))
   f.mp = math.min(100, f.mp + dt * f.regen)
-  if k.heal and f.heal == 0 and f.mp >= 40 and f.hp < f.max then
-    f.mp, f.heal = f.mp - 40, 6
-    f.hp = math.min(f.max, f.hp + math.floor(f.max * (0.25 + 0.035 * f.skill[2])))
+  if k.heal and f.heal == 0 and f.mp >= G.healCost and f.hp < f.max then
+    f.mp, f.heal = f.mp - G.healCost, G.healCD
+    f.hp = math.min(f.max, f.hp + math.floor(f.max * (G.skillValue[2](f.skill[2]))))
     f.sound = "heal"
   end
   if k.wave and f.mp >= f.waveCost and f.burst == 0 then
-    f.mp, f.burst = f.mp - f.waveCost, 0.55
+    f.mp, f.burst = f.mp - f.waveCost, G.waveCD
     for _, v in ipairs({ -50, 50 }) do
-      shoot(f, f.x, v, f.atk * (2 + 0.42 * f.skill[1]) * (f.sets[2] == 3 and 1.5 or 1))
+      shoot(f, f.x, v, f.atk * (G.skillValue[1](f.skill[1])) * (f.sets[2] == 3 and 1.5 or 1))
     end
     f.sound = "wave"
   end
   if k.attack and f.swing == 0 then
-    f.swing = 0.31 - 0.012 * f.skill[3]
+    f.swing = G.skillValue[3](f.skill[3])
     f.combo = f.combo % 3 + 1
     f.sound = "cut"
     for _, e in ipairs(f.foes) do

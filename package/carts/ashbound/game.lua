@@ -22,6 +22,22 @@ G.relics = {
   { "鲸骨符", "Whale Bone", "受到伤害减半", "Halves incoming damage" },
   { "熔星冠", "Star Crown", "攻击翻倍，生命上限减半", "Double attack, half HP" },
 }
+-- 战斗和传习堂共用同一组基础倍率与冷却时间。
+G.waveCD, G.healCD, G.healCost = 0.55, 6, 40
+G.skillValue = {
+  function(n)
+    return 2 + 0.42 * n
+  end,
+  function(n)
+    return 0.25 + 0.035 * n
+  end,
+  function(n)
+    return 0.31 - 0.012 * n
+  end,
+  function(n)
+    return 1.6 - 0.08 * n
+  end,
+}
 function G.bind(p, i)
   if p.relic[i] == 0 then
     return false
