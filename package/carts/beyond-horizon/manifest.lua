@@ -10,8 +10,8 @@ return {
   author  = "PHOSPHOR",
   version = "1.0.0",
   desc = {
-    zh = "深空观测员在黑洞边缘的废弃站醒来：修好它、读懂视界内的信号，然后决定留下什么。",
-    en = "A deep-space observer wakes on a derelict station at the edge of a black hole: rebuild it, read the signal from inside the horizon, and decide what to leave behind.",
+    zh = "十八分钟后长望站坠入黑洞。修复天线，找回十二个从撤离名单上消失的孩子。",
+    en = "Eighteen minutes to impact. Restore the antenna and find twelve missing children aboard Longview.",
   },
 
   save = true,

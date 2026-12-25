@@ -31,6 +31,9 @@ end
 
 local cart = {}
 local game, story
+local Rescue = require("rescue")
+local draw_rescue = require("rescue_view")
+local mission
 local mode = "title"       -- title / play / ending / failure
 local screen = "explore"   -- play 内：explore / dialogue
 local title_grace = 0
@@ -527,9 +530,10 @@ end
 function register_observe()
   phos.observe{
     mode = function() return mode end,
+    rescue = function() return mission or {} end,
     ui_screen = function()
       if phos.scene.depth() > 0 then return phos.scene.top() or "overlay" end
-      if mode == "title" or mode == "ending" or mode == "failure" then return mode end
+      if mode == "rescue" or mode == "title" or mode == "ending" or mode == "failure" then return mode end
       return screen
     end,
     chapter = function() return game.state.chapter end,
@@ -575,7 +579,7 @@ function register_observe()
       for _, exit in ipairs(game:exits()) do if exit.enabled then out[#out + 1] = exit.id end end
       return out
     end,
-    has_save = function() return game:has_save(Game.AUTO_SLOT) end,
+    has_save = function() return Rescue.load() ~= nil or game:has_save(Game.AUTO_SLOT) end,
     endings_seen = function() return game:endings_seen() end,
     save_available = function() return phos.save.available() end,
   }
@@ -776,12 +780,21 @@ function update(dt)
   -- 浮窗/场景栈打开时只跑场景自己的 update；卡带世界 update 不能再消费同一按键
   -- （否则 B 关闭历史后又被这里重新 push，看起来像“B 无效”）
   if phos.scene.depth() > 0 then return end
+  if mode == "rescue" then
+    if Rescue.update(mission) then
+      mission,mode,title_grace=nil,"title",2
+      phos.audio.stop_music()
+    end
+    return
+  end
   if mode == "title" then
     ui_screen = "title"
     if title_grace > 0 then title_grace = title_grace - 1; take("title") ; return end
     for _, ev in ipairs(take("title")) do
       if ev.kind == "changed" and ev.confirm then
-        if ev.id == "title/new" then start_new_run()
+        if ev.id == "title/rescue" then
+          mission,mode=Rescue.begin(),"rescue"
+        elseif ev.id == "title/new" then start_new_run()
         elseif ev.id == "title/load" then push_load()
         elseif ev.id == "title/settings" then push_settings()
         elseif ev.id == "title/about" then phos.ui.toast(phos.lang.pick({
@@ -856,6 +869,7 @@ function update(dt)
 end
 
 function draw()
+  if mode == "rescue" then draw_rescue(mission); return end
   if mode == "title" then
     collect("title", UI.title(cart, game:has_save(Game.AUTO_SLOT) or game:has_save(1)))
     return

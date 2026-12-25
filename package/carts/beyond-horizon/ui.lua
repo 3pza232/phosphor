@@ -299,7 +299,7 @@ function UI.pause(has_save)
     phos.lang.pick({ zh = "暂停", en = "PAUSED" }), {
       { id = "pause/resume", label = phos.lang.pick({ zh = "继续", en = "RESUME" }) },
       { id = "pause/save", label = phos.lang.pick({ zh = "保存进度", en = "SAVE" }) },
-      { id = "pause/load", label = phos.lang.pick({ zh = "读取进度", en = "LOAD" }) },
+      { id = "pause/load", label = phos.lang.pick({ zh = "原篇  /  读取进度", en = "ARCHIVE / LOAD" }) },
       { id = "pause/settings", label = phos.lang.pick({ zh = "设置", en = "SETTINGS" }) },
       { id = "pause/title", label = phos.lang.pick({ zh = "返回标题", en = "TITLE" }) },
     })
@@ -332,7 +332,7 @@ function UI.slots(game, for_load)
   local w, h = 68, 10
   return UI.menu(for_load and "load" or "save",
     { x = px + (pw - w) // 2, y = py + (ph - h) // 2, w = w, h = h },
-    for_load and phos.lang.pick({ zh = "读取进度", en = "LOAD" }) or phos.lang.pick({ zh = "保存进度", en = "SAVE" }),
+    for_load and phos.lang.pick({ zh = "原篇  /  读取进度", en = "ARCHIVE / LOAD" }) or phos.lang.pick({ zh = "保存进度", en = "SAVE" }),
     entries)
 end
 
@@ -554,17 +554,31 @@ function UI.title(cart, has_save)
   S.clear(C.white, C.rgb(1, 2, 6))
   local screen = Art.get and Art.get("title.screen") or nil
   if screen then Art.draw(0, 0, screen) end
-  local word = Art.get and Art.get("title.wordmark") or nil
-  if word then Art.draw(14, 13, word) end
+  -- 由远侧弧光与前景吸积盘描出黑洞，不遮标题。
+  local void = C.rgb(1,2,6)
+  for x=-32,32 do
+    local dx=x/2
+    for dy=-8,8 do
+      local r=math.sqrt(dx*dx+dy*dy)
+      local disk=dy + x*.09
+      if math.abs(disk)<1.1 and (disk>=0 or r>7) then
+        local k=math.floor(100*(1-math.abs(x)/34))
+        S.put(40+x,19+dy,"=",C.rgb(150+k,95+k,48+k),void)
+      elseif r<6.4 then S.put(40+x,19+dy," ",void,void)
+      elseif r<7.4 then S.put(40+x,19+dy,".",C.rgb(222,178,108),void)
+      elseif r<8.4 and dy<0 then S.put(40+x,19+dy,".",C.rgb(109,101,82),void) end
+    end
+  end
   local name = pick(cart.name)
   S.print(px + math.max(0, (pw - phos.text.width(name) * 3) // 2), py + 5, name, C.white, nil, 3)
-  local sub = pick({ zh = "在视界之外，听见里面", en = "LISTENING FROM OUTSIDE THE HORIZON" })
+  local sub = pick({ zh = "十八分钟，十二个孩子，一艘返航船", en = "18 MINUTES   /   12 CHILDREN   /   ONE SHIP" })
   S.print(px + centered_x(pw, sub), py + 9, sub, C.cyan)
-  local w, h = 34, 10
+  local w, h = 40, 12
   return UI.menu("title", { x = px + (pw - w) // 2, y = py + 29, w = w, h = h },
     phos.lang.pick({ zh = "长望站", en = "LONGVIEW" }), {
-      { id = "title/new", label = phos.lang.pick({ zh = "开始新游戏", en = "NEW GAME" }) },
-      { id = "title/load", label = phos.lang.pick({ zh = "读取进度", en = "LOAD" }) },
+      { id = "title/rescue", label = phos.lang.pick({ zh = "回港窗口  /  新主线 · 自动续玩", en = "RETURN WINDOW / AUTO-RESUME" }) },
+      { id = "title/new", label = phos.lang.pick({ zh = "原篇  /  开始八章故事", en = "ARCHIVE / NEW STORY" }) },
+      { id = "title/load", label = phos.lang.pick({ zh = "原篇  /  读取进度", en = "ARCHIVE / LOAD" }) },
       { id = "title/settings", label = phos.lang.pick({ zh = "设置", en = "SETTINGS" }) },
       { id = "title/about", label = phos.lang.pick({ zh = "关于", en = "ABOUT" }) },
     }, {

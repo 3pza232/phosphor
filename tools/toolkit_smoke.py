@@ -131,6 +131,7 @@ def main() -> int:
         with Host(cart="carts/beyond-horizon", headless=True,
                   extra=("--save-dir", str(SAVE_DIR / "source"))) as source:
             source.step(30)
+            source.key("down")  # 原篇仍使用三键批量存档
             source.key("a")
             source.step(25)
             checks.check(source.state()["debug"]["has_save"], "开始剧情后自动保存")
