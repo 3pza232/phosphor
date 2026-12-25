@@ -18,26 +18,11 @@ int body_rows(const ui::Rect& content) {
     return std::max(1, content.h - ShellLayout::kContentTop - 10);
 }
 
-/// 查看页的滚动首行（绘制与状态行共用同一份夹紧结果）
-int first_row(const std::vector<std::string>& lines, int rows, int scroll) {
-    return std::clamp(scroll, 0, std::max(0, static_cast<int>(lines.size()) - rows));
-}
-
-/// 可视窗口拼成的一段码。码是十六进制（全是半角），每个折行都是满宽，所以
-/// "拼接后再交给 text 组件折行"得到的分界与原来逐行相同（组件没有"文本块滚动"这一种控件）
-std::string visible_code(const std::vector<std::string>& lines, int rows, int scroll) {
-    const int first = first_row(lines, rows, scroll);
-    std::string out;
-    for (int i = first; i < static_cast<int>(lines.size()) && i < first + rows; ++i)
-        out += lines[static_cast<size_t>(i)];
-    return out;
-}
-
-/// 状态行：查看页是"第 N 行起 / 共 M 行"（%d 的参数顺序由文案表决定，这里只填数字）
-std::string scroll_text(Lang lang, const std::vector<std::string>& lines, int rows, int scroll) {
+// 磁带码仅含 ASCII 十六进制。按字节定位可视区，避免每帧折行整份存档。
+std::string scroll_text(Lang lang, int first, int total) {
+    if (!total) return lang == Lang::en ? "EMPTY SLOT" : "当前槽位暂无进度";
     char text[128];
-    std::snprintf(text, sizeof(text), tr(lang, Msg::tape_scroll),
-                  first_row(lines, rows, scroll) + 1, static_cast<int>(lines.size()));
+    std::snprintf(text, sizeof(text), tr(lang, Msg::tape_scroll), first + 1, total);
     return text;
 }
 
@@ -54,6 +39,7 @@ std::string typed_text(Lang lang, std::string_view typed) {
 void ScreenState::set_tape(std::string cart_name, std::string code, bool available) {
     cart_ = std::move(cart_name);
     code_ = std::move(code);
+    scroll_ = 0;
     available_ = available;
 }
 
@@ -90,6 +76,7 @@ bool ScreenState::is_valid_code(std::string_view code) {
 }
 
 void ScreenState::update(const Input& input) {
+    if (!available_) return;
     if (input.pressed(Key::left)) edit_ = false;
     if (input.pressed(Key::right)) edit_ = true;
     // 返回走 Esc（主机保留键，由 App 转发 handle_escape），这里不绑虚拟手柄键
@@ -135,15 +122,16 @@ void ScreenState::build(ui::Node& root, const ui::Rect& content, Lang lang,
         root.add_text("tape/status", typed_text(lang, typed)).props.dim = true;
     } else {
         root.add_text("tape/label", tr(lang, Msg::tape_code_label)).props.dim = true;
-        const std::vector<std::string> lines = text::wrap(code_, static_cast<size_t>(width));
-        ui::Node& body = root.add_text("tape/code", visible_code(lines, rows, scroll_));
+        const int total = static_cast<int>((code_.size() + width - 1) / width);
+        const int first = std::clamp(scroll_, 0, std::max(0, total - rows));
+        ui::Node& body = root.add_text("tape/code", code_.substr(first * width, rows * width));
         body.props.width = width;
         body.props.height = rows;
         body.props.lines = rows;
         body.props.overflow = ui::Overflow::wrap;
         ui::Node& gap = root.add_spacer("tape/gap_status");
         gap.props.height = 1;
-        root.add_text("tape/status", scroll_text(lang, lines, rows, scroll_)).props.dim = true;
+        root.add_text("tape/status", scroll_text(lang, first, total)).props.dim = true;
     }
 
     if (result_ != Result::none) {

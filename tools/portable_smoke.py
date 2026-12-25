@@ -67,6 +67,13 @@ def main() -> int:
         checks.check(len(grid) > 10, f"画面有内容（{len(grid)} 行）")
         checks.check("ERROR" not in run.stderr, "没有加载错误（内容根解析正确）")
 
+        shelf = subprocess.run(
+            [str(exe), "--headless", "--frames", "264", "--dump-screen",
+             "--config", str(config), "--save-dir", str(saves)],
+            cwd=elsewhere, capture_output=True, text=True, encoding="utf-8", check=False)
+        checks.check(shelf.returncode == 0 and "卡带架" in shelf.stdout
+                     and "VOL. 01" in shelf.stdout, "开机结束后找到出厂卡带并绘制橱窗")
+
         print("  -- DevKit（从外部目录找 devkit/）--")
         api = subprocess.run([str(exe), "--check-api"], cwd=str(elsewhere),
                              capture_output=True, text=True, encoding="utf-8", check=False)

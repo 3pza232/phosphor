@@ -41,6 +41,7 @@ public:
     void open();
 
     const std::string& cart_name() const { return cart_; }
+    bool show_placeholder() const { return available_ && !edit_ && code_.empty(); }
     bool available() const { return available_; }
     /// 标题栏右侧的状态词（查看页 / 输入页）
     Msg page_hint() const;

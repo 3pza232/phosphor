@@ -68,7 +68,10 @@ void ScreenState::build(ui::Node& root, const ui::Rect& content, Lang lang) cons
     }
 
     if (entries_.empty()) {
-        root.add_text("saves/empty", en ? "NO SAVE FILES" : "没有存档文件").props.dim = true;
+        root.props.padding = ui::Insets{content.w / 2 - 9, content.h / 2 + 7,
+                                        content.w / 2 - 9, 0};
+        root.add_text("saves/empty", en ? "NO SAVE FILES" : "没有存档文件").props.align_h =
+            ui::Align::center;
         ui::Node& gap = root.add_spacer("saves/empty_gap");
         gap.props.height = 1;
         root.add_button(kBackId, en ? "BACK" : "返回");
@@ -79,7 +82,7 @@ void ScreenState::build(ui::Node& root, const ui::Rect& content, Lang lang) cons
         .props.dim = true;
     // 存档一多就会溢出：列表放进滚动视口，焦点仍由 Frame 自动跟随；
     // 高度留出提示行 + 两个按钮 + 间距，避免把按钮挤出屏
-    const int list_height = std::max(1, content.h - 8);
+    const int list_height = std::max(1, content.h - 12);
     ui::Node& list = root.add_scroll("saves/list", list_height);
     list.props.gap = 0;
     for (int i = 0; i < static_cast<int>(entries_.size()); ++i)

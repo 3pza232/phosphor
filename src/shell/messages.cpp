@@ -78,7 +78,7 @@ constexpr std::array<Entry, static_cast<size_t>(Msg::count)> kTable{{
     {"此卡带没有存档，磁带码无处可写。",
      "This cart has no save, so there is no tape code to show or write."},
     {"[← / →] 查看 / 输入   [Y] 复制   [P] 粘贴   [Enter] 导入   [Esc] 返回",
-     "[Left / Right] VIEW / EDIT   [Y] COPY   [P] PASTE   [Enter] IMPORT   [Esc] BACK"},
+     "[L/R] VIEW / EDIT   [Y] COPY   [P] PASTE   [Enter] IMPORT   [Esc] BACK"},
     {"[Esc] 返回", "[Esc] BACK"},
     {"已复制到剪贴板", "copied to clipboard"},
     {"剪贴板是空的", "clipboard is empty"},

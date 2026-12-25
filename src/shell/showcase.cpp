@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 
 namespace phos::shelf {
 namespace {
@@ -61,7 +62,8 @@ Color landscape(int x, int y, const Dusk& ink, int seed) {
     return sky;
 }
 
-void draw_cover(Screen& screen, const ui::Rect& area, const ui::Style& style, int seed) {
+void draw_cover(Screen& screen, const ui::Rect& area, const ui::Style& style, int seed,
+                float time) {
     const auto& ink = kCovers[seed % 4];
     for (int y = 0; y < kArtRows; ++y) {
         for (int x = 0; x < area.w; ++x) {
@@ -79,13 +81,44 @@ void draw_cover(Screen& screen, const ui::Rect& area, const ui::Style& style, in
                     mask |= 1 << i;
                 }
             }
-            screen.put(area.x + x, area.y + 3 + y, Screen::quadrant_glyph(mask), edge, base);
+            // 仅调制色彩，时间变化不改变字符读回或焦点。
+            float gain = 1.f;
+            if (x >= 39 && y >= 16) {
+                gain += .11f * std::sin(2.2f * time + .44f * x + 1.7f * y);
+            } else if (x >= 39 && y < 8 && mask) {
+                gain += .13f * std::sin(1.6f * time + x);
+            }
+            screen.put(area.x + x, area.y + 3 + y, Screen::quadrant_glyph(mask),
+                       scale_color(edge, gain), scale_color(base, gain));
         }
     }
 }
 
 std::string number(int n) {
     return (n < 10 ? "0" : "") + std::to_string(n);
+}
+
+// 英文简介优先按单词折行。没有空格的语言与超长单词按格宽切分。
+std::vector<std::string> description_lines(const std::string& description, Lang lang) {
+    constexpr int width = 34;
+    constexpr int limit = 4;
+    if (lang != Lang::en) return text::wrap(description, width, limit);
+
+    std::istringstream words(description);
+    std::vector<std::string> lines;
+    std::string word;
+    while (words >> word) {
+        if (text::display_width(word) > width) return text::wrap(description, width, limit);
+        if (!lines.empty() && text::display_width(lines.back() + " " + word) <= width) {
+            lines.back() += " " + word;
+        } else if (lines.size() < limit) {
+            lines.push_back(word);
+        } else {
+            lines.back() = text::truncate(lines.back(), width - 3) + "...";
+            break;
+        }
+    }
+    return lines;
 }
 
 void draw_details(Screen& s, const ui::Rect& a, const ShelfView& view, const ui::Style& style) {
@@ -99,7 +132,7 @@ void draw_details(Screen& s, const ui::Rect& a, const ShelfView& view, const ui:
     s.print(x, a.y + 13, text::truncate(credits, 33), style.dim);
     const auto& desc = cart.error.empty() ? cart.desc.get(view.lang == Lang::en) : cart.error;
     int y = a.y + 16;
-    for (const auto& line : text::wrap(desc, 34, 4)) {
+    for (const auto& line : description_lines(desc, view.lang)) {
         s.print(x, y, line, style.fg);
         y += 2;
     }
@@ -124,7 +157,8 @@ void draw_case(Screen& s, const CartInfo& cart, int x, int y, int index,
     step = std::max(step, (static_cast<int>(cart.icon_rows.size()) + 6) / 7);
     ui::icon(s, cart.icon_rows, cart.icon_colors, x + 7, y + 5, step,
              active ? 1.f : .78f, style.accent, true);
-    const auto name = text::truncate(display_name(cart, lang), width);
+    auto name = display_name(cart, lang);
+    if (text::display_width(name) > width) name = text::truncate(name, width - 3) + "...";
     s.print(x + (width - text::display_width(name))/2, y + 12, name,
             active ? style.accent : style.dim);
 }
@@ -134,7 +168,7 @@ void draw_case(Screen& s, const CartInfo& cart, int x, int y, int index,
 void draw_showcase(Screen& screen, const ui::Rect& content, const ShelfView& view,
                    const ui::Style& style) {
     const int n = static_cast<int>(view.carts->size());
-    draw_cover(screen, content, style, view.cursor);
+    draw_cover(screen, content, style, view.cursor, view.time);
     draw_details(screen, content, view, style);
 
     const int visible = std::min(5, n);

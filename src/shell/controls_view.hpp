@@ -119,7 +119,8 @@ inline std::string row_text(const std::map<std::string, std::string>& bindings,
                             const std::string& action) {
     std::string text = action;
     for (char& ch : text) ch = static_cast<char>(toupper(static_cast<unsigned char>(ch)));
-    text += "  < ";
+    text.resize(12, ' ');
+    text += "< ";
     const std::vector<std::string> keys = physical_for(bindings, action);
     if (keys.empty()) text += "—";
     for (std::size_t i = 0; i < keys.size(); ++i) text += (i == 0 ? "" : ", ") + keys[i];
@@ -133,6 +134,7 @@ inline void ScreenState::build(ui::Node& root, const ui::Rect& content, Lang lan
     root.props.padding = ui::Insets{ShellLayout::kMarginX + 2, ShellLayout::kContentTop,
                                     ShellLayout::kMarginX + 2, 0};
 
+    root.props.gap = 1;
     if (capturing_) {
         root.add_text("controls/capture_hint",
                       (en ? "PRESS A KEY FOR " : "按下要绑定的物理键，目标动作：") +

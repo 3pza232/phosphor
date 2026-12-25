@@ -27,6 +27,7 @@ struct ShelfView {
     bool external = false;
     /// 外壳主题：内置样式的文字/列表由 ui 组件排版，组件只认 Theme（画家仍拿 Style）
     ui::Theme theme;
+    float time = 0.f;
 };
 
 namespace shelf {

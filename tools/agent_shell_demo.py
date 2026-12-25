@@ -28,7 +28,7 @@ from phos import Host, main_guard
 TEXT = {
     "zh": {
         "settings_title": "设置",
-        "shelf_hint": "[F2] 设置",
+        "shelf_hint": "F2 设置",
         "scanlines": "扫描线",
         "theme": "游戏机主题",
         "font": "字体方案",
@@ -37,7 +37,7 @@ TEXT = {
     },
     "en": {
         "settings_title": "SETTINGS",
-        "shelf_hint": "[F2] SETTINGS",
+        "shelf_hint": "F2 SETTINGS",
         "scanlines": "SCANLINES",
         "theme": "CONSOLE THEME",
         "font": "FONT SCHEME",
@@ -112,7 +112,7 @@ def run() -> int:
             words = TEXT.get(lang, TEXT["zh"])
 
             section("power on, fast-forward past the boot animation")
-            host.step(220)
+            host.step(264)
             state = host.state()
             check(state.get("mode") == "SHELF", f"boot finished, mode={state.get('mode')}")
 
@@ -123,7 +123,7 @@ def run() -> int:
             screen = host.screen_text()
             # 架子按"最近打开"排序，与 carts.scan 的扫描顺序不同：只断言扫到的卡有在架上的
             check(any(c["name"] in screen for c in carts), "shelf screen lists a scanned cart")
-            check(words["shelf_hint"] in screen, f"shelf hint shows the real key ({words['shelf_hint']})")
+            check(words["shelf_hint"] in " ".join(screen.split()), f"shelf hint shows the real key ({words['shelf_hint']})")
             check(state.get("cart") is None, "no cart inserted yet")
 
             section("open SETTINGS (host key F2)")

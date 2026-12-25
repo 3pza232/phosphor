@@ -6,6 +6,7 @@
 #include "core/version.hpp"
 #include "shell/boot_view.hpp"
 #include "shell/finish.hpp"
+#include "shell/symbol.hpp"
 #include "shell/layout.hpp"
 #include "shell/messages.hpp"
 #include "shell/settings_view.hpp"
@@ -23,7 +24,7 @@ namespace {
 
 constexpr float kBootLineInterval = 0.4f;       // 内置兜底自检动画的逐行间隔
 constexpr Color kFaultColor{255, 80, 80};       // 故障红：界面语义色，非主题色
-constexpr int kModsMinWidth = 24;               // MODS 浮窗最小宽度（短名字也别太窄）
+constexpr int kModsMinWidth = 38;               // MODS 浮窗最小宽度（短名字也别太窄）
 constexpr int kModsPad = 6;                     // 列表左右留白：'>' 光标 + 文本起点 + 右边距
 
 // 组件层按 screen id 存跨帧状态（焦点/列表光标）。屏 id 与元素 id 在这里各写一次：
@@ -535,7 +536,7 @@ ui::Rect Shell::mods_box() const {
     const ui::Rect content = content_rect();
     const int items = static_cast<int>(mods_.size()) + 1;  // + 确认（Esc 即取消）
     int h = items + 4;
-    const int max_h = content.h - 2;
+    const int max_h = content.h - 8;
     if (h > max_h) h = max_h;
     if (h < 6) h = 6;
     // 宽度按最宽的 mod **显示名**算（含 "[x] " 前缀与左右留白），并给一个最小宽度；
@@ -871,7 +872,7 @@ void Shell::build_paused_menu(ui::Node& root, const ui::Rect& area) const {
                                                   tr(lang_, Msg::pause_tape),
                                                   tr(lang_, Msg::pause_eject)});
     menu.props.indent = 0;
-    menu.props.text_gap = 1;
+    menu.props.text_gap = 2;
 }
 
 Shell::Intent Shell::update_paused(const Input& input) {
@@ -1032,7 +1033,7 @@ ShelfView Shell::shelf_view(const std::vector<CartInfo>& shown, int cursor) cons
     // 内置样式只区分 list / window；有画家 = 内容区由内容包接管（external 标记）
     const ShelfStyle style = shelf_index_ == 0 ? ShelfStyle::list : ShelfStyle::window;
     return ShelfView{&shown, style,         cursor, position,          lang_,
-                     static_cast<bool>(shelf_painter_), ui_theme_};
+                     static_cast<bool>(shelf_painter_), ui_theme_, time_};
 }
 
 // ---------------------------------------------------------------- 绘制
@@ -1222,8 +1223,8 @@ void Shell::draw_controls(Screen& screen) {
     controls_.build(frame.root(), area, lang_);
     frame.run();  // draw 路径只排布（输入在 update_controls 里已处理）
     frame.paint(screen);
-    draw_footer(screen, en ? "Enter rebind   Esc back to settings"
-                           : "Enter 重绑定   Esc 返回设置");
+    draw_footer(screen, en ? "[Enter] Rebind   [Esc] Back to settings"
+                           : "[Enter] 重绑定   [Esc] 返回设置");
 }
 
 void Shell::draw_saves(Screen& screen) {
@@ -1237,8 +1238,9 @@ void Shell::draw_saves(Screen& screen) {
     frame.run();  // draw 路径只排布（输入在 update_saves 里已处理）
     frame.paint(screen);
 
-    draw_footer(screen, en ? "Enter view code   Esc back to settings"
-                           : "Enter 查看导出码   Esc 返回设置");
+    if (saves_.empty() && !saves_.confirming())
+        draw_symbol(screen, area, Symbol::disk, style_);
+    draw_footer(screen, en ? "[Enter] Select   [Esc] Back" : "[Enter] 确认   [Esc] 返回");
 }
 
 void Shell::draw_about(Screen& screen) {
@@ -1251,7 +1253,7 @@ void Shell::draw_about(Screen& screen) {
     frame.run();  // 关于页无输入：Esc 由 App 转发到 to_shelf()（pop 回设置）
     frame.paint(screen);
 
-    draw_footer(screen, en ? "Esc back to settings" : "Esc 返回设置");
+    draw_footer(screen, en ? "[Esc] Back to settings" : "[Esc] 返回设置");
 }
 
 void Shell::draw_paused(Screen& screen) {
@@ -1259,7 +1261,7 @@ void Shell::draw_paused(Screen& screen) {
     const auto box = ui::Rect::centered(area, ShellLayout::kPauseW, ShellLayout::kPauseH);
     const Color shadow = finish::mix(style_.bg, style_.accent, .14f);
     screen.fill(box.x + 1, box.y + 1, box.w, box.h, U' ', shadow, shadow);
-    screen.print(box.x, box.y - 3, "II  /  PAUSE", style_.accent);
+    draw_symbol(screen, area, Symbol::pause, style_, -12);
     ui::Frame frame(kPausedScreen, ui_state_, ui_theme_, area, nullptr, ui::Keys::host());
     build_paused_menu(frame.root(), area);
     frame.run();  // draw 路径只排布（输入在 update_paused 里已处理）
@@ -1269,6 +1271,8 @@ void Shell::draw_paused(Screen& screen) {
 
 void Shell::draw_mods(Screen& screen) {
     draw_chrome(screen, tr(lang_, Msg::mods_title), "");
+    if (mods_box().y >= content_rect().y + 16)
+        draw_symbol(screen, content_rect(), Symbol::chip, style_, -13);
     const ui::Rect area = content_rect();
     ui::Frame frame(kModsScreen, ui_state_, ui_theme_, area, nullptr);
     build_mods_dialog(frame.root(), area);
@@ -1287,6 +1291,7 @@ void Shell::draw_tape(Screen& screen) {
     tape_.build(frame.root(), content, lang_, frame.field_text(tape::ScreenState::kFieldId));
     frame.run();  // draw 路径只排布（输入在 update_tape 里已处理）
     frame.paint(screen);
+    if (tape_.show_placeholder()) draw_symbol(screen, content, Symbol::tape, style_);
     draw_footer(screen, tr(lang_, tape_.footer_hint()));
 }
 
