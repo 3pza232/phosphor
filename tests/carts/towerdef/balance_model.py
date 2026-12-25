@@ -201,7 +201,7 @@ def check_sync():
     以及 towers.lua 推出的 FPC 与 waves.lua 里写死的 FPC。失败只告警，不阻断。"""
     import os, re
     here = os.path.dirname(os.path.abspath(__file__))
-    root = os.path.join(here, "..")
+    root = os.path.join(here, "../../..", "package", "carts", "towerdef")
     problems = []
     try:
         enemies = open(os.path.join(root, "enemies.lua"), encoding="utf-8").read()

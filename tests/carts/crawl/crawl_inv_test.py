@@ -27,7 +27,7 @@ class Host:
                 "--config", CONFIG,
                 "--save-dir", os.path.join(DEV, "inv_test_saves"),
                 "--log", os.path.join(DEV, "inv_ctl.log")]
-        # 工作目录必须是 build/：程序按相对路径找字体/资源包，在 dev/ 下会启动即崩。
+        # 从选定的运行包加载字体和卡带。
         self.errlog = open(os.path.join(DEV, "inv_stderr.log"), "wb")
         self.proc = subprocess.Popen(args, cwd=BUILD, stdout=subprocess.DEVNULL,
                                      stderr=self.errlog)

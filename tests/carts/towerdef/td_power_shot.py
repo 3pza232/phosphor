@@ -1,6 +1,6 @@
 """td_power_shot.py —— 范围供电的视觉证据：截图 + 读屏。
 
-产出（dev/shots/）：
+产出（shots/）：
   power_1_offline_x.png  断电塔**同格**叠红 x（另对照通电塔无 x）
   power_2_reactor_ring.png  光标在反应堆上 → 画供电圈
   power_3_build_ring.png    空地选反应堆待建 → 画供电圈
@@ -68,14 +68,14 @@ def main():
         g.shot(os.path.join(SHOTS, "power_2_reactor_ring.png"))
         txt = g.screen()
         m = re.search(r"OUT\s+\d+/\d+", txt)
-        print("② 光标在反应堆：侧栏 %r（供电圈应见 dev/shots/power_2_reactor_ring.png）" % (m and m.group(0)))
+        print("② 光标在反应堆：侧栏 %r（供电圈应见 shots/power_2_reactor_ring.png）" % (m and m.group(0)))
 
         # ── 3) 空地选反应堆待建 → 供电圈 ──
         g.move_to(ax + 3, ay + 6)  # 挪到空地
         g.cycle_to("REACTOR")
         g.h.step(None, frames=3)
         g.shot(os.path.join(SHOTS, "power_3_build_ring.png"))
-        print("③ 空地待建反应堆：见 dev/shots/power_3_build_ring.png（供电圈）")
+        print("③ 空地待建反应堆：见 shots/power_3_build_ring.png（供电圈）")
 
         # ── 4) 基地磁芯：侧栏 发电 a/200 ──
         d = g.debug()

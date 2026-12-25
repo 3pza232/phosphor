@@ -1,3 +1,5 @@
+> 历史设计稿。当前操作见 [游玩指南](../../../docs/playing.md)，实际参数见 [卡带源码](../../../package/carts/towerdef)。
+
 # CORE LINE / 磁芯防线 —— 设计文档（v1）
 
 > 类型：塔防（grid tower defense）。id = `towerdef`。

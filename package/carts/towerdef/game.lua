@@ -658,7 +658,7 @@ local TOWER_DEFAULTS = { [4] = 1, [7] = 1 }
 local ENEMY_DEFAULTS = { [11] = 1000 } -- 减速系数 1.0 = 没被减速
 
 -- ── v1 兼容：旧单行快照 → v2 同构表（只读路径）──────────────────────────
--- 旧格式定义见 dev/DESIGN.md §9.1。格仍是同一套 RLE 文本，故解码函数保留在这一段。
+-- 旧格式定义见 tests/carts/towerdef/DESIGN.md §9.1。格仍是同一套 RLE 文本，故解码函数保留在这一段。
 local function decode_v1_cells(str, n)
 	local cells, idx, i, len = {}, 0, 1, #str
 	while i <= len do

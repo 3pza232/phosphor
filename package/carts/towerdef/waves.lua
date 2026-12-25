@@ -14,13 +14,13 @@
 --   Ebase = Σ count·(hp + ARMOR_W·armor + shield)
 --   Etarget(w) = P(w)·R·S(w)，  S(w)=1+S_SLOPE·(w-1)
 --   hp_growth(w) = Etarget(w)/Ebase(w)         （逐波推出，不是手填表）
--- 于是 E(w)/P(w) = R·S(w)：全程近乎恒定、后期缓升（见 dev/balance_model.py 的逐波表）。
+-- 于是 E(w)/P(w) = R·S(w)：全程近乎恒定、后期缓升（见 tests/carts/towerdef/balance_model.py 的逐波表）。
 -- hp_growth 仍随模板组成起伏：boss/精英波基础血高 → 乘子低。这不是 bug——正是它抵消
 -- 模板的"某波突然变重"，使玩家能感到的**难度曲线 E(w)/P(w) 平滑**。强行把 hp_growth
--- 抹成单调反而会让 E/P 摆动 4~10 倍（dev/balance_model.py 已记录该实验）。
+-- 抹成单调反而会让 E/P 摆动 4~10 倍（tests/carts/towerdef/balance_model.py 已记录该实验）。
 --
 -- **MODEL_ENEMY 是 enemies.lua 的镜像**（只取模型用得到的 hp/armor/bounty/shield）：
--- 改 enemies.lua 的这几项务必要同步这里，否则模型与实体漂移。dev/balance_model.py
+-- 改 enemies.lua 的这几项务必要同步这里，否则模型与实体漂移。tests/carts/towerdef/balance_model.py
 -- 是同一模型的独立复算（改常量三处一起改）。
 
 local Waves = {}

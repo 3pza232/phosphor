@@ -15,7 +15,6 @@ from _paths import run_root
 
 HOST = "127.0.0.1"
 # 子进程 cwd 必须是运行根（build/）：字体/主题按运行目录找，不能是 dev。
-# 运行根由 _paths 解析——脚本住 package/carts/<id>/dev 或 build/carts/<id>/dev 都对。
 WORK = os.path.dirname(os.path.abspath(__file__))
 ROOT = run_root()
 EXE = os.path.join(ROOT, "phosphor.exe")
