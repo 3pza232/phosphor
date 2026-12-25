@@ -96,8 +96,8 @@ local function room_cryo(mode)
   -- 右侧状态板
   U.cstamp(c, 56, 15, [==[
 +------------------+
-| O2 61  PWR 38    |
-| VIT OK  T-07:12  |
+| CRYO-03 / POD    |
+| MODULE / CRYO    |
 +------------------+
 ]==])
   return finish("room.cryo" .. (mode == "open" and ".open" or ""), c, nil,

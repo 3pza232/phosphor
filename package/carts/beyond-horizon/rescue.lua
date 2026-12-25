@@ -73,17 +73,33 @@ function R.begin()
   return s
 end
 
-local function spend(s, report)
-  s.report, s.turn, s.oxygen = report, s.turn+1, s.oxygen-1
-  s.pulse = nil
-  if s.turn%5 == 0 then
-    if s.shield and s.power > 0 then
-      s.power, s.pulse = s.power-1, "blocked"
-    else
-      s.oxygen, s.pulse = s.oxygen-2, "storm"
-    end
+local deadline = 18
+R.interval = 5
+local energy = {power=6, charge=1, cell=2, log=-1, radio=-2, pods=-3, dock=-2}
+
+function R.clock(s)
+  local left = math.max(0, deadline - s.turn)
+  local next_wave = R.interval - s.turn % R.interval
+  return left, next_wave <= left and next_wave or nil
+end
+
+-- 作业先结算，再扣呼吸和辐射。预览与实际推进共用同一次序。
+function R.preview(s, id)
+  local power = s.power + (energy[id] or 0)
+  if power < 0 then return nil, -power end
+  if id == "dock" then return s.oxygen, power end
+  local air = s.oxygen + (id == "air" and 8 or 0) - 1
+  if (s.turn + 1) % R.interval == 0 then
+    if s.shield and power > 0 then return air, power - 1, "blocked" end
+    return air - 2, power, "storm"
   end
-  if s.turn >= 18 or s.oxygen <= 0 then s.ending = "lost" end
+  return air, power
+end
+
+local function spend(s, report)
+  s.oxygen, s.power, s.pulse = R.preview(s, report)
+  s.report, s.turn = report, s.turn + 1
+  if s.turn >= deadline or s.oxygen <= 0 then s.ending = "lost" end
   if s.ending ~= "" then s.report = s.ending end
   tone(s.pulse and 240 or 440, s.pulse and 70 or 310)
   R.save(s)
@@ -107,17 +123,13 @@ local function job(s)
   return nil, T("暂无作业","No job")
 end
 
-local costs = {log=1, radio=2, pods=3, dock=2}
 local function execute(s, id)
-  if not id or s.power < (costs[id] or 0) then tone(130,70); s.report="wait"; return end
+  if not id or not R.preview(s, id) then tone(130,70); s.report="wait"; return end
   if id == "radio" then s.panel="tune"; return end
   if id == "dock" then s.panel="launch"; return end
-  s.power = s.power - (costs[id] or 0)
-  if id == "power" then s.grid=true; s.power=s.power+6
-  elseif id == "charge" then s.power=s.power+1
-  elseif id == "air" then s.med=true; s.oxygen=s.oxygen+8
-  elseif id == "cell" then s.med=true; s.power=s.power+2
-  else s[id]=true end
+  if id == "power" then s.grid=true
+  elseif id == "air" or id == "cell" then s.med=true
+  elseif id ~= "charge" then s[id]=true end
   spend(s,id)
 end
 
@@ -139,7 +151,7 @@ function R.update(s)
         s.mask=s.mask ~ masks[s.cursor]
         tone(230+s.cursor*75,460)
         if s.mask==31 then
-          s.radio, s.panel, s.power=true,nil,s.power-2
+          s.radio, s.panel=true,nil
           spend(s,"radio")
         end
       end
@@ -147,7 +159,7 @@ function R.update(s)
       local launch = s.panel=="launch"
       s.panel=nil
       if launch then
-        s.power=s.power-2
+        s.oxygen, s.power = R.preview(s, "dock")
         s.ending=s.pods and (s.log and "truth" or "family") or (s.log and "proof" or "alone")
         s.report=s.ending
         tone(330,660)
@@ -174,8 +186,8 @@ function R.update(s)
 end
 
 function R.view(s)
-  local _, action=job(s)
-  return name, action, say(s.report), s.pulse and say(s.pulse)
+  local id, action=job(s)
+  return name, action, say(s.report), s.pulse and say(s.pulse), id
 end
 
 return R

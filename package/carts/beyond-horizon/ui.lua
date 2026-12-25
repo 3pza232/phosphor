@@ -94,20 +94,21 @@ function UI.hud(game, story)
     phos.lang.pick({ zh = "信号", en = "SIG" }), st.counters.signal_windows or 0)
   S.print(px + pw - phos.text.width(right) - 1, py, right, tcol)
 
-  local x = px
-  for _, id in ipairs(Systems.RES_ORDER) do
+  -- 四个固定宽度的槽位避免长标签把最后一项挤出屏幕。
+  local slot = pw // #Systems.RES_ORDER
+  for i, id in ipairs(Systems.RES_ORDER) do
     local def = Systems.RES_BY_ID[id]
     local ratio = Systems.res_ratio(st, id)
-    local bar_w = 10
-    local fill = math.floor(ratio * bar_w + 0.5)
-    local bar = string.rep("#", fill) .. string.rep("-", bar_w - fill)
-    local label = string.format("%s[%s]%3d", pick(def.name), bar,
-                                math.floor((st.res[id] or 0) + 0.5))
-    local col = C.white
-    if ratio * 100 <= def.crit then col = C.red
-    elseif ratio * 100 <= def.warn then col = C.yellow end
-    S.print(x, py + 1, label, col)
-    x = x + phos.text.width(label) + 2
+    local x = px + (i - 1) * slot
+    local width = slot - 10
+    local fill = math.floor(ratio * width + 0.5)
+    local col = C.accent
+    if ratio * 100 <= def.crit then col = C.danger
+    elseif ratio * 100 <= def.warn then col = C.warning end
+    S.print(x, py + 1, pick(def.name), C.text)
+    S.print(x + 5, py + 1, string.rep("=", fill), col)
+    S.print(x + 5 + fill, py + 1, string.rep(".", width - fill), C.muted)
+    S.print(x + slot - 4, py + 1, string.format("%3d", math.floor((st.res[id] or 0) + 0.5)), col)
   end
 end
 

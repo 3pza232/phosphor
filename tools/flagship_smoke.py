@@ -18,6 +18,14 @@ def play(cart, root):
 
 
 def rescue(root):
+    # Tuning and a shielded flare settle together on the fifth turn.
+    with play("beyond-horizon", root / "shield") as host:
+        host.step(35)
+        press(host, "a c left a right right")
+        state = press(host, "a left left a left left a")["rescue"]
+        assert state["turn"] == 5 and state["power"] == 4 and state["oxygen"] == 7, state
+        assert state["pulse"] == "blocked", state
+
     # Charge once, refill oxygen, then solve the antenna without spending extra turns.
     with play("beyond-horizon", root) as host:
         host.step(35)

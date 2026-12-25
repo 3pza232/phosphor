@@ -1,25 +1,56 @@
 local Rescue = require("rescue")
 local function T(zh,en) return phos.lang.pick({zh=zh,en=en}) end
 
+local icons = {
+  clock = {60, 66, 145, 145, 157, 129, 66, 60},
+  air   = {24, 60, 66, 90, 90, 66, 66, 60},
+  power = {14, 28, 56, 126, 28, 56, 48, 32},
+  wave  = {66, 231, 231, 24, 24, 0, 24, 60},
+}
+
 local function draw(s)
   local S,C = phos.screen,phos.color
   local bg,plate = C.background,C.surface
   local ink,dim = C.text,C.muted
   local amber,teal = C.warning,C.accent
-  local name,action,report,pulse = Rescue.view(s)
+  local name,action,report,pulse,id = Rescue.view(s)
   local function put(x,y,text,c,b) S.print(x,y,text,c or ink,b or bg) end
   local function center(x,y,text,c,b) put(x-phos.text.width(text)//2,y,text,c,b) end
   local function band(x,y,w,h,c) S.fill(x,y,w,h," ",c,c) end
   local key = phos.input.key_name
   S.clear(ink,bg)
-  put(3,1,T("长望站   /   回港窗口","LONGVIEW   /   RETURN WINDOW"),teal)
-  put(44,1,string.format("T-%02d:00    O2 %02d    PWR %02d",18-s.turn,math.max(0,s.oxygen),s.power),
-    s.oxygen<=4 and C.red or amber)
-  band(3,3,73,1,plate)
-  for i=1,18 do
-    local c = i<=s.turn and dim or i%5==0 and amber or teal
-    put(4+(i-1)*4,3,i%5==0 and " /! " or i<=s.turn and " .. " or " -- ",c,plate)
+  local left, wave = Rescue.clock(s)
+  local air, _, hit = Rescue.preview(s, "move")
+  local danger = C.danger
+  local function gauge(x, icon, label, value, count, color, ticks)
+    band(x,1,18,5,plate)
+    for row,bits in ipairs(icons[icon]) do
+      for col=0,7 do
+        if bits & (128 >> col) ~= 0 then S.plot(2*x+1+col,2+row,color) end
+      end
+    end
+    put(x+6,2,label,ink,plate)
+    put(x+6,4,value,color,plate)
+    -- 一格代表一个单位，超出刻度仍保留精确读数。
+    local scale = ticks or 18
+    for j=1,scale do
+      local lit = j <= count
+      local start = (j-1)*18//scale
+      local width = math.max(1,j*18//scale-start-1)
+      put(x+start,6,string.rep(lit and "=" or ".",width),lit and color or dim)
+    end
   end
+  gauge(2,"clock",T("回港时限","TIME LEFT"),string.format("%02d:00",left),left,
+        left <= 3 and danger or teal)
+  gauge(21,"air",T("剩余氧气","OXYGEN"),string.format("%02d  O2",math.max(0,s.oxygen)),
+        s.oxygen,air <= 0 and danger or s.oxygen <= 4 and amber or teal)
+  gauge(40,"power",T("可用电力","POWER"),string.format("%02d  PWR",s.power),
+        s.power,s.power == 0 and danger or amber)
+  local warning = wave == 1 and hit == "storm"
+  gauge(59,"wave",T("辐射潮","SOLAR FLARE"),
+        not wave and T("已结束","CLEAR") or wave == 1 and T("下一步！","NEXT MOVE!")
+        or string.format(T("%d 步后","IN %d STEPS"),wave),wave or 0,
+        warning and danger or wave == 1 and amber or teal,Rescue.interval)
   -- 站内线路。当前位置反白，空心端子表示尚未完成。
   for i=1,6 do
     local x,y=10+16*((i-1)%3),10+9*((i-1)//3)
@@ -34,7 +65,7 @@ local function draw(s)
     local done=({s.grid,s.log,s.radio,s.med,s.pods,false})[i]
     center(x,y+1,done and "[+]" or active and "-@-" or "[ ]",active and bg or dim,b)
   end
-  put(53,7,T("撤离清单","EVAC MANIFEST"),amber)
+  put(53,8,T("撤离清单 / 耗电","EVAC  /  PWR"),amber)
   local function check(y,yes,label)
     put(53,y,(yes and "[+] " or "[ ] ")..label,yes and teal or ink)
   end
@@ -44,11 +75,35 @@ local function draw(s)
   check(16,s.log,T("中控录音  -1","Audio log -1"))
   check(18,s.ending~="" and s.ending~="lost",T("船坞撤离  -2","Undock -2"))
   put(53,21,T("救人与录音可选","Pods & log optional"),dim)
-  put(3,24,key("a").."  "..action,amber)
-  if s.room==4 and not s.med then put(26,24,key("x")..T("  拆电池 +2（放弃补氧）","  Cells +2 instead"),amber) end
-  put(53,24,key("c")..T("  屏蔽 ","  SHIELD ")..(s.shield and "ON" or "OFF"),teal)
-  band(3,26,73,1,plate)
-  put(3,28,s.ending=="" and T("值班记录","DUTY LOG") or T("回港记录","AFTERWORD"),teal)
+  local function cap(k) return "["..key(k).."] " end
+  local function forecast(x, title, job)
+    local oxygen, watts, pulse = Rescue.preview(s,job)
+    if not oxygen then
+      put(x,26,title..string.format(T(" 缺 %d 电"," NEED %d PWR"),watts),danger,plate)
+      return
+    end
+    local lost = job ~= "dock" and (left <= 1 or oxygen <= 0)
+    local delta = ""
+    if oxygen ~= s.oxygen then delta = string.format(T(" 氧%+d"," O2%+d"),oxygen-s.oxygen) end
+    if watts ~= s.power then delta = delta..string.format(T(" 电%+d"," PWR%+d"),watts-s.power) end
+    local alert = lost and T(" 失联"," LOST") or pulse=="storm" and T(" 辐射"," HIT") or ""
+    put(x,26,phos.text.fit(title,23-phos.text.width(delta..alert))..delta..alert,alert~="" and danger or ink,plate)
+  end
+  if s.ending=="" then
+    put(3,24,id and cap("a")..action or action,id and amber or dim)
+    if s.room==4 and not s.med then put(27,24,cap("x")..T("拆电池 +2","Cells +2"),amber) end
+    local shield = not s.shield and T("关闭","OFF") or s.power==0 and T("无电","NO PWR") or T("开启","ON")
+    put(53,24,cap("c")..T("屏蔽 ","SHIELD ")..shield,warning and danger or teal)
+    band(3,26,74,1,plate)
+    forecast(4,T("移动","MOVE"),"move")
+    if id then forecast(28,key("a")..T(" 合计"," NET"),id) end
+    if s.room==4 and not s.med then forecast(53,key("x")..T(" 合计"," NET"),"cell")
+    elseif wave==1 then
+      put(53,26,warning and T("辐射额外耗氧 2","FLARE: -2 O2") or T("屏蔽需留 1 电","RESERVE 1 PWR"),
+          warning and danger or amber,plate)
+    end
+  end
+  put(3,28,T("长望站 / ","LONGVIEW / ")..(s.ending=="" and T("值班记录","DUTY LOG") or T("回港记录","AFTERWORD")),teal)
   local x,y=3,30
   for _,cp in utf8.codes(report) do
     local ch=utf8.char(cp)
@@ -58,8 +113,8 @@ local function draw(s)
     x=x+w
   end
   if pulse and s.ending=="" then put(3,35,pulse,amber) end
-  put(3,38,T("每步 / 作业耗 1 氧。每五步辐射 -2 氧，开屏蔽改耗 1 电。",
-    "Move/job: 1 air. Every fifth turn: -2 air, or -1 power if shielded."),dim)
+  put(3,38,T("移动或作业耗 1 氧。每五步辐射扣 2 氧，作业后留 1 电可开盾抵挡。",
+    "Move/job: -1 O2. Every 5th turn: -2 O2. Shield needs 1 PWR after job."),dim)
   put(3,40,T("医务舱可补氧，反应堆可手摇发电。氧气或时间归零即失联。",
     "Get air at infirmary. Crank at reactor. Zero air or time ends the run."),dim)
   put(3,43,s.ending~="" and key("a")..T("  返回标题","  Title") or
@@ -77,8 +132,8 @@ local function draw(s)
       center(cx,14,on and "+" or "-",on and bg or dim,on and teal or bg)
       if i==s.cursor then center(cx,17,"^^^",amber,plate) end
     end
-    center(40,19,T("开关将同时反转自身与相邻灯。调试不耗氧。",
-      "Each switch flips itself and its neighbors. No air cost."),ink,plate)
+    center(40,19,T("开关反转自身与相邻灯。接通时才扣氧和电。",
+      "Flip adjacent lamps too. Costs apply on completion."),ink,plate)
     center(40,21,"< >   "..key("a")..T(" 切换   "," Flip   ")..key("b")..T(" 返回"," Back"),teal,plate)
   else
     center(40,12,s.panel=="launch" and T("确认离港？未转运的人将留在站内。","Launch? Anyone left behind will die.")

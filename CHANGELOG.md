@@ -3,6 +3,10 @@
 本文件记录面向卡带作者与发行版的**可见变化**；逐条实现细节见提交历史与 `docs/engine/acceptance.md`。
 版本号与 `phos_api` 世代以 `src/core/version.hpp` 和 `docs/api-reference.md` 为准。
 
+## 1.1.1
+
+- 《视界线外》增加回港仪表、辐射倒计时和行动消耗预览。
+
 ## 1.1.0
 
 - 十套外观加入主题风景，调整十六种开机画面与浅色屏幕的 CRT 效果。
