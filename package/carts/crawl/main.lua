@@ -218,10 +218,14 @@ local function draw_world(S, C)
   local px, py = S.playfield()
   local ox, oy = px + 2, py + 2
   local map = world.map
-  local keys = phos.input.key_name
-  S.print(px+2, py+1, "  " .. keys("c") .. phos.lang.pick({zh=world.hood and " 开灯" or " 遮灯",
-    en=world.hood and " OPEN" or " HOOD"}) .. "   " .. keys("z") ..
-    phos.lang.pick({zh=" 闪光 -12",en=" FLARE -12"}) .. "  ", world.flash > 0 and C.yellow or C.gray)
+  -- 每帧仅构造有限级光照，避免按地格分配颜色对象。
+  local shades = {}
+  local strength = world.flash > 0 and .36 or world.hood and .08 or .21
+  for i=0,12 do
+    local k = strength*i/12
+    shades[i] = { C.mix(C.background,C.green,k), C.mix(C.gray,C.text,k),
+                  C.mix(C.dark_gray,C.text,k) }
+  end
 
   for my = 0, map.h - 1 do
     for mx = 0, map.w - 1 do
@@ -239,10 +243,10 @@ local function draw_world(S, C)
         if vis then
           local dx, dy = mx - world.p.x, my - world.p.y
           local k = math.max(0, 1 - math.sqrt(dx*dx + dy*dy) / (world.radius + 1))
-          local v = math.floor(k * (world.flash > 0 and 96 or world.hood and 23 or 51))
-          bg = C.rgb(6+v//2, 12+v, 13+v*2//3)
-          if tile == 0 then col = C.rgb(80+v, 105+v, 91+v)
-          elseif tile == 1 then col = C.rgb(40+v, 60+v, 49+v) end
+          local shade = shades[math.floor(k*12)]
+          bg = shade[1]
+          if tile == 0 then col = shade[2]
+          elseif tile == 1 then col = shade[3] end
         end
         S.put(ox + mx, oy + my, ch, col, bg)
       end

@@ -45,18 +45,10 @@ local Text = {
   en = { clear = "CLEAR", rain = "RAIN", storm = "STORM", snow = "SNOW", blizzard = "BLIZZARD", heat = "HEAT" },
 }
 
--- 天顶色关键帧（小时 → RGB）。相邻两档**插值**，所以天色是连续变化的，
--- 不会在整点"啪"地跳一下
+-- 每个时段由槽位与染色强度定义，夜间趋近当前色板的纸底。
 local SKY_STOPS = {
-  { 0, { 10, 12, 32 } },
-  { 4, { 20, 24, 52 } },
-  { 6, { 92, 58, 74 } },
-  { 9, { 34, 62, 108 } },
-  { 13, { 42, 80, 134 } },
-  { 17, { 98, 64, 60 } },
-  { 19, { 76, 40, 62 } },
-  { 21, { 26, 24, 56 } },
-  { 24, { 10, 12, 32 } },
+  {0,"blue",.04}, {4,"blue",.09}, {6,"orange",.17}, {9,"blue",.20},
+  {13,"cyan",.18}, {17,"orange",.21}, {19,"purple",.15}, {21,"blue",.08}, {24,"blue",.04},
 }
 
 -- 太阳：**纯 ASCII**，所以可以按字节逐字切
@@ -72,19 +64,16 @@ local MOON_CELLS = {
   { 1, 2, "▀" }, { 2, 2, "▀" },
 }
 
-local function sky_base(hour)
-  for k = 1, #SKY_STOPS - 1 do
-    local a, b = SKY_STOPS[k], SKY_STOPS[k + 1]
-    if hour >= a[1] and hour <= b[1] then
-      local t = (hour - a[1]) / (b[1] - a[1])
-      return {
-        a[2][1] + (b[2][1] - a[2][1]) * t,
-        a[2][2] + (b[2][2] - a[2][2]) * t,
-        a[2][3] + (b[2][3] - a[2][3]) * t,
-      }
+local function sky_base(hour, C)
+  for k=2,#SKY_STOPS do
+    local a,b = SKY_STOPS[k-1],SKY_STOPS[k]
+    if hour <= b[1] then
+      local from = C.mix(C.background,C[a[2]],a[3])
+      local to = C.mix(C.background,C[b[2]],b[3])
+      return C.mix(from,to,(hour-a[1])/(b[1]-a[1]))
     end
   end
-  return { 10, 12, 32 }
+  return C.background
 end
 
 -- 这种气候下"下点什么"：风力极端时升一档。
@@ -111,13 +100,6 @@ function Weather.new(terrain)
   self.drops, self.stars, self.clouds = {}, {}, {}
   self.anim, self.flash, self.next_bolt = 0, 0, 3
   self.wind_dir, self.wind_abs = 0, 0
-  self.col = {
-    cloud = phos.color.rgb(96, 108, 132),
-    star = phos.color.rgb(200, 208, 228),
-    sun = phos.color.rgb(255, 226, 150),
-    dim_sun = phos.color.rgb(184, 156, 96),
-    moon = phos.color.rgb(226, 232, 248),
-  }
   -- 云相对**地表**撒：相机会一直盯着地上的虫子，视口顶也就到地表上方二三十子格；
   -- 按世界绝对高度撒的话，云全落在视口上面，等于没有
   for _ = 1, 8 do
@@ -202,27 +184,13 @@ function Weather:is_severe()
   return s == "storm" or s == "blizzard"
 end
 
--- 天顶色：按小时取基色，再按天气推一把（压暗 / 提亮 / 偏暖）
-function Weather:sky_rgb()
-  local base = sky_base(self.hour)
-  local r, g, b = base[1], base[2], base[3]
-  if self:is_severe() then
-    -- 压暗并向灰靠：恶劣天气的天是"没有颜色"的
-    local avg = (r + g + b) / 3
-    r, g, b = r * 0.5 + avg * 0.25, g * 0.5 + avg * 0.25, b * 0.5 + avg * 0.25
-  elseif self.state == "rain" then
-    r, g, b = r * 0.78, g * 0.80, b * 0.86
-  elseif self.state == "snow" then
-    -- 雪天反而更亮更白：云把光散开了
-    r, g, b = r * 1.05 + 58, g * 1.05 + 60, b * 1.02 + 64
-  elseif self.state == "heat" then
-    -- 酷热：整体往橙黄推
-    r, g, b = r * 1.10 + 28, g * 1.00 + 8, b * 0.82
-  end
-  local function clamp(v)
-    return math.max(0, math.min(255, math.floor(v)))
-  end
-  return clamp(r), clamp(g), clamp(b)
+function Weather:sky_color(C)
+  local base = sky_base(self.hour,C)
+  if self:is_severe() then return C.mix(base,C.surface,.75) end
+  if self.state=="rain" then return C.mix(base,C.blue,.08) end
+  if self.state=="snow" then return C.mix(base,C.text,.10) end
+  if self.state=="heat" then return C.mix(base,C.orange,.10) end
+  return base
 end
 
 -- 换回合：时钟往前走，天气重掷。
@@ -309,23 +277,16 @@ end
 -- 它画在世界底层（地形之前）：日月云于是天然只出现在山坡上方的空处，不必逐格
 -- 判断"这里是不是被山挡住"。风与降水不是背景（要压在人与地形上），见下面两个方法
 function Weather:draw_sky(S, C, cx, cy)
-  local r, g, b = self:sky_rgb()
-  -- 压低天空饱和度，让弹道和血条在清晨也能读清。
+  local sky = self:sky_color(C)
   for j=0,self.vh-1 do
-    local haze = math.floor(28*j/self.vh)
-    S:fill(0,j,self.vw,1," ",nil,C.rgb(math.floor(r*.48)+haze,
-      math.floor(g*.58)+haze,math.floor(b*.63)+haze))
+    S:fill(0,j,self.vw,1," ",nil,C.mix(sky,C.muted,.13*j/self.vh))
   end
 
   -- 闪电先来：**整屏**（不是半屏）一亮，再画那道折线。它与日月云同在世界底层，
   -- 地形是后画的 —— 于是山体会挡住闪电的下半截与亮光，这正是"闪电在天上"的样子。
   -- 世界内的东西一律不写底色，这里也只改这一帧的天色
   if self.flash > 0 then
-    -- 三个通道都要取整：Color(r,g,b) 只收整数，小数会当场抛
-    -- "not a numeric type that fits exactly into an integer"
-    local k = math.min(1, self.flash / 0.12)
-    S:fill(0, 0, self.vw, self.vh, " ", nil,
-      C.rgb(math.floor(58 + 86 * k), math.floor(64 + 92 * k), math.floor(92 + 116 * k)))
+    S:fill(0,0,self.vw,self.vh," ",nil,C.mix(sky,C.text,.48*math.min(1,self.flash/.12)))
   end
 
   -- 星 / 日 / 月 / 云依次**叠**上去（`blend` = 再画一笔）：同格里两笔各自按字形
@@ -333,14 +294,14 @@ function Weather:draw_sky(S, C, cx, cy)
   -- 一个字形槽放不下两种颜色，这种共存由渲染按笔画覆盖率完成
   if self:is_night() and not self:is_severe() then
     for _, s in ipairs(self.stars) do
-      S:blend(s.i, s.j, "·", self.col.star)
+      S:blend(s.i, s.j, "·", C.text)
     end
   end
-  self:draw_sun_moon(S)
+  self:draw_sun_moon(S, C)
   for _, c in ipairs(self.clouds) do
     local i = math.floor((c.x - cx) / 2)
     local j = math.floor((c.y - cy) / 2)
-    local tone = self:is_severe() and C.dark_gray or self.col.cloud
+    local tone = self:is_severe() and C.dark_gray or C.muted
     if i > -24 and i < self.vw and j >= 0 and j < self.vh then
       -- 云要读成"云"而不是一条色带：主行隔一格画一枚、副行只补零星几笔，
       -- 笔画之间全是天空（底色本来就没写，保留着），形状这才有疏密
@@ -386,7 +347,7 @@ function Weather:draw_wind(S, C, wind)
     local x = math.floor((self.anim * 70 * dir + k * 41) % (self.vw - 6)) + 3
     local y = 1 + k * 4    -- 从第 1 行起：风痕同样该从读数栏背后穿过去
     if y < self.vh then
-      S:put(x, y, dir > 0 and "`" or "'", self.col.cloud)
+      S:put(x, y, dir > 0 and "`" or "'", C.muted)
     end
   end
 end
@@ -396,7 +357,7 @@ end
 -- 那不叫闪电，叫给整个画面加了一层滤镜
 
 -- 日月直接**叠**到天空上（写屏就是硬覆盖：与云/星同格时会把它们顶掉）
-function Weather:draw_sun_moon(S)
+function Weather:draw_sun_moon(S, C)
   if self:is_severe() then
     return -- 暴风雨里看不见日月
   end
@@ -414,11 +375,11 @@ function Weather:draw_sun_moon(S)
   local j = 3 + math.floor(4 * (1 - math.sin(math.pi * t)))
   if self:is_night() then
     for _, cell in ipairs(MOON_CELLS) do
-      S:blend(i + cell[1], j + cell[2], cell[3], self.col.moon)
+      S:blend(i + cell[1], j + cell[2], cell[3], C.text)
     end
     return
   end
-  local tone = (self.state == "snow" or self.state == "rain") and self.col.dim_sun or self.col.sun
+  local tone = (self.state == "snow" or self.state == "rain") and C.orange or C.warning
   for k, row in ipairs(SUN_ROWS) do
     for c = 1, #row do
       local ch = row:sub(c, c)

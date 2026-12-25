@@ -118,7 +118,7 @@ function UI.room_art(game, story)
   local area = phos.ui.region(px, UI.ROOM_Y, pw, UI.ROOM_H)
   local st = game.state
   local block = block_for(st.art, st.art_variant, st.room)
-  area:clear(C.gray, C.rgb(3, 4, 8))
+  area:clear(C.gray, C.surface)
   if not draw_art_block(block, 0, 0, area) then
     -- 回退：确定性星野（美术未覆盖的房间也不留空）
     for y = 0, area.h - 1, 2 do
@@ -420,7 +420,7 @@ function UI.chapter_card(chapter, title)
   local px, py, pw, ph = S.playfield()
   local n = math.max(1, math.min(8, chapter or 1))
   local block = Art.get and Art.get("chapter_card." .. n) or nil
-  if block then Art.draw(0, 0, block) else S.fill(px, py, pw, ph, " ", C.white, C.rgb(1, 2, 6)) end
+  if block then Art.draw(0, 0, block) else S.fill(px, py, pw, ph, " ", C.white, C.background) end
   local t = pick(title)
   S.print(px + math.max(0, (pw - phos.text.width(t) * 2) // 2), py + 24, t, C.white, nil, 2)
   local hint = "[" .. phos.input.key_name("a") .. "] " .. phos.lang.pick({ zh = "继续", en = "CONTINUE" })
@@ -522,7 +522,7 @@ function UI.ending(game, ending_id, title, blurb)
   if block then
     Art.draw(0, 0, block)
   else
-    S.fill(px, py, pw, 45, " ", C.white, C.rgb(0, 0, 0))
+    S.fill(px, py, pw, 45, " ", C.white, C.background)
   end
   local t = pick(title)
   S.print(px + math.max(0, (pw - phos.text.width(t) * 2) // 2), py + 12, t, C.white, nil, 2)
@@ -538,7 +538,7 @@ end
 function UI.failure(game, failure_id)
   local S, C = phos.screen, phos.color
   local px, py, pw, ph = S.playfield()
-  S.clear(C.white, C.rgb(6, 0, 0))
+  S.clear(C.white, C.mix(C.background,C.danger,.08))
   local title = failure_id == "F1" and phos.lang.pick({ zh = "缺氧", en = "ASPHYXIA" })
     or phos.lang.pick({ zh = "结构解体", en = "HULL LOSS" })
   S.print(px + math.max(0, (pw - phos.text.width(title) * 2) // 2), py + 14, title, C.red, nil, 2)
@@ -551,11 +551,11 @@ end
 function UI.title(cart, has_save)
   local S, C = phos.screen, phos.color
   local px, py, pw, ph = S.playfield()
-  S.clear(C.white, C.rgb(1, 2, 6))
+  S.clear(C.white, C.background)
   local screen = Art.get and Art.get("title.screen") or nil
   if screen then Art.draw(0, 0, screen) end
   -- 由远侧弧光与前景吸积盘描出黑洞，不遮标题。
-  local void = C.rgb(1,2,6)
+  local void = C.background
   for x=-32,32 do
     local dx=x/2
     for dy=-8,8 do
@@ -563,10 +563,10 @@ function UI.title(cart, has_save)
       local disk=dy + x*.09
       if math.abs(disk)<1.1 and (disk>=0 or r>7) then
         local k=math.floor(100*(1-math.abs(x)/34))
-        S.put(40+x,19+dy,"=",C.rgb(150+k,95+k,48+k),void)
+        S.put(40+x,19+dy,"=",C.mix(C.orange,C.warning,k/100),void)
       elseif r<6.4 then S.put(40+x,19+dy," ",void,void)
-      elseif r<7.4 then S.put(40+x,19+dy,".",C.rgb(222,178,108),void)
-      elseif r<8.4 and dy<0 then S.put(40+x,19+dy,".",C.rgb(109,101,82),void) end
+      elseif r<7.4 then S.put(40+x,19+dy,".",C.warning,void)
+      elseif r<8.4 and dy<0 then S.put(40+x,19+dy,".",C.muted,void) end
     end
   end
   local name = pick(cart.name)

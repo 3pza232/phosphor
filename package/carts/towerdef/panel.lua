@@ -60,7 +60,7 @@ function Panel.draw(game, cart, speed, C)
 	-- 两列对齐的"标签 + 值"（标签 pad 到 KVW，中/英数值列都对齐）
 	local function kv(label, val) return phos.text.pad(label, KVW) .. val end
 
-	region:clear(C.white, C.rgb(13,25,26))
+	P.clear()
 	P.print(1, 0, phos.text.fit(cart.name, pw - 2), C.yellow)
 	P.print(1, 1, string.rep("-", pw - 2), C.gray)
 
@@ -201,15 +201,21 @@ function Panel.draw(game, cart, speed, C)
 		t.diff_names[game.diff] or game.diff, t.map,
 		t.map_names[game.map_style] or game.map_style), pw - 2), C.gray)
 
-	-- 底部提示：新增/改位的键都在这行重述一遍，键名经 phos.input.key_name 求真名。
-	local function kn(k) return phos.input.key_name(k) end
-	P.print(1, ph - 4, phos.text.fit(string.format("%s %s  %s %s",
-		kn("a"), t.h_build, kn("d"), t.h_sell), pw - 2), C.gray)
-	P.print(1, ph - 3, phos.text.fit(string.format("%s/%s %s  %s %s",
-		kn("z"), kn("x"), t.h_type, kn("c"), t.h_strike), pw - 2), C.gray)
-	P.print(1, ph - 2, phos.text.fit(string.format("%s %s %s",
-		kn("comma"), kn("period"), t.h_speed), pw - 2), C.gray)
-	P.print(1, ph - 1, string.format("%s %s", kn("k"), t.h_keys), C.gray)
+	-- 将战术键集中，重绑定后的长键名按面板宽度裁切。
+	local function hint(row, key, label, key2, label2)
+		local function cap(k) return "[" .. phos.input.key_name(k) .. "]" end
+		local text = cap(key) .. " " .. label
+		if key2 then
+			if label == label2 then text = cap(key).."/"..cap(key2).." "..label
+			else text = text.."  "..cap(key2).." "..label2 end
+		end
+		P.print(1, ph-row, phos.text.fit(text,pw-2), C.muted)
+	end
+	hint(5, "a",t.h_build,"d",t.h_sell)
+	hint(4, "z",t.h_type,"x",t.h_type)
+	hint(3, "c",t.h_strike,"y",phos.lang.pick({zh="超频",en="BOOST"}))
+	hint(2, "comma",t.h_speed,"period",t.h_speed)
+	hint(1, "k",t.h_keys)
 end
 
 -- 一行"标签 当前值"；给了下一级值且确实变了，就带 ->下一级 预览练级收益（不涨的轴不啰嗦）。

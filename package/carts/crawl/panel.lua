@@ -77,6 +77,10 @@ function Panel.draw(world, cart)
   rows[#rows + 1] = { kind = "text", text = KEY("y") .. " " .. t.down, dim = true }
   rows[#rows + 1] = { kind = "text", text = KEY("a") .. " " .. t.take .. "  " .. KEY("x") .. " " .. t.pack,
                       dim = true }
+  rows[#rows + 1] = {kind="text", text=KEY("c") .. phos.lang.pick({
+    zh=world.hood and " 开灯" or " 遮灯", en=world.hood and " OPEN" or " HOOD"}), dim=true}
+  rows[#rows + 1] = {kind="text", text=KEY("z") .. phos.lang.pick({
+    zh=" 闪光 -12",en=" FLARE -12"}), fg=world.flash>0 and "yellow" or "gray"}
   rows[#rows + 1] = { kind = "text", text = KEY("h") .. " " .. t.help, dim = true }
 
   phos.ui.render{

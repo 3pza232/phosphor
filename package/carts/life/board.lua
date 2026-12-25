@@ -25,9 +25,7 @@ end
 
 function Board:index(x, y)
   -- x/y 为 0 基局部坐标，自动环面折叠
-  local wx = (x % self.w + self.w) % self.w
-  local wy = (y % self.h + self.h) % self.h
-  return wy * self.w + wx + 1
+  return (y % self.h) * self.w + (x % self.w) + 1
 end
 
 function Board:get(x, y) return self.cells[self:index(x, y)] end
@@ -87,28 +85,33 @@ end
 -- 推进一代（B3/S23）
 function Board:step()
   local w, h = self.w, self.h
-  local next_cells = self.next
+  local cells, next_cells = self.cells, self.next
+  local population = 0
+  -- 行偏移每行只折返一次。列从 1 开始，直接对应 Lua 数组。
   for y = 0, h - 1 do
-    for x = 0, w - 1 do
+    local above, row, below = ((y - 1) % h) * w, y * w, ((y + 1) % h) * w
+    for x = 1, w do
+      local left = x == 1 and w or x - 1
+      local right = x == w and 1 or x + 1
       local n = 0
-      if self:get(x - 1, y - 1) then n = n + 1 end
-      if self:get(x, y - 1) then n = n + 1 end
-      if self:get(x + 1, y - 1) then n = n + 1 end
-      if self:get(x - 1, y) then n = n + 1 end
-      if self:get(x + 1, y) then n = n + 1 end
-      if self:get(x - 1, y + 1) then n = n + 1 end
-      if self:get(x, y + 1) then n = n + 1 end
-      if self:get(x + 1, y + 1) then n = n + 1 end
+      if cells[above + left] then n = n + 1 end
+      if cells[above + x] then n = n + 1 end
+      if cells[above + right] then n = n + 1 end
+      if cells[row + left] then n = n + 1 end
+      if cells[row + right] then n = n + 1 end
+      if cells[below + left] then n = n + 1 end
+      if cells[below + x] then n = n + 1 end
+      if cells[below + right] then n = n + 1 end
 
-      local alive = self:get(x, y)
-      local survives = alive and (n == 2 or n == 3) or (not alive and n == 3)
-      next_cells[y * w + x + 1] = survives
+      local alive = n == 3 or (n == 2 and cells[row + x])
+      next_cells[row + x] = alive
+      if alive then population = population + 1 end
     end
   end
   self.cells, self.next = self.next, self.cells
   self.generation = self.generation + 1
-  self:refresh()
-  return self.population
+  self.population = population
+  return population
 end
 
 return Board

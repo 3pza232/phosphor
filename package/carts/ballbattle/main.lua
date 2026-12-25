@@ -13,7 +13,7 @@ local Text = {
 local game
 local cart = {}
 local rng          -- 主机种子驱动
-local ai_colors    -- 电脑球配色（从色板取，不含玩家色）
+local hues = {"red","orange","yellow","magenta","green","blue","purple"}
 
 -- 相机的平滑状态：视距与环境都要**渐变**，不能跳变
 local view_scale        -- 当前视距（1 屏幕格 = 这么多世界单位）
@@ -41,13 +41,10 @@ local function settle()
 end
 
 function init()
-  local C = phos.color
   rng = function(a, b)
     if a == nil then return phos.sys.random(0, 9999) / 10000 end
     return phos.sys.random(a, b)
   end
-  -- 电脑球配色：取色板里除玩家青、黑、白之外的醒目色
-  ai_colors = { C.red, C.orange, C.yellow, C.magenta, C.green, C.blue, C.purple }
   -- 新玩法的"手感旋钮"交给 `~` 调试台实时微调（随界面语言）
   local GRP = { zh = "分裂 / 合并", en = "Split / Merge" }
   phos.debug.number({ zh = "分裂最小半径", en = "Split min r" },
@@ -163,7 +160,7 @@ function draw()
   local function to_sx(wx) return math.floor((wx - cam_x) / scale) end
   local function to_sy(wy) return math.floor((wy - cam_y) / scale) end
 
-  local sea, amber = C.rgb(8,18,27), C.rgb(247,188,86)
+  local sea, amber = C.background, C.warning
   S.clear(C.white,sea)
 
   -- 底纹：随世界走的稀疏点阵（世界坐标 5 的倍数）。**只画在世界里**——
@@ -200,6 +197,7 @@ function draw()
   end
 
   -- 刺球：按**自身半径**画成一颗大星（够大才吃得下，吃下强制分裂）
+  local spike_bg = C.mix(C.background, C.danger, .16)
   local SR = Game.SPIKE_R
   for _, s in ipairs(game.spikes) do
     local sx0 = math.max(0, math.floor((s.x - SR - cam_x) / scale))
@@ -214,7 +212,7 @@ function draw()
         local d=math.sqrt(dx*dx+dy*dy)
         if d<=SR then
           local ch=d<scale*.6 and "!" or d>SR-scale and "+" or "."
-          S.put(px+sx,py+sy,ch,C.orange,C.rgb(55,30,28))
+          S.put(px+sx,py+sy,ch,C.orange,spike_bg)
         end
       end
     end
@@ -237,11 +235,13 @@ function draw()
   if ey >= 0 and ey < ph then for sx = 0, pw - 1 do S.put(px + sx, py + ey, "\u{2501}", wall) end end
 
   -- 球按**从小到大**画：大球后画、压在小球之上；描边让相邻分身看得出分界
+  local player_edge = C.mix(C.background, C.accent, .65)
+  local bot_edge = C.mix(C.background, C.danger, .62)
   local blobs = game:ranked()
   for i = #blobs, 1, -1 do
     local b = blobs[i]
-    local col = (b.role == "player") and C.cyan or ai_colors[(b.hue - 1) % #ai_colors + 1]
-    local edge = b.role=="player" and (game.dash>0 and C.white or C.rgb(32,140,164)) or C.rgb(107,72,79)
+    local col = (b.role == "player") and C.cyan or C[hues[(b.hue - 1) % #hues + 1]]
+    local edge = b.role=="player" and (game.dash>0 and C.white or player_edge) or bot_edge
     draw_blob(S, px, py, cam_x, cam_y, scale, pw, ph, b, col, edge)
     if b.r/scale < .68 then
       local i,j=to_sx(b.x),to_sy(b.y)
@@ -261,7 +261,7 @@ function draw()
   local board = game:leaderboard()
   local rank, total = 1, #board
   for i, e in ipairs(board) do if e.owner == "p" then rank = i break end end
-  local band=C.rgb(21,40,49)
+  local band=C.surface
   S.fill(px,py,pw,1," ",C.white,band)
   local clock=game.endless and ("+"..math.floor(game.time)) or tostring(math.max(0,math.ceil(Game.ROUND-game.time)))
   S.print(px+1,py,string.format("%s %d   %ss   #%d/%d   %s %d   (%d,%d)",

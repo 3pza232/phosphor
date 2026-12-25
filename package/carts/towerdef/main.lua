@@ -135,7 +135,7 @@ local function refresh_menu_save()
 end
 
 -- 消耗存档：一局结束 / 主动结算 / 载入时调用（写失败无所谓，只是不让"继续"再亮）。
--- 这个标记保持文本 "0"/"1"：它是存档观测面（dev/ 用例与既有 .sav）读的哨兵值，
+-- 这个标记保持文本 "0"/"1"：它是存档观测面（tests/carts/towerdef/ 用例与既有 .sav）读的哨兵值，
 -- 与玩法数值无关；改成布尔会让旧读取方误判。
 local function mark_save_used()
 	if phos.save.available() then phos.save.write("save_used", "1") end
@@ -228,7 +228,7 @@ local function new_game()
 	phos.audio.music(Music)
 end
 
--- 观测用的列表构造（字段与旧 debug_state 一致：agent 与 dev/ 自测直接读这些字段）
+-- 观测用的列表构造（字段与旧 debug_state 一致：agent 与 tests/carts/towerdef/ 自测直接读这些字段）
 local function observe_towers(g)
 	local out = {}
 	for _, t in ipairs(g.towers) do

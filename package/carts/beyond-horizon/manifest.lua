@@ -34,5 +34,5 @@ return {
     ["b"] = { 96, 130, 241 },
   },
 
-  phos_api = 7,
+  phos_api = 8,
 }

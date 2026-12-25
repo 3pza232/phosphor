@@ -49,8 +49,8 @@ function View.draw(game, C)
 	local px, py = S.playfield()
 	local map = game.map
 
-	local water, rock = C.rgb(12,34,43), C.rgb(33,40,37)
-	local base, trace_bg = C.rgb(9,18,18), C.rgb(15,26,25)
+	local water, rock = C.mix(C.background,C.blue,.18), C.surface
+	local base, trace_bg = C.background, C.mix(C.background,C.text,.04)
 	-- ── 地形 ──
 	for y = 0, game.MH - 1 do
 		local sy = py + y

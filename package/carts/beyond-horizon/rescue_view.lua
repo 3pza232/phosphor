@@ -3,9 +3,9 @@ local function T(zh,en) return phos.lang.pick({zh=zh,en=en}) end
 
 local function draw(s)
   local S,C = phos.screen,phos.color
-  local bg,plate = C.rgb(7,13,18), C.rgb(18,34,40)
-  local ink,dim = C.rgb(209,222,206),C.rgb(127,159,154)
-  local amber,teal = C.rgb(240,181,96), C.rgb(101,209,183)
+  local bg,plate = C.background,C.surface
+  local ink,dim = C.text,C.muted
+  local amber,teal = C.warning,C.accent
   local name,action,report,pulse = Rescue.view(s)
   local function put(x,y,text,c,b) S.print(x,y,text,c or ink,b or bg) end
   local function center(x,y,text,c,b) put(x-phos.text.width(text)//2,y,text,c,b) end

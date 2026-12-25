@@ -76,21 +76,6 @@ local PANEL_W = 22 -- manifest 里声明的侧栏宽度（菜单/键位浮板时
 -- 与调色板同理，init 里取一次——模块顶层 phos 还没装配完
 local Info
 
--- 调色板在 init 里建：卡带加载时 phos 还没装配完，模块顶层碰它不稳
-local COL = {}
-local function build_palette()
-	COL = {
-		top = phos.color.rgb(52, 132, 72), -- 地表：压暗过的绿，比纯绿耐看
-		water = phos.color.rgb(26, 66, 130),
-		spark = phos.color.rgb(255, 232, 150),
-		smoke = phos.color.rgb(96, 96, 104),
-		-- 「浮层底板」：M 地图 / K 键位表用它盖住世界、自成一块面板。
-		-- 取色板的 black（随主题）：浅色主题下底板变浅、字（white）变深墨，一起翻
-		plate = phos.color.black,
-	}
-	-- 天色、云、星与降水都归 weather.lua：它们由**游戏内时钟**推出来
-end
-
 local terrain, camera, worms, turn
 local projectiles, floats, fx, fires
 local weather, supply -- 时间/天气（weather.lua）与空投补给（supply.lua）
@@ -466,7 +451,6 @@ end
 
 function init()
 	Info = phos.cart.info()
-	build_palette()
 	-- 可调参数交给 `~` 调试台（phos.debug.number）：常挂心的数挂上，边打边调（中英双语，随界面语言切换）
 	-- 顶层：虫子自己的几个数
 	phos.debug.number({ zh = "虫虫生命", en = "Worm HP" }, function() return Worms.MAX_HP end,
@@ -1175,7 +1159,7 @@ local function resolve(p)
 	-- 地形弹：不伤人不挖地，落点长出一块圆形地形
 	if (w.raise or 0) > 0 then
 		local grew = terrain:fill_circle(math.floor(p.x), math.floor(p.y), w.raise)
-		add_float(p.x, p.y, 0, string.format(L().raised, grew), COL.top)
+		add_float(p.x, p.y, 0, string.format(L().raised, grew), phos.color.green)
 	end
 	-- 天基炮：登记一次打击（等待 spec.delay 秒后开始释放，见 update_strikes）
 	if w.orbital then
@@ -2030,10 +2014,9 @@ local function draw_world(S, C)
 		-- 深处逐格变暗：整屏一个颜色太单调，硬造一条分界线又会留下接缝，
 		-- 所以按行做**连续**过渡（同一条渐变，看不出台阶）
 		local t = math.max(0, math.min(1, (terrain.WATER_Y - y0) / (terrain.WATER_Y - 30)))
-		-- 底色压暗过：纯"草绿"在整屏占比这么大时太亮太跳，白字压上去反而看不清
-		local col = C.rgb(math.floor(26 + t * 44), math.floor(30 + t * 47), math.floor(26 + t * 29))
-		local lip = C.rgb(138,145,92)
-		local seam = C.rgb(43,45,37)
+		local col = C.mix(C.background, C.green, .13 + t*.19)
+		local lip = C.mix(C.background, C.green, .53)
+		local seam = C.surface
 		for i = 0, VIEW_CW - 1 do
 			local x = cx + 2 * i
 			local bits = 0
@@ -2070,7 +2053,7 @@ local function draw_world(S, C)
 					S:put(i, j, phos.screen.quadrant(bits), lip)
 				end
 			elseif water then
-				S:put(i, j, "≈", COL.water)
+				S:put(i, j, "≈", phos.color.blue)
 			end
 		end
 	end
@@ -2107,16 +2090,16 @@ local function draw_effects(S, C)
 		local k = 1 - f.t / f.life -- 0 生 → 1 灭
 		if f.kind == "ring" then
 			local r = f.r * (0.35 + 0.85 * k)
-			local col = (k > 0.66) and C.red or (k > 0.33 and C.orange or COL.spark)
+			local col = (k > 0.66) and C.red or (k > 0.33 and C.orange or phos.color.warning)
 			for a = 0, 15 do
 				local ang = a * math.pi / 8
 				put_at(S, f.x + math.cos(ang) * r, f.y + math.sin(ang) * r, "*", col)
 			end
 		elseif f.kind == "spark" then
 			-- 前半程是亮点，后半程变成被掀起来的土块，落回地面色
-			put_at(S, f.x, f.y, (k > 0.5) and "*" or "#", (k > 0.5) and COL.spark or COL.top)
+			put_at(S, f.x, f.y, (k > 0.5) and "*" or "#", (k > 0.5) and phos.color.warning or phos.color.green)
 		else
-			put_at(S, f.x, f.y, "·", COL.smoke)
+			put_at(S, f.x, f.y, "·", phos.color.muted)
 		end
 	end
 	for _, f in ipairs(fires) do
@@ -2161,7 +2144,7 @@ local function draw_effects(S, C)
 		local n = #p.trail
 		for k, pt in ipairs(p.trail) do
 			local t = k / math.max(1, n)
-			local col = (t > 0.75 and C.yellow) or (t > 0.45 and C.orange) or COL.smoke
+			local col = (t > 0.75 and C.yellow) or (t > 0.45 and C.orange) or phos.color.muted
 			put_at(S, pt[1], pt[2], "·", col)
 		end
 	end
@@ -2341,7 +2324,7 @@ local function draw_map_overlay(C)
 	-- 浮窗自己占一块区域、压在 overlay 层：坐标变成区域局部的，
 	-- 越界由区域夹住；整块铺底用 clear（恒写底色 = 不透）
 	local r = phos.ui.region(x, y, mw, mh + 3, { layer = "overlay" })
-	r:clear(C.white, COL.plate)
+	r:clear(C.white, phos.color.background)
 	box(r, t.map_title, C.white)
 
 	-- 地形剖面：每列向下取一次表面高度，往下画实心；水面单独一色
@@ -2362,9 +2345,9 @@ local function draw_map_overlay(C)
 		for i = 0, mw - 3 do
 			local solid = (tops[i] > 0 and wy >= tops[i])
 			if solid then
-				r:put(1 + i, 1 + j, "#", COL.top)
+				r:put(1 + i, 1 + j, "#", phos.color.green)
 			elseif wy >= terrain.WATER_Y then
-				r:put(1 + i, 1 + j, "~", COL.water)
+				r:put(1 + i, 1 + j, "~", phos.color.blue)
 			end
 		end
 	end
@@ -2375,7 +2358,7 @@ local function draw_map_overlay(C)
 			local i = math.max(0, math.min(mw - 3, math.floor(w.x / sx)))
 			local j = math.max(0, math.min(mh - 1, math.floor(w.y / sy)))
 			local col = team_color(C, w.team, true)
-			r:put(1 + i, 1 + j, (w == current_worm()) and "O" or "@", col, COL.plate)
+			r:put(1 + i, 1 + j, (w == current_worm()) and "O" or "@", col, phos.color.background)
 		end
 	end
 
@@ -2384,7 +2367,7 @@ local function draw_map_overlay(C)
 	for _, p in ipairs(projectiles) do
 		local i = math.max(0, math.min(mw - 3, math.floor(p.x / sx)))
 		local j = math.max(0, math.min(mh - 1, math.floor(p.y / sy)))
-		r:put(1 + i, 1 + j, "*", C.white, COL.plate)
+		r:put(1 + i, 1 + j, "*", C.white, phos.color.background)
 	end
 
 	-- 空投箱：地图上标成 P。它是走位决策的一部分——"箱在哪、在不在我这边"
@@ -2393,7 +2376,7 @@ local function draw_map_overlay(C)
 		local c = supply.crate
 		local i = math.max(0, math.min(mw - 3, math.floor(c.x / sx)))
 		local j = math.max(0, math.min(mh - 1, math.floor(c.y / sy)))
-		r:put(1 + i, 1 + j, "P", C.green, COL.plate)
+		r:put(1 + i, 1 + j, "P", C.green, phos.color.background)
 	end
 
 	r:print(2, mh + 1,
@@ -2413,7 +2396,7 @@ local function draw_help(C)
 	-- 浮窗就成了"半透明"的（与 M 地图浮窗不一致，也读不清）。所以先 clear 整块铺底，
 	-- 再往上画边框与文字——与 draw_map_overlay 同一套做法（同样落在 overlay 层）
 	local r = phos.ui.region(x, y, w, h, { layer = "overlay" })
-	r:clear(C.white, COL.plate)
+	r:clear(C.white, phos.color.background)
 	box(r, t.help_title, C.white)
 	r:print(2, 1, t.help_head, C.yellow)
 	-- 键名列按**显示宽度**补齐："空格"（4 列）与 "SPACE"（5 列）都对齐到同一列
@@ -2822,7 +2805,7 @@ function lan_draw()
 		local x = px + math.floor((pw - w) / 2)
 		local y = py + math.floor((ph_ - h) / 2)
 		local r = phos.ui.region(x, y, w, h)
-		r:clear(C.white, COL.plate)
+		r:clear(C.white, phos.color.background)
 		box(r, title, C.white)
 		return r, w
 	end
@@ -2950,7 +2933,7 @@ local function draw_lan_pause(C)
 	local x = px + math.floor((pw - w) / 2)
 	local y = py + math.floor((ph_ - h) / 2)
 	local r = phos.ui.region(x, y, w, h, { layer = "overlay" })
-	r:clear(C.white, COL.plate)
+	r:clear(C.white, phos.color.background)
 	box(r, T.paused_title, C.white)
 	local mk = function(i) return (lan_pause_sel == i) and ">" or " " end
 	r:print(3, 2, mk(1) .. " " .. T.resume, (lan_pause_sel == 1) and C.yellow or C.gray)
@@ -2969,7 +2952,7 @@ local function draw_menu()
 	S:print(center-phos.text.width(t.subtitle)//2, 8, t.subtitle, C.gray)
 	for x=0,w0-1 do
 		local ridge = h0-7+math.floor(3*math.sin(x*.18)+2*math.cos(x*.27))
-		S:fill(x,ridge,1,h0-ridge," ",nil,C.rgb(38,52,42))
+		S:fill(x,ridge,1,h0-ridge," ",nil,C.surface)
 		S:put(x,ridge,"_",C.gray)
 		if x%3==0 then S:put(x,30+math.floor((x-center)^2/130),".",C.yellow) end
 	end

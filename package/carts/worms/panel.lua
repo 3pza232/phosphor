@@ -10,11 +10,11 @@ local Panel = {}
 
 local Text = {
   zh = { title = "WORMS", team = "队伍", dead = "阵亡", left = "已退出",
-        arms = "武器 (X 下 / Z 上)", side = { "红队", "蓝队" }, cpu = "AI",
-        map = "M 地图总览", help = "K 键位提示" },
+        arms = "武器", side = { "红队", "蓝队" }, cpu = "AI",
+        map = "地图总览", help = "键位提示" },
   en = { title = "WORMS", team = "TEAM", dead = "KIA", left = "LEFT",
-        arms = "ARMS (X / Z)", side = { "RED", "BLUE" }, cpu = "AI",
-        map = "M MAP", help = "K HELP" },
+        arms = "ARMS", side = { "RED", "BLUE" }, cpu = "AI",
+        map = "MAP", help = "HELP" },
 }
 local function L() return phos.lang.dict(Text) end
 
@@ -87,9 +87,8 @@ function Panel.draw(ctx)
   end
 
   rows[#rows + 1] = { kind = "spacer", grow = 2 }
-  rows[#rows + 1] = { kind = "text", text = t.arms, dim = true }
+  rows[#rows + 1] = { kind = "text", text = t.arms .. " [" .. phos.input.key_name("z") .. "/" .. phos.input.key_name("x") .. "]", dim = true }
 
-  local rows_max = 10
   local colw = math.floor((pw - 2) / 2)
   local weapons = ctx.weapons or {}
   for start = 1, #weapons, 2 do
@@ -113,8 +112,12 @@ function Panel.draw(ctx)
     rows[#rows + 1] = pair
   end
 
-  rows[#rows + 1] = { kind = "text", text = t.map, dim = true }
-  rows[#rows + 1] = { kind = "text", text = t.help, dim = true }
+  local function hint(key, label)
+    rows[#rows+1] = {kind="text", text="["..phos.input.key_name(key).."] "..label, dim=true}
+  end
+  hint("c", phos.lang.pick({zh="空爆引信",en="FUSE"}))
+  hint("m", t.map)
+  hint("k", t.help)
 
   phos.ui.render{
     screen = "panel",
