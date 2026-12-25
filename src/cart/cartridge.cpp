@@ -325,9 +325,12 @@ sol::object Cartridge::load_module(const std::string& name) {
 bool Cartridge::open_save_slot(int slot) {
     if (!info_.wants_save) return false;
     if (slot < 0 || slot > SaveStore::kMaxSlot) return false;
-    if (slot == save_slot_ && save_dir_.empty()) return false;
+    if (save_dir_.empty()) return false;
+    SaveStore candidate;
+    if (!candidate.open(save_dir_, info_.id, slot)) return false;
+    save_ = std::move(candidate);
     save_slot_ = slot;
-    return save_.open(save_dir_, info_.id, slot);
+    return true;
 }
 
 int Cartridge::lua_memory_kb() const {

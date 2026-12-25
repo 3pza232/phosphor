@@ -97,7 +97,12 @@ def main() -> int:
             checks.check(debug.get("seen_intro") is True,
                          f"布尔存档按 boolean 取回（{debug.get('seen_intro')!r}）")
 
-            print("  -- 持久化 --")
+            print("  -- 磁带码迁移与持久化 --")
+            code = host.send("save.export")["code"]
+            host.key("a")
+            host.step(2)
+            checks.check(host.send("save.import", code=code).get("ok"), "磁带码覆盖新进度")
+
             host.send("cart.reload")
             host.step(6)
             debug = host.state().get("debug") or {}
@@ -122,6 +127,23 @@ def main() -> int:
             debug = host.state().get("debug") or {}
             checks.check(debug.get("best") == 0 and debug.get("list") in ([], {}),
                          "clear 清空并落盘")
+        print("  -- 《视界线外》跨目录迁移 --")
+        with Host(cart="carts/beyond-horizon", headless=True,
+                  extra=("--save-dir", str(SAVE_DIR / "source"))) as source:
+            source.step(30)
+            source.key("a")
+            source.step(25)
+            checks.check(source.state()["debug"]["has_save"], "开始剧情后自动保存")
+            tape = source.send("save.export")["code"]
+        with Host(cart="carts/beyond-horizon", headless=True,
+                  extra=("--save-dir", str(SAVE_DIR / "target"))) as target:
+            target.step(8)
+            checks.check(not target.state()["debug"]["has_save"], "目标目录没有旧进度")
+            result = target.send("save.import", code=tape)
+            checks.check(result.get("entries") == 3, "进度、设置与摘要一起迁移")
+            target.send("cart.reload")
+            target.step(10)
+            checks.check(target.state()["debug"]["has_save"], "重载后卡带能识别进度")
     finally:
         shutil.rmtree(SAVE_DIR, ignore_errors=True)
     checks.check(host.exited_cleanly, "宿主干净退出")

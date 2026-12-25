@@ -790,12 +790,17 @@ phos.save = {}
 function phos.save.available() end
 
 ---@param key string 长度 ≤64
----@param value string|number|boolean 文本长度 ≤4096；数字/布尔按原类型取回
+---@param value string|number|boolean|table 文本长度 ≤4096；数字/布尔按原类型取回
 ---@return boolean
 function phos.save.write(key, value) end
 
+---同一槽内批量写入，任一项非法或落盘失败均保留原存档。
+---@param changes table<string, string|number|boolean|table>
+---@return boolean
+function phos.save.write_many(changes) end
+
 ---@param key string
----@return string|number|boolean|nil 写入时的类型（结构化表留给后续版本）
+---@return string|number|boolean|table|nil 写入时的类型
 function phos.save.read(key) end
 
 ---删除键

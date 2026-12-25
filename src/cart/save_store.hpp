@@ -10,9 +10,8 @@ namespace phos {
 
 /// 卡带存档：saves/<卡带id>.sav，带版本/校验和的容器（格式 v2）。
 ///
-/// 写入即落盘且**整份原子替换**：先写 <path>.tmp，flush/close 成功后再 rename 覆盖。
-/// 掉电只会留下旧档或一份半成品 .tmp，不会把旧档截断成半份；写盘失败时内存回滚，
-/// 保证"读到的 = 磁盘上的"，卡带不会被骗。
+/// 先写同目录临时文件并检查 flush/close，替换成功才提交内存状态。
+/// 不提供断电后的物理持久性保证。
 ///
 /// 值支持文本 / 数字 / 布尔 / 对象 / 数组（v2 正文就是一份 JSON 对象）；旧格式存档
 /// （每行 key=value、无头部）继续可读，首次打开自动升级并保留 .v1 备份。
@@ -42,8 +41,10 @@ public:
     /// 删除并落盘；返回是否真的写进磁盘
     bool erase(const std::string& key);
 
-    /// 磁带码：全部存档的十六进制编码（跨机器传档的复古载体）。
-    /// 结构化值按其 JSON 文本导出，导入后成为文本值——码里只有 key=value 文本语义
+    /// 批量更新。所有条目通过校验后一次落盘，失败时保留原状态。
+    bool set_many(const std::map<std::string, Value>& changes);
+
+    /// 当前槽的 v2 容器编码为十六进制，保留类型、卡带标识和校验和。
     std::string export_code() const;
 
     /// 从磁带码恢复存档（**整份替换**现有数据）。
@@ -53,6 +54,9 @@ public:
     static constexpr size_t kMaxKeyLength = 64;
     static constexpr size_t kMaxValueLength = 4096;
     static constexpr size_t kMaxEntries = 256;
+    // JSON 控制字符最多展开为六字节，另计头部、分隔符和十六进制编码。
+    static constexpr size_t kMaxCodeChars =
+        2 * (128 + kMaxEntries * (6 * (kMaxKeyLength + kMaxValueLength) + 8));
     static constexpr int kMaxSlot = 9;
 
 private:

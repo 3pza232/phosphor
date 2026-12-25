@@ -1042,7 +1042,7 @@ end
 - 连续 `1..n` 整数键 = **数组**；其余键 = **对象**（键转字符串，数字/布尔键也转）
 - 嵌套深度 ≤ **8**；函数 / userdata / thread / 表作为键 / 环引用 / 键转字符串后撞车 / 裸 `nil` / NaN / inf 一律拒绝，`write` 返回 false（不静默存半份）
 - 结构化值按**其 JSON 文本长度**计入 ≤4096 的上限；`null` 不合法（与"键不存在"无法区分）
-- 磁带码 `export()`/`import()` 仍走文本语义：表值以 JSON 文本携带，导入后成为**文本值**（结构不保留）
+- 新磁带码使用 v2 存档容器，保留数字、布尔和表类型。仅允许同一卡带导入。兼容旧版文本码，旧码中的值仍为字符串。
 
 ```lua
 phos.save.available()           -- 存档是否可用
@@ -1052,6 +1052,7 @@ phos.save.erase(key)
 phos.save.slot(n)              -- 切换存档槽（0 = 默认，1..9 独立文件）；返回是否成功
 phos.save.slot_index()         -- 当前槽位
 
+phos.save.write_many({level = 2, items = {"key"}}) -- 同槽批量写入，非空字符串键表，失败返回 false 并保留原数据
 local code = phos.save.export() -- 导出磁带码（可复制文本）
 local ok = phos.save.import(code) -- 从磁带码恢复（**整份替换**）；码非法返回 false 且不做改动
 ```

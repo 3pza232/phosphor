@@ -50,15 +50,13 @@ function init()
   profile.stats = profile.stats or { hp = 100, mp = 30 }
   profile.history = profile.history or {}
   table.insert(profile.history, profile.level)
-  phos.save.write("profile", profile)
 
   plays = phos.save.read("plays") or 0            -- 数字/布尔按原类型取回
   seen_intro = phos.save.read("seen_intro") or false
   if not seen_intro then
     seen_intro = true
-    phos.save.write("seen_intro", true)
   end
-  phos.save.write("plays", plays)
+  assert(phos.save.write_many({plays = plays, profile = profile, seen_intro = seen_intro}))
   -- 给 agent 的观测：字段可以是值，也可以是"查询时求值"的函数。
   -- 引擎在 state.query 时调用，于是观测永远与真实状态一致（不必维护快照）
   phos.observe{

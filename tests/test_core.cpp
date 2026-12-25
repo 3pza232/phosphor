@@ -1958,7 +1958,7 @@ TEST(save_store_rejects_invalid_structured_values) {
     fs::remove_all(dir, ec);
 }
 
-TEST(save_store_tape_code_flattens_structured_values) {
+TEST(save_store_tape_preserves_structured_values) {
     namespace fs = std::filesystem;
     const fs::path dir = unit_scratch("saves-structured-tape");
     std::error_code ec;
@@ -1977,13 +1977,14 @@ TEST(save_store_tape_code_flattens_structured_values) {
     const std::string code = source.export_code();
     CHECK(!code.empty());
 
-    // 磁带码只有旧版 key=value 文本语义：结构化值导出为 JSON 文本，导入后成为文本值
     SaveStore target;
     CHECK(target.open(dir.string(), "tape2"));
+    CHECK(!target.import_code(code));
+    CHECK(target.open(dir.string(), "tape", 1));
     CHECK(target.import_code(code));
     const auto imported = target.get_value("profile");
-    CHECK(imported.has_value() && imported->kind == json::Value::Kind::text);
-    CHECK_EQ(imported->text, profile.dump());
+    CHECK(imported.has_value() && imported->kind == json::Value::Kind::object);
+    CHECK_EQ(imported->dump(), profile.dump());
     CHECK_EQ(*target.get("profile"), profile.dump());
 
     fs::remove_all(dir, ec);
@@ -2003,7 +2004,7 @@ TEST(save_store_export_import_roundtrip) {
     CHECK(!code.empty());
 
     SaveStore b;  // 另一台"机器"
-    CHECK(b.open(dir.string(), "life2"));
+    CHECK(b.open(dir.string(), "life", 1));
     CHECK(b.import_code(code));
     CHECK_EQ(*b.get("best"), std::string("1337"));
 
@@ -2013,6 +2014,54 @@ TEST(save_store_export_import_roundtrip) {
     CHECK_EQ(*b.get("best"), std::string("1337"));
 
     std::filesystem::remove_all(dir, ec);
+}
+
+TEST(save_store_rejects_invalid_tapes_before_commit) {
+    const auto dir = unit_scratch("tape-validation");
+    SaveStore store;
+    CHECK(store.open(dir.string(), "demo"));
+    CHECK(store.set("progress", "one"));
+    const auto original = store.export_code();
+    auto corrupt = original;
+    corrupt.back() = '0';
+    for (const auto& code : std::vector<std::string>{
+            "4142", "613D310A62726F6B656E", "613D310A613D32", corrupt, original.substr(0, 44)}) {
+        CHECK(!store.import_code(code));
+        CHECK_EQ(store.export_code(), original);
+    }
+    CHECK(store.open(dir.string(), "demo"));
+    CHECK_EQ(store.export_code(), original);
+    CHECK(store.import_code("61 3d 31 0d 0a"));
+    CHECK_EQ(*store.get("a"), std::string("1"));
+    CHECK(!store.get("progress"));
+}
+
+TEST(save_store_does_not_migrate_unknown_or_damaged_headers) {
+    const auto dir = unit_scratch("save-versions");
+    std::filesystem::create_directories(dir);
+    for (const auto& header : {"PHOSPHOR-SAVE 3 demo 12345678", "PHOSPHOR-SAVE 2 demo ?",
+                               "unrecognized"}) {
+        const std::string contents = std::string(header) + "\n{}";
+        std::ofstream(dir / "demo.sav", std::ios::binary) << contents;
+        SaveStore store;
+        CHECK(!store.open(dir.string(), "demo"));
+        CHECK(!store.set("progress", "lost"));
+        std::ifstream in(dir / "demo.sav", std::ios::binary);
+        CHECK_EQ(std::string(std::istreambuf_iterator<char>(in), {}), contents);
+    }
+}
+
+TEST(save_store_batch_validates_every_value) {
+    const auto dir = unit_scratch("save-batch");
+    SaveStore store;
+    CHECK(store.open(dir.string(), "demo"));
+    using V = SaveStore::Value;
+    CHECK(store.set_many({{"a", V::of_number(1)}, {"b", V::of_boolean(true)}}));
+    const auto original = store.export_code();
+    CHECK(!store.set_many({{"a", V::of_number(2)}, {"z", V{}}}));
+    CHECK_EQ(store.export_code(), original);
+    CHECK(store.open(dir.string(), "demo"));
+    CHECK_EQ(store.export_code(), original);
 }
 
 TEST(save_store_failed_write_keeps_old_value) {

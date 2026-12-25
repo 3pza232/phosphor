@@ -28,6 +28,7 @@ bool key_within_limits(const std::string& key) {
 /// 值树合法性：数字必须有限（NaN/inf 不是合法 JSON）、不允许 null
 /// （null 与"键不存在"在 Lua 里无法区分，存下来只会读回一个缺项）
 bool value_tree_valid(const SaveStore::Value& value) {
+    if (!value.duplicate_keys.empty()) return false;
     switch (value.kind) {
         case SaveStore::Value::Kind::null: return false;
         case SaveStore::Value::Kind::number: return std::isfinite(value.number);
@@ -109,7 +110,10 @@ bool probe_writable(const std::string& tmp) {
 }
 
 /// 旧格式解析（`key=value` 每行一条）：用于迁移与磁带码导入；值按文本处理
-bool parse_legacy(std::string_view text, std::map<std::string, SaveStore::Value>& out) {
+enum class Source { disk, tape };
+using Entries = std::map<std::string, SaveStore::Value>;
+
+bool parse_legacy(std::string_view text, Entries& out, Source source) {
     size_t begin = 0;
     while (begin <= text.size()) {
         const size_t end = text.find('\n', begin);
@@ -117,19 +121,18 @@ bool parse_legacy(std::string_view text, std::map<std::string, SaveStore::Value>
             begin, end == std::string_view::npos ? std::string_view::npos : end - begin);
         if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
         const size_t eq = line.find('=');
-        if (eq != std::string_view::npos) {
+        if (!line.empty()) {
             const std::string key(line.substr(0, eq));
-            const std::string value(line.substr(eq + 1));
-            // 存档文件亦不可信：越界项跳过，而不是让整份存档作废
-            if (key_within_limits(key) && value.size() <= SaveStore::kMaxValueLength &&
-                value.find('\n') == std::string::npos &&
-                !(out.size() >= SaveStore::kMaxEntries && out.find(key) == out.end()))
-                out[key] = SaveStore::Value::of_text(value);
+            const bool valid = eq != std::string_view::npos && key_within_limits(key) &&
+                               line.size() - eq - 1 <= SaveStore::kMaxValueLength &&
+                               (out.size() < SaveStore::kMaxEntries || out.count(key));
+            if (source == Source::tape && (!valid || out.count(key))) return false;
+            if (valid) out[key] = SaveStore::Value::of_text(std::string(line.substr(eq + 1)));
         }
         if (end == std::string_view::npos) break;
         begin = end + 1;
     }
-    return true;
+    return !out.empty();
 }
 
 struct Header {
@@ -146,7 +149,8 @@ bool parse_v2(std::string_view text, Header& header) {
     int version = 0;
     std::string crc_hex;
     line >> magic >> version >> header.cart_id >> crc_hex;
-    if (magic != kMagic || version != kFormatVersion) return false;
+    std::string trailing;
+    if (magic != kMagic || version != kFormatVersion || (line >> trailing)) return false;
     if (crc_hex.size() != 8) return false;
     uint32_t crc = 0;
     for (char c : crc_hex) {
@@ -157,6 +161,33 @@ bool parse_v2(std::string_view text, Header& header) {
     header.crc = crc;
     header.payload = std::string(text.substr(newline + 1));
     return true;
+}
+
+std::string encode(const Entries& data, const std::string& cart_id) {
+    const auto payload = json_payload(data);
+    return std::string(kMagic) + " " + std::to_string(kFormatVersion) + " " + cart_id +
+           " " + hex32(crc32(payload)) + "\n" + payload;
+}
+
+bool decode_v2(std::string_view text, const std::string& cart_id, Entries& out) {
+    Header header;
+    if (!parse_v2(text, header) || header.cart_id != cart_id ||
+        crc32(header.payload) != header.crc) return false;
+
+    json::Value root;
+    std::string error;
+    if (!root.parse(header.payload, error) || root.kind != json::Value::Kind::object ||
+        !root.duplicate_keys.empty() || root.members.size() > SaveStore::kMaxEntries)
+        return false;
+    for (const auto& [key, value] : root.members)
+        if (!key_within_limits(key) || !value_within_limits(value)) return false;
+    out = std::move(root.members);
+    return true;
+}
+
+bool has_header(std::string_view text) {
+    return text.substr(0, kMagic.size()) == kMagic &&
+           text.substr(kMagic.size(), 1) != "=";
 }
 
 } // namespace
@@ -181,7 +212,12 @@ bool SaveStore::open(const std::string& save_dir, const std::string& cart_id, in
     if (!ec) writable_ = probe_writable(path_ + ".tmp");
 
     std::error_code exists_ec;
-    if (!fs::exists(path_, exists_ec)) return writable_;  // 新存档：空数据
+    const bool exists = fs::exists(path_, exists_ec);
+    if (exists_ec) {
+        writable_ = false;
+        return false;
+    }
+    if (!exists) return writable_;
 
     std::ifstream in(path_, std::ios::binary);
     if (!in) {
@@ -192,48 +228,28 @@ bool SaveStore::open(const std::string& save_dir, const std::string& cart_id, in
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     in.close();
 
-    Header header;
-    if (parse_v2(text, header)) {
-        if (header.cart_id != cart_id) {
-            log::warn("save: " + path_ + " belongs to cart '" + header.cart_id + "', ignoring");
-            writable_ = false;
-            return false;
-        }
-        if (crc32(header.payload) != header.crc) {
-            log::warn("save: checksum mismatch in " + path_);
-            writable_ = false;
-            return false;
-        }
-        json::Value payload;
-        std::string err;
-        if (!payload.parse(header.payload, err)) {
-            log::warn("save: bad payload in " + path_ + ": " + err);
-            writable_ = false;
-            return false;
-        }
-        if (payload.kind != json::Value::Kind::object) {
-            log::warn("save: payload in " + path_ + " is not an object");
-            writable_ = false;
-            return false;
-        }
-        for (const auto& [key, value] : payload.members) {
-            if (!key_within_limits(key)) continue;
-            if (data_.size() >= kMaxEntries) break;
-            if (!value_within_limits(value)) continue;  // 非法/超限值跳过，不让整份存档作废
-            data_[key] = value;
-        }
-        return true;
+    // 带版本头的文件只走对应的解码器，未知版本或损坏文件不得回落到旧档迁移。
+    const bool versioned = has_header(text);
+    const bool loaded = versioned ? decode_v2(text, cart_id, data_)
+                                  : parse_legacy(text, data_, Source::disk);
+    if (!loaded) {
+        log::warn("save: invalid or unsupported file " + path_);
+        writable_ = false;
+        return false;
     }
+    if (versioned) return true;
 
-    // 旧格式：读入后立刻升级；保留 .v1 备份，升级失败也不动原文件
-    if (!parse_legacy(text, data_)) return false;
     if (writable_) {
         const std::string backup = path_ + ".v1";
         std::error_code backup_ec;
         if (!fs::exists(backup, backup_ec)) {
             std::error_code copy_ec;
             fs::copy_file(path_, backup, fs::copy_options::none, copy_ec);
-            if (copy_ec) log::warn("save: cannot back up legacy file: " + copy_ec.message());
+            if (copy_ec) {
+                log::warn("save: cannot back up legacy file: " + copy_ec.message());
+                writable_ = false;
+                return true;
+            }
         }
         if (!flush(data_)) log::warn("save: cannot upgrade " + path_ + " to format 2");
     }
@@ -286,12 +302,7 @@ bool SaveStore::flush(const std::map<std::string, Value>& data) const {
     std::ofstream out(tmp, std::ios::trunc | std::ios::binary);
     if (!out) return false;
 
-    // 头部里的卡带 id 取自文件名：同一份文件被拷到别的 id 下会被 open() 拒绝，
-    // 避免"把 A 的档当 B 的档读"（跨卡带串档比丢档更难查）
-    const std::string payload = json_payload(data);
-    out << kMagic << ' ' << kFormatVersion << ' ' << cart_id_ << ' ' << hex32(crc32(payload))
-        << '\n'
-        << payload;
+    out << encode(data, cart_id_);
     out.flush();
     if (!out) {
         discard_tmp(tmp);
@@ -313,11 +324,9 @@ bool SaveStore::flush(const std::map<std::string, Value>& data) const {
 }
 
 std::string SaveStore::export_code() const {
-    // 磁带码：旧版 `key=value\n` 载荷的十六进制——跨版本/跨机器都能读。
-    // 结构化值按 JSON 文本写进码里（导入后成为文本值：码只保证文本语义）
+    if (data_.empty()) return {};
     static const char* kHex = "0123456789ABCDEF";
-    std::string payload;
-    for (const auto& [k, v] : data_) payload += k + "=" + save_text(v) + "\n";
+    const std::string payload = encode(data_, cart_id_);
 
     std::string code;
     code.reserve(payload.size() * 2);
@@ -331,31 +340,39 @@ std::string SaveStore::export_code() const {
 bool SaveStore::import_code(const std::string& code) {
     if (!writable_) return false;
 
-    // 玩家/agent 复制来的码可能夹带空白与折行：先剔除再解码
-    std::string hex;
-    hex.reserve(code.size());
-    for (char c : code)
-        if (c != ' ' && c != '\n' && c != '\r' && c != '\t') hex += c;
-    if (hex.empty() || hex.size() % 2 != 0) return false;
-
     std::string payload;
-    payload.reserve(hex.size() / 2);
-    for (size_t i = 0; i < hex.size(); i += 2) {
-        const int high = hex_nibble(hex[i]);
-        const int low = hex_nibble(hex[i + 1]);
-        if (high < 0 || low < 0) return false;
-        payload += static_cast<char>((high << 4) | low);
+    int high = -1;
+    for (char c : code) {
+        if (c == ' ' || c == '\n' || c == '\r' || c == '\t') continue;
+        const int digit = hex_nibble(c);
+        if (digit < 0 || payload.size() >= kMaxCodeChars / 2) return false;
+        if (high < 0) {
+            high = digit;
+        } else {
+            payload += static_cast<char>((high << 4) | digit);
+            high = -1;
+        }
     }
+    if (high >= 0 || payload.empty()) return false;
 
-    // 先全量校验再落地：任何一处非法都保持原存档不变
-    std::map<std::string, Value> parsed;
-    if (!parse_legacy(payload, parsed)) return false;
+    Entries next;
+    const bool valid = has_header(payload) ? decode_v2(payload, cart_id_, next)
+                                           : parse_legacy(payload, next, Source::tape);
+    if (!valid || next.empty() || !flush(next)) return false;
+    data_.swap(next);
+    return true;
+}
 
-    std::map<std::string, Value> previous = data_;
-    data_ = std::move(parsed);
-    if (flush(data_)) return true;
-    data_ = std::move(previous);
-    return false;
+bool SaveStore::set_many(const Entries& changes) {
+    if (!writable_ || changes.empty() || changes.size() > kMaxEntries) return false;
+    Entries next = data_;
+    for (const auto& [key, value] : changes) {
+        if (!key_within_limits(key) || !value_within_limits(value)) return false;
+        next[key] = value;
+    }
+    if (next.size() > kMaxEntries || !flush(next)) return false;
+    data_.swap(next);
+    return true;
 }
 
 } // namespace phos

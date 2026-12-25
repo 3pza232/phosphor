@@ -58,10 +58,7 @@ public:
 private:
     std::string cart_;
     std::string code_;
-    /// 码的字符上限必须容得下**最大的合法导出码**，否则粘贴一个大会话的码会被静默截断成半份：
-    /// 存档上限 kMaxEntries × (键长 + 值长 + 2 个分隔) 字节，再按十六进制 ×2
-    static constexpr std::size_t kMaxChars =
-        SaveStore::kMaxEntries * (SaveStore::kMaxKeyLength + SaveStore::kMaxValueLength + 2) * 2;
+    static constexpr std::size_t kMaxChars = SaveStore::kMaxCodeChars;
     Result result_ = Result::none;
     bool available_ = false;
     bool edit_ = false;  // true = 输入页，false = 查看页

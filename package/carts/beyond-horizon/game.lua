@@ -348,10 +348,17 @@ function Game:save(slot, story)
     res = copy(self.state.res),
   }
   return with_slot(slot or 0, function()
-    local ok = phos.save.write(Game.SAVE_KEY, payload)
-    phos.save.write(Game.SETTINGS_KEY, self.settings)
-    phos.save.write(Game.SUMMARY_KEY, summary)
-    return ok == true
+    -- 早期 API 7 主机尚未提供批量提交。
+    if not phos.save.write_many then
+      return phos.save.write(Game.SAVE_KEY, payload)
+         and phos.save.write(Game.SETTINGS_KEY, self.settings)
+         and phos.save.write(Game.SUMMARY_KEY, summary)
+    end
+    return phos.save.write_many({
+      [Game.SAVE_KEY] = payload,
+      [Game.SETTINGS_KEY] = self.settings,
+      [Game.SUMMARY_KEY] = summary,
+    })
   end) == true
 end
 
