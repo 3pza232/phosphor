@@ -15,6 +15,7 @@ end
 
 return {
   screen = { x = 2, y = 3 },
+  landscape = "tide",
   palette = "paper",
   left  = "|:",
   right = ":|",
@@ -30,10 +31,10 @@ return {
   },
   colors = {
     frame  = { 150, 140, 118 },
-    accent = { 176, 104, 26 },
+    accent = { 138, 73, 28 },
     ui_fg  = { 40,  36,  30 },
     ui_bg  = { 238, 234, 222 },
-    ui_dim = { 116, 108, 92 },
+    ui_dim = { 87, 85, 77 },
     panel  = { 224, 219, 204 },
   },
   lamps = {

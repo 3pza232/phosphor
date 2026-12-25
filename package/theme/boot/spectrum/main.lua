@@ -49,6 +49,9 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
+  for y=9,37,4 do
+    S.back_rect(4,y,W-8,1,C.mix(C.background,C.muted,.10))
+  end
   S.print(3, 1, L.title, C.gray)
   if locked then S.print(math.max(3, W - #L.lock - 4), 1, L.lock, C.green) end
 

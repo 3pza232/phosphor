@@ -14,6 +14,7 @@ end
 
 return {
   screen = { x = 2, y = 3 },
+  landscape = "orbit",
   palette = "eva",
   left  = "|^",
   right = "^|",
@@ -29,10 +30,10 @@ return {
   },
   colors = {
     frame  = { 108, 74, 168 },
-    accent = { 150, 216, 70 },
+    accent = { 175, 211, 112 },
     ui_fg  = { 232, 228, 244 },
     ui_bg  = { 14,  9,   22 },
-    ui_dim = { 120, 90,  160 },
+    ui_dim = { 164, 145, 196 },
     panel  = { 26,  18,  38 },
   },
   lamps = {

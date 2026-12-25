@@ -71,6 +71,13 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
+  local radial=C.mix(C.background,C.accent,.16)
+  for d=4,20,2 do
+    for _,sign in ipairs({-1,1}) do
+      S.back(CX,CY+d*sign,radial)
+      S.back(CX+(d-1)*2*sign,CY,radial)
+    end
+  end
   S.print(3, 1, L.title, C.gray)
   if locked then
     S.print(math.max(3, W - 7), 1, "LOCKED", C.green)

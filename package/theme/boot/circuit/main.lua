@@ -63,7 +63,12 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
-  S.print(3, 1, L.title, C.dark_gray)
+  local pad = C.mix(C.background,C.accent,.12)
+  for y=5,H-4,5 do
+    for x=4,W-4,6 do S.back(x,y,pad) end
+  end
+  S.back_rect(3,1,74,1,C.surface)
+  S.print(3, 1, L.title, C.muted)
 
   for i, wire in ipairs(wires) do
     local total = LENS[i]

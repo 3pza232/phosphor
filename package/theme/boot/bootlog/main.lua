@@ -59,6 +59,8 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
+  S.back_rect(X, 2, W-2*X, 1, C.surface)
+  for y=ROW0,ROW0+#LINES-1,2 do S.back_rect(X,y,W-2*X,1,C.mix(C.background,C.muted,.065)) end
 
   -- 标题栏：标题 + 一条横线 + 右上角 POST 计数器
   S.print(X, 2, L.title, C.gray)
@@ -68,7 +70,7 @@ function draw()
   for i = 1, shown do
     local y = ROW0 + i - 1
     S.print(X, y, pad(LINES[i]), C.gray)
-    S.print(X + NAME_W + 1, y, vals[i], C.dark_gray)          -- 该项读数
+    S.print(X + NAME_W + 1, y, vals[i], C.muted)              -- 该项读数
     local ok_col = (i < shown or ready) and C.green or C.gray
     S.print(X + NAME_W + 7, y, "OK", ok_col)                  -- 末行打字时先灰后亮
   end

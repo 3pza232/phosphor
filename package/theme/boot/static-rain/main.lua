@@ -94,6 +94,8 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
+  local film=C.mix(C.background,C.green,.055)
+  for x=2,W-1,7 do S.back_rect(x,0,1,H,film) end
 
   local s = signal()
   local noise = 1 - s

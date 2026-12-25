@@ -60,7 +60,11 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
-  S.print(3, 1, L.title, C.dark_gray)
+  for y=WATER_Y,H-1 do
+    local depth=(H-y)/(H-WATER_Y)
+    S.back_rect(0,y,W,1,C.mix(C.background,C.blue,.19*depth))
+  end
+  S.print(3, 1, L.title, C.muted)
 
   if t < GATHER_T then
     -- 收拢阶段：半径随时间收缩，越近越亮

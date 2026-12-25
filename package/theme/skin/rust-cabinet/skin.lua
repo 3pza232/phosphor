@@ -9,6 +9,7 @@ end
 
 return {
   screen = { x = 2, y = 3 },
+  landscape = "wires",
   palette = "amber",
   left  = ":|",
   right = "|:",
@@ -24,10 +25,10 @@ return {
   },
   colors = {
     frame  = { 120, 95, 70 },
-    accent = { 255, 170, 60 },
+    accent = { 232, 164, 92 },
     ui_fg  = { 235, 215, 190 },
     ui_bg  = { 8,  6,  4 },
-    ui_dim = { 120, 100, 80 },
+    ui_dim = { 169, 140, 110 },
     panel  = { 18,  14,  10 },
   },
   lamps = {

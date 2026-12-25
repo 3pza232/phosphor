@@ -16,6 +16,7 @@ end
 
 return {
   screen = { x = 2, y = 3 },
+  landscape = "city",
   palette = "slate",
   left  = "|.",
   right = ".|",
@@ -31,10 +32,10 @@ return {
   },
   colors = {
     frame  = { 120, 126, 132 },
-    accent = { 134, 225, 255 },
+    accent = { 128, 208, 222 },
     ui_fg  = { 214, 220, 226 },
     ui_bg  = { 16,  18,  20 },
-    ui_dim = { 155, 166, 177 },
+    ui_dim = { 151, 165, 170 },
     panel  = { 37,  53,  67 },
   },
   lamps = {

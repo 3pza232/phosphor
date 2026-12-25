@@ -1,3 +1,5 @@
+phos_api = 8
+
 -- GRID（卡带墙）：把架上的卡带摆成一面网格。当前项以高亮边框圈出、其余变暗，
 -- 底部一行给当前卡带的名称 + 简介。
 --
@@ -36,14 +38,14 @@ local function bprint(x, y, text, color)
   if y >= band_top and y < band_bottom then S.print(x, y, text, color) end
 end
 
--- ctx.colors.* 是 {r,g,b} 表：转成主机颜色对象，bright 用来压暗未选中项。
+-- ctx.colors.* 是 {r,g,b} 表：转成主机颜色对象，bright 用来降低未选中项的对比度。
 -- 颜色一律来自主机（随主题/色板走），包不写死任何 rgb
 local function col(rgb, bright)
   bright = bright or 1
-  return C.rgb(rgb.r * bright, rgb.g * bright, rgb.b * bright)
+  return C.mix(C.background, C.rgb(rgb.r, rgb.g, rgb.b), bright)
 end
 
--- 逐像素画图标：按 step 取样（半尺寸 = step 2），bright 统一压暗，缺色的像素用兜底色。
+-- 逐像素画图标：按 step 取样（半尺寸 = step 2），bright 控制对比度，缺色的像素用兜底色。
 -- 与 phos.ui.sprite 同一套语义，但这里要"未选中变暗"，所以自己走一遍
 local function draw_icon(x, y, rows, colors, step, bright, fallback)
   local draw_h = math.floor((#rows + step - 1) / step)

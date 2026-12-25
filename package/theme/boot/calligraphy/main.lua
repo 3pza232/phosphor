@@ -188,6 +188,10 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
+  -- 纸帘的竖纹与装裱边。
+  local fiber = C.mix(C.background,C.muted,.055)
+  for x=5,W-5,6 do S.back_rect(x,4,1,H-8,fiber) end
+  for _,x in ipairs({2,W-3}) do S.back_rect(x,4,1,H-8,C.surface) end
 
   -- === 卷轴：宣纸自上而下铺开（缓出） ===
   local u = ease_out(t / 1.10)

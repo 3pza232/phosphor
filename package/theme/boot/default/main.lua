@@ -97,8 +97,6 @@ function update(dt)
 end
 
 local S, C = phos.screen, phos.color
-local bg, muted = C.rgb(10,17,14), C.rgb(36,53,41)
-local mint, ice = C.rgb(235,179,92), C.rgb(203,222,186)
 local logo = {
   "####. #...# .###. .#### ####. #...# .###. ####.",
   "#...# #...# #...# #.... #...# #...# #...# #...#",
@@ -110,6 +108,8 @@ local logo = {
 }
 
 function draw()
+  local bg, muted = C.background, C.surface
+  local mint, ice = C.warning, C.text
   S.fill(0,0,W,H," ",bg,bg)
   local extent = math.min(22, math.floor(t * 32))
   for y = 22-extent,22+extent do
@@ -124,7 +124,7 @@ function draw()
   for row,line in ipairs(logo) do
     local y = 11 + row
     if math.abs(y-22) < extent then
-      local c = C.rgb(207-row*9,226-row*7,188-row*8)
+      local c = C.mix(ice,C.green,row/9)
       for i=1,#line do
         if line:sub(i,i) == "#" then
           local x = i + 15
@@ -141,7 +141,7 @@ function draw()
   S.fill(17,24,46,1," ",muted,muted)
   S.fill(17,24,progress,1," ",mint,mint)
   for i=1,step do
-    S.print(17,26+i,checks[i],i == step and ice or C.rgb(125,152,121),bg)
+    S.print(17,26+i,checks[i],i == step and ice or C.muted,bg)
   end
   local version = "P-1   /   SYSTEM " .. phos.sys.version()
   S.print(40-math.floor(#version/2),38,version,mint,bg)

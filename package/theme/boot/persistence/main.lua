@@ -101,6 +101,10 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
+  local band = math.floor(t*13)%H
+  for j=0,5 do
+    S.back_rect(0,(band-j)%H,W,1,C.mix(C.background,C.green,.08-j*.012))
+  end
 
   -- 字形：按余辉强度选块字符与颜色（越亮越实、越冷越白）。
   -- 衰减已在 update 里按 dt 做过，这里只负责画

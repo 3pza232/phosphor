@@ -22,7 +22,12 @@ function update(dt) t = t + dt end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
-  S.print(3, 1, L.title, C.dark_gray)
+  for x=4,W-4,4 do
+    local h=x%16==0 and 2 or 1
+    S.back_rect(x,6,1,h,C.surface)
+    S.back_rect(x,H-6-h,1,h,C.surface)
+  end
+  S.print(3, 1, L.title, C.muted)
   S.print(math.max(3, W - 9), 1, "DUPLEX", C.dark_gray)
 
   -- 并拢：2.6s 后振幅收到 0，两链在中线合上

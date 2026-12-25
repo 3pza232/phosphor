@@ -8,6 +8,7 @@ end
 
 return {
   screen = { x = 2, y = 3 },
+  landscape = "orbit",
   palette = "crimson",
   left  = "#|",
   right = "|#",
@@ -23,10 +24,10 @@ return {
   },
   colors = {
     frame  = { 196, 58,  64 },
-    accent = { 255, 205, 90 },
+    accent = { 246, 190, 106 },
     ui_fg  = { 255, 236, 232 },
     ui_bg  = { 28,  8,   12 },
-    ui_dim = { 150, 60,  70 },
+    ui_dim = { 198, 133, 133 },
     panel  = { 42,  12,  17 },
   },
   lamps = {

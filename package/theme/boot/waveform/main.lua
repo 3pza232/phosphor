@@ -52,6 +52,9 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
+  local grid=C.mix(C.background,C.green,.10)
+  for x=PX,PX+PW,4 do S.back_rect(x,PY,1,PH,grid) end
+  for y=PY,PY+PH,4 do S.back_rect(PX,y,PW,1,grid) end
 
   -- 栅格：每 4 半格（= 2 格）一条点线，中线用实线
   local mid = PY + PH // 2

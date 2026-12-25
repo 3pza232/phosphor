@@ -294,6 +294,13 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
+  -- 黄铜刻度，长短交错。
+  for i=0,59 do
+    local a = i*math.pi/30
+    local r = i%5==0 and 15 or 14
+    S.back(CX+math.floor(2*r*math.cos(a)),CY+math.floor(r*math.sin(a)),
+      C.mix(C.background,C.warning,i%5==0 and .42 or .16))
+  end
 
   -- 顶部标题 + 当前段状态（切段时短暂闪白，作过渡）
   S.print(2, 1, L.title, C.gray)

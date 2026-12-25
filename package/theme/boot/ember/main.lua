@@ -48,7 +48,11 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
-  S.print(3, 1, L.title, C.dark_gray)
+  for y=H-14,H-1 do
+    local heat = (y-H+14)/14
+    S.back_rect(0,y,W,1,C.mix(C.background,C.orange,heat*heat*.21))
+  end
+  S.print(3, 1, L.title, C.muted)
   S.print(math.max(3, W - 13), 1, string.format("TEMP %d C", 800 + math.floor(t * 120) % 400), C.dark_gray)
 
   for x = 0, W - 1 do S.put(x, H - 1, "=", C.red) end       -- 炉底热辉

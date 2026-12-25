@@ -31,7 +31,13 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
-  S.print(3, 1, L.title, C.dark_gray)
+  -- 轨道测距环。
+  local orbit = C.mix(C.background,C.accent,.22)
+  for i=0,127 do
+    local a=i*math.pi/64
+    S.back(CX+math.floor(32*math.cos(a)),CY+math.floor(6*math.sin(a)-5*math.cos(a)),orbit)
+  end
+  S.print(3, 1, L.title, C.muted)
   S.print(math.max(3, W - 16), 1, string.format("LAT %+03d", math.floor(math.sin(t) * 60)), C.dark_gray)
 
   -- 纬线：几条横向椭圆

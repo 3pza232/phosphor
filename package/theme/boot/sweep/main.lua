@@ -52,6 +52,11 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
+  S.back_rect(7,16,W-14,15,C.surface)
+  for i=0,15 do
+    local ink = C.mix(C.background,C.accent,.15+.43*i/15)
+    S.back_rect(9+i*4,13,2,1,ink)
+  end
 
   local bar_w = 56
   local bar_x = (W - bar_w) // 2

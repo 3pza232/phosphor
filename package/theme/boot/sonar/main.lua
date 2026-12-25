@@ -214,6 +214,13 @@ end
 function draw()
   local S, C = phos.screen, phos.color
   S.clear()
+  for r=5,20,5 do
+    local trace=C.mix(C.background,C.accent,.11)
+    for i=0,71 do
+      local a=i*math.pi/36
+      S.back(CX+math.floor((2*r-1)*math.cos(a)),CY+math.floor(r*math.sin(a)),trace)
+    end
+  end
 
   local dive = clamp01(t / DIVE_T)             -- 下潜进度
   local dark = ease_out_cubic(dive)            -- 水压渐暗
