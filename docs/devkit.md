@@ -34,11 +34,8 @@ phosphor --new carts/mygame --id mygame --name "My Game" --author "你"
 
 **2. 起名与身份**——全在 `manifest.lua`：`id` / `name` / `desc`（后两者均可双语）/ `version`、
 是否要右栏（`sidebar = { w = 18 }`）、是否要存档（`save = true`）、
-目标接口世代（`phos_api`：图层写 `2`，墨迹 / 半格 / 独立底色写 `3`，联机 `phos.net` 写 `4`，主题携带色板（`phos.color.*` 随主题）写 `5`，同屏多字号（`put`/`print` 的 `scale`）写 `6`；**新栈接口（声明式界面 `phos.ui.render`、
-场景栈 `phos.scene`、工具层 `phos.observe/score/lang.shared/text.score|clock|percent`、
-`phos.ui.toast`、表格/网格组件、异步联机）都写 `7`**；
-旧主机便会在卡带架上明确拒绝它，而不是运行到那一行才失败——见 [cart-format.md](cart-format.md) 的「版本兼容」）。
-字段逐个说明见 [cart-format.md](cart-format.md)。
+目标接口世代 `phos_api`。使用语义色或混色时填 `8`，其余接口按
+[版本兼容](cart-format.md) 选择所需的最低世代。
 
 **3. 写玩法**——模板已经把缝摆好：
 规则长在 `game.lua`（不读键盘、不画东西、不发声音），
@@ -80,7 +77,7 @@ phosphor --pack carts/mygame --json         # 机器可读结果
 
 | 文件 | 你要改什么 |
 |------|-----------|
-| `manifest.lua` | 身份：`id` / `name` / `desc`（均可双语）/ `version`；`sidebar = { w = 18 }` 决定右栏宽度（删掉这行 = 无右栏，也可运行时 `phos.panel.resize(w)`）；`save = true` 才有 `phos.save.*`；`entry` 指向入口；用了图层（`phos.layer`）写 `phos_api = 2`，墨迹 / 半格 / 独立底色（`blend` / `plot` / `back` 等）写 `3`，局域网联机（`phos.net`）写 `4`，主题携带色板（`phos.color.*` 随主题）写 `5`，同屏多字号（`put`/`print` 的 `scale`）写 `6`，新栈接口（声明式界面 `phos.ui.render` / 场景栈 / 工具层）写 `7` |
+| `manifest.lua` | 身份：`id` / `name` / `desc`（均可双语）/ `version`；`sidebar = { w = 18 }` 决定右栏宽度（删掉这行 = 无右栏，也可运行时 `phos.panel.resize(w)`）；`save = true` 才有 `phos.save.*`；`entry` 指向入口；`phos_api` 见 [版本兼容](cart-format.md) |
 | `main.lua` | 入口三件事：装配模块、把输入翻成"意图"、把状态画出来。「填」集中在文案表 `Text`、`init`、`update`、`draw`、`debug_state`；世界画面仍用 `phos.screen` / `phos.panel` 原语逐格绘制 |
 | `game.lua` | 玩法规则。不读键盘、不画东西、不发声音；要出声就 `return` 一张事件表 |
 | `panel.lua` | 右栏内容，用 `phos.ui.render{ surface = "panel", input = false }` 声明（只显示，输入归主画面）；面板宽度运行时可变，每次 draw 重新声明即可 |
@@ -263,6 +260,8 @@ phos.screen.fill(x, y, w, h, " ", C.black)   -- 省略底色 = 色板 black
   背景色不随主题变，与其它界面各自呈现不同颜色。
 - 选色按语义：用 `C.cyan` 当"玩家"、`C.red` 当"敌人"、`C.dark_gray` 当弱化的网格线，
   而非按肉眼观感写死 RGB。
+- API 8 的 `background / surface / text / muted / accent / warning / danger` 表示用途。
+  用 `phos.color.mix(底色, 目标色, 比例)` 做明暗层次，比例限制在 0 到 1。
 - `phos.color.rgb` 用于**确实需要与主题无关的固定色**（特殊特效、按数值连续变化的色），
   这类色出现在点缀上；**大面积底色 / 文字 / 网格用色板色**。
 - "省略底色是什么意思"分两组：`put` / `print` 省略 = **保留该格原底**（透明，

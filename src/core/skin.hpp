@@ -42,6 +42,8 @@ bool skin_ui_glyph(std::string_view text, char32_t& out);
 /// 度量值是否落在给定闭区间（类型校验后的第二个闸门；坏值忽略并 warning）。
 bool skin_ui_accept_metric(int value, int min_value, int max_value);
 
+enum class Landscape { wires, peaks, orbit, tide, city };
+
 /// 游戏机主题（skin 内容包）：机身外壳、氛围装饰与主机界面配色。
 /// 卡带内容区（"屏幕"）由 screen_* 定义，外壳占据其余网格。
 struct Skin {
@@ -51,6 +53,7 @@ struct Skin {
     /// 本主题使用的**内容色板**名（`theme/palette/<名>/`）：卡带与开机动画的 `phos.color.*`
     /// 取自它。于是"换主题"会连同卡带的配色一起变——色板不再是单独的设置项
     std::string palette = "default";
+    Landscape landscape = Landscape::wires;
 
     // 内容区（卡带与主机界面的作画区域）
     int screen_x = 2, screen_y = 3, screen_w = kContentW, screen_h = kContentH;

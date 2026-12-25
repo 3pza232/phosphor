@@ -28,7 +28,21 @@ phos = {}
 ---@field magenta phos.Color
 ---@field orange phos.Color
 ---@field purple phos.Color
+---@field background phos.Color
+---@field text phos.Color
+---@field muted phos.Color
+---@field surface phos.Color
+---@field accent phos.Color
+---@field warning phos.Color
+---@field danger phos.Color
 phos.color = {}
+
+---在两种颜色间插值，超出范围取端点，非有限权重取第一个颜色。
+---@param a phos.Color
+---@param b phos.Color
+---@param t number 0~1
+---@return phos.Color
+function phos.color.mix(a, b, t) end
 
 ---构造自定义颜色
 ---@param r integer 0~255

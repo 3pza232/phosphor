@@ -69,6 +69,15 @@ TEST(tune_ties_stop_at_rests_and_pattern_end) {
     CHECK_EQ(track.note_steps(10, 10), 0);
 }
 
+TEST(theme_mix_respects_light_and_dark_surfaces) {
+    const Color paper{240, 230, 212}, ink{20, 26, 32};
+    CHECK_EQ(mix(paper, ink, .25f).r, 185);
+    CHECK_EQ(mix(ink, paper, .25f).r, 75);
+    CHECK_EQ(mix(ink, paper, -1.f).g, 26);
+    CHECK_EQ(mix(ink, paper, 2.f).g, 230);
+    CHECK_EQ(mix(ink, paper, NAN).b, 32);
+}
+
 TEST(color_channel_clamp) {
     CHECK_EQ(int(clamp_channel(-1)), 0);
     CHECK_EQ(int(clamp_channel(0)), 0);
@@ -626,6 +635,18 @@ TEST(builtin_and_raw_palette) {
 }
 
 // ---------------------------------------------------------------- crt
+
+TEST(crt_light_background_preserves_ink) {
+    auto dark = builtin_palette();
+    dark.scan_strength = 0.f;
+    auto light = dark;
+    light.slots[static_cast<size_t>(PaletteSlot::black)] = Color{243,235,214};
+    const auto a = crt_params_for_level(2, dark);
+    const auto b = crt_params_for_level(2, light);
+    CHECK(b.mask < a.mask * .2f);
+    CHECK(b.scanline < a.scanline);
+    CHECK_EQ(crt_params_for_level(0, light).mask, 0.f);
+}
 
 TEST(crt_params_by_level) {
     const Palette raw = raw_palette();  // scan_strength = 0：扫描线强度由档位决定

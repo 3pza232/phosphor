@@ -1,7 +1,7 @@
 #include "shell/showcase.hpp"
 
 #include "core/text.hpp"
-#include "shell/finish.hpp"
+#include "core/color.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,21 +10,63 @@
 namespace phos::shelf {
 namespace {
 
-using finish::mix;
-
 // 160×44 子格。静态的输电线与断楼轮廓，只有塔灯透过余辉闪烁。
 constexpr int kArtRows = 22;
 
-Color skyline(int x, int y, int seed) {
-    constexpr Color black{10, 17, 14}, haze{105, 135, 102}, steel{32, 49, 39};
+struct Skyline {
+    Color black, haze, steel, sun, distant;
+};
+
+Color skyline(int x, int y, int seed, Landscape scene, const Skyline& colors) {
+    const auto& [black, haze, steel, sun, distant] = colors;
     const int dx = x - 113, dy = y - 17;
     Color sky = mix(steel, haze, y / 28.f);
+    const int radius = dx*dx + dy*dy;
+    if (scene == Landscape::orbit) {
+        const int tilt = 3*dy + dx;
+        if (std::abs(tilt) < 4 && std::abs(dx)<33 && (tilt>=0 || radius>196)) return sun;
+        if (radius<196) return dx + dy < -9 ? haze : steel;
+        if (radius<226) return sun;
+        return (x*17 + y*43 + x*y + seed)%137 == 1 ? haze : black;
+    }
+    if (scene == Landscape::peaks) {
+        const int rough = (x*13 + seed)%5 / 2;
+        if (y > 38 + (x/9)%3) return black;
+        if (y > 18 + std::abs(x-144)*2/3 + rough) return steel;
+        if (y > 14 + std::abs(x-94)*2/3 + rough) return distant;
+        if (y > 32 + (x/7)%3) return haze;
+        if (radius < 62) return sun;
+        return mix(black, haze, y / 52.f);
+    }
+    if (scene == Landscape::tide) {
+        const int u = std::abs(x - 132);
+        if (y > 30) {
+            const bool ripple = ((x+y*7)/(2+y%4)+y)%7 == 1;
+            if (ripple && std::abs(dx)<5+(y-30)) return sun;
+            return ripple ? distant : steel;
+        }
+        if (y > 27 + u/6 || (y>11 && u<=1+(y-11)/8) || (y==12 && u<4)) return black;
+        if (y==10 && u<=1) return sun;
+        if (x < 132 && std::abs(y-10)*6 < u && u < 54) return mix(sky,sun,.48f);
+        return sky;
+    }
+    if (scene == Landscape::city) {
+        const int block = x/8;
+        const int roof = 26 - (block*block*7 + seed*3)%19;
+        if (y>=roof && x%8!=0) {
+            if (x%3==1 && y%4==0 && (x*y+seed)%7<2) return sun;
+            return block%2 ? black : steel;
+        }
+        if (y>30) return black;
+        if (y>15 + x/5%7) return distant;
+    }
     if (dx*dx + dy*dy < 121 && (y < 18 || y % 3))
-        sky = {191, 187, 132};
-    if (y >= 29 - ((x / 5 * 17 + seed * 7) % 11)) sky = {59, 80, 61};
+        sky = sun;
+    if (y >= 29 - ((x / 5 * 17 + seed * 7) % 11)) sky = distant;
     if (y >= 33 - (x / 9 * 5 + seed) % 9) sky = steel;
     if (y >= 38 - (x / 13 * 7 + seed) % 6) sky = black;
 
+    if (scene != Landscape::wires) return sky;
     for (int pole : {94, 137}) {
         const int u = std::abs(x - pole);
         const int v = y - (pole == 94 ? 12 : 4);
@@ -41,12 +83,15 @@ Color skyline(int x, int y, int seed) {
 }
 
 void draw_cover(Screen& screen, const ui::Rect& area, const ui::Style& style, int seed,
-                float time) {
+                float time, Landscape scene) {
+    const Skyline colors{style.bg, mix(style.bg, style.dim, .85f),
+                         mix(style.bg, style.dim, .22f), mix(style.accent, style.fg, .46f),
+                         mix(style.bg, style.dim, .45f)};
     for (int y = 0; y < kArtRows; ++y) {
         for (int x = 0; x < area.w; ++x) {
             const float opacity = std::clamp((x - 34) / 15.f, .0f, 1.f);
             const auto sample = [&](int i) {
-                return mix(style.bg, skyline(2*x + i%2, 2*y + i/2, seed), opacity);
+                return mix(style.bg, skyline(2*x + i%2, 2*y + i/2, seed, scene, colors), opacity);
             };
             const Color base = sample(0);
             Color edge = base;
@@ -58,8 +103,8 @@ void draw_cover(Screen& screen, const ui::Rect& area, const ui::Style& style, in
                     mask |= 1 << i;
                 }
             }
-            if (x == 68 && y == 1) {
-                edge = scale_color(style.accent, .7f + .28f * std::sin(time * 2.f));
+            if (scene == Landscape::wires && x == 68 && y == 1) {
+                edge = mix(style.bg, style.accent, .7f + .28f * std::sin(time * 2.f));
                 mask = 8;
             }
             screen.put(area.x + x, area.y + 3 + y, Screen::quadrant_glyph(mask),
@@ -132,10 +177,10 @@ void draw_case(Screen& s, const CartInfo& cart, int x, int y, int index,
     auto phosphor = cart.icon_colors;
     for (auto& [symbol, c] : phosphor) {
         const float value = (c.r * 3 + c.g * 5 + c.b * 2) / 2550.f;
-        c = mix(label, active ? style.fg : style.dim, value);
+        c = mix(label, active ? style.fg : style.dim, .15f + .85f * value);
     }
     ui::icon(s, cart.icon_rows, phosphor, x + 7, y + 5, step,
-             active ? 1.f : .78f, style.accent, true);
+             1.f, style.accent, true);
     auto name = display_name(cart, lang);
     if (text::display_width(name) > width) name = text::truncate(name, width - 3) + "...";
     s.print(x + (width - text::display_width(name))/2, y + 12, name,
@@ -147,7 +192,7 @@ void draw_case(Screen& s, const CartInfo& cart, int x, int y, int index,
 void draw_showcase(Screen& screen, const ui::Rect& content, const ShelfView& view,
                    const ui::Style& style) {
     const int n = static_cast<int>(view.carts->size());
-    draw_cover(screen, content, style, view.cursor, view.time);
+    draw_cover(screen, content, style, view.cursor, view.time, view.landscape);
     draw_details(screen, content, view, style);
 
     const int visible = std::min(5, n);

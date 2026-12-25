@@ -39,6 +39,13 @@ CrtParams crt_params_for_level(int level, const Palette& palette) {
     if (palette.scan_strength > 0.01f && level > 0)
         p.scanline = palette.scan_strength;
 
+    // 亮底下 RGB 栅格会把整块纸面染成彩条。按底色亮度连续减弱，不依赖主题名。
+    const auto bg = palette.slots[static_cast<size_t>(PaletteSlot::black)];
+    const float light = (bg.r * .2126f + bg.g * .7152f + bg.b * .0722f) / 255.f;
+    const float paper = std::clamp((light - .35f) / .55f, 0.f, 1.f);
+    p.mask *= 1.f - .91f * paper;
+    if (palette.scan_strength <= .01f) p.scanline *= 1.f - .64f * paper;
+    p.glow *= 1.f - .72f * paper;
     return p;
 }
 

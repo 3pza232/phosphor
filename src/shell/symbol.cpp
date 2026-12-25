@@ -1,6 +1,6 @@
 #include "shell/symbol.hpp"
 
-#include "shell/finish.hpp"
+#include "core/color.hpp"
 
 #include <string_view>
 
@@ -44,7 +44,7 @@ const Sprite& sprite(Symbol symbol) {
 
 void draw_symbol(Screen& screen, const ui::Rect& area, Symbol symbol, const ui::Style& style,
                  int offset_y) {
-    const Color shade = finish::mix(style.bg, style.frame, .6f);
+    const Color shade = mix(style.bg, style.frame, .6f);
     int y = area.y + area.h / 2 - 4 + offset_y;
     for (auto row : sprite(symbol)) {
         int x = area.x + (area.w - static_cast<int>(row.size())) / 2;

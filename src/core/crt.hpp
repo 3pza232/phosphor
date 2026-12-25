@@ -46,7 +46,7 @@ inline float crt_scanline_phase(float frag_y) {
 }
 
 /// 档位换算为后处理参数；tint 恒取色板，scanline 在色板声明 >0 且档位非 OFF 时以色板为准，
-/// glow / mask 由档位决定
+/// glow / mask 由档位决定。浅底色板按底色亮度衰减条纹与辉光。
 CrtParams crt_params_for_level(int level, const Palette& palette);
 
 /// 档位显示名

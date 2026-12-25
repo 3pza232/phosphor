@@ -34,6 +34,8 @@ public:
     /// 是否有可用脚本（Shell 画家只在有脚本时挂上，两者始终同步）
     bool active() const { return script_ != nullptr; }
 
+    void apply_palette(const Palette& palette) { if (script_) script_->apply_palette(palette); }
+
 private:
     void sync_display(const HostContext& source);
 

@@ -221,6 +221,12 @@ bool load_skin(const std::string& dir, Skin& out, std::string& err,
     if (!bottom.empty()) out.bottom = std::move(bottom);
     out.left = read_str("left", out.left);
     out.right = read_str("right", out.right);
+    const auto scene = read_str("landscape", "wires");
+    if (scene == "peaks") out.landscape = Landscape::peaks;
+    else if (scene == "orbit") out.landscape = Landscape::orbit;
+    else if (scene == "tide") out.landscape = Landscape::tide;
+    else if (scene == "city") out.landscape = Landscape::city;
+    else if (scene != "wires") warn("unknown landscape: " + scene);
     out.palette = read_str("palette", out.palette);  // 主题使用的内容色板（theme/palette/<名>）
 
     sol::object colors = t["colors"];

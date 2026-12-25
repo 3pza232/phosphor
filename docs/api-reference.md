@@ -140,7 +140,10 @@ phos.color.red    .green  .blue   .yellow
 phos.color.cyan   .magenta .orange .purple
 -- 共 12 色，实际色值由当前主题声明的色板决定（"绿色"在不同主题下取值不同）
 
-local c = phos.color.rgb(255, 128, 0)   -- 自定义色（会被 palette 做辉光映射）
+local c = phos.color.rgb(255, 128, 0)   -- 固定色，不随主题变化
+-- API 8 起，当前主题提供 background、surface、text、muted、accent、warning、danger
+local C = phos.color
+local panel = C.mix(C.background, C.accent, 0.12)  -- 从底色向强调色混合 12%
 ```
 
 ## phos.text

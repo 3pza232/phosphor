@@ -5,7 +5,7 @@
 #include "core/text.hpp"
 #include "core/version.hpp"
 #include "shell/boot_view.hpp"
-#include "shell/finish.hpp"
+#include "core/color.hpp"
 #include "shell/symbol.hpp"
 #include "shell/layout.hpp"
 #include "shell/messages.hpp"
@@ -1033,7 +1033,7 @@ ShelfView Shell::shelf_view(const std::vector<CartInfo>& shown, int cursor) cons
     // 内置样式只区分 list / window；有画家 = 内容区由内容包接管（external 标记）
     const ShelfStyle style = shelf_index_ == 0 ? ShelfStyle::list : ShelfStyle::window;
     return ShelfView{&shown, style,         cursor, position,          lang_,
-                     static_cast<bool>(shelf_painter_), ui_theme_, time_};
+                     static_cast<bool>(shelf_painter_), ui_theme_, time_, skin_.landscape};
 }
 
 // ---------------------------------------------------------------- 绘制
@@ -1113,7 +1113,7 @@ void Shell::draw_chrome(Screen& screen, const std::string& title,
     const ui::Rect content = content_rect();
     ui::fill(screen, content, U' ', style_.fg, style_.bg);
     const int y = content.y + ShellLayout::kTitleY;
-    const Color band = finish::mix(style_.bg, style_.frame, .24f);
+    const Color band = mix(style_.bg, style_.frame, .24f);
     screen.fill(content.x, content.y, content.w, 3, U' ', style_.fg, band);
     screen.print(content.x + 2, y, "///", style_.accent);
     screen.print(content.x + 7, y, title, style_.fg);
@@ -1124,7 +1124,7 @@ void Shell::draw_chrome(Screen& screen, const std::string& title,
 void Shell::draw_footer(Screen& screen, const std::string& hints) const {
     const ui::Rect area = content_rect();
     const int y = area.bottom() - ShellLayout::kFooterGap + 1;
-    const Color band = finish::mix(style_.bg, style_.frame, .18f);
+    const Color band = mix(style_.bg, style_.frame, .18f);
     screen.fill(area.x, y - 1, area.w, 3, U' ', style_.fg, band);
     const auto line = text::truncate(hints, area.w - 4);
     const int x = area.x + (area.w - text::display_width(line)) / 2;
@@ -1259,7 +1259,7 @@ void Shell::draw_about(Screen& screen) {
 void Shell::draw_paused(Screen& screen) {
     const ui::Rect area = content_rect();
     const auto box = ui::Rect::centered(area, ShellLayout::kPauseW, ShellLayout::kPauseH);
-    const Color shadow = finish::mix(style_.bg, style_.accent, .14f);
+    const Color shadow = mix(style_.bg, style_.accent, .14f);
     screen.fill(box.x + 1, box.y + 1, box.w, box.h, U' ', shadow, shadow);
     draw_symbol(screen, area, Symbol::pause, style_, -12);
     ui::Frame frame(kPausedScreen, ui_state_, ui_theme_, area, nullptr, ui::Keys::host());

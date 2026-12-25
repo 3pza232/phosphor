@@ -2,6 +2,7 @@
 
 #include "core/cart_info.hpp"
 #include "core/screen.hpp"
+#include "core/skin.hpp"
 #include "core/ui.hpp"
 #include "shell/messages.hpp"
 #include "ui/theme.hpp"
@@ -28,6 +29,7 @@ struct ShelfView {
     /// 外壳主题：内置样式的文字/列表由 ui 组件排版，组件只认 Theme（画家仍拿 Style）
     ui::Theme theme;
     float time = 0.f;
+    Landscape landscape = Landscape::wires;
 };
 
 namespace shelf {

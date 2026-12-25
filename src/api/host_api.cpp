@@ -157,6 +157,16 @@ void apply_palette_to(sol::state& lua, const Palette& palette) {
     sol::table color = lua["phos"]["color"];
     for (size_t i = 0; i < kPaletteSlots; ++i)
         color[palette_slot_name(static_cast<PaletteSlot>(i))] = palette.slots[i];
+    auto slot = [&](PaletteSlot key) { return palette.slots[static_cast<size_t>(key)]; };
+    const Color bg = slot(PaletteSlot::black);
+    const Color fg = slot(PaletteSlot::white);
+    color["background"] = bg;
+    color["text"] = fg;
+    color["muted"] = slot(PaletteSlot::gray);
+    color["surface"] = mix(bg, fg, .09f);
+    color["accent"] = slot(PaletteSlot::cyan);
+    color["warning"] = slot(PaletteSlot::yellow);
+    color["danger"] = slot(PaletteSlot::red);
 }
 
 void register_host_api(sol::state& lua, HostContext& host) {
@@ -174,6 +184,7 @@ void register_host_api(sol::state& lua, HostContext& host) {
     color["rgb"] = [](sol::object r, sol::object g, sol::object b) {
         return rgb_clamped(api::read_channel(r), api::read_channel(g), api::read_channel(b));
     };
+    color["mix"] = &mix;
     if (host.palette) apply_palette_to(lua, *host.palette);
 
     // --- phos.screen（局部坐标：内容区左上角为 (0,0)） ---

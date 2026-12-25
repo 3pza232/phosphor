@@ -67,7 +67,7 @@ API 世代"，语义与卡带 `manifest.lua` 的 `phos_api` 相同。
 - `shelf.lua`：与 `name` / `cols` 一样写**顶层变量**（该脚本的声明是全局，不返回表）。
 - `boot/main.lua`：**当前不读取**（启动脚本在完整宿主里执行，包扫描只做结构检查）；
   boot 包暂不支持该字段，需要版本门槛的开机动画请等后续。
-- 缺省 = 不限制（兼容旧包）。`1`..当前主机世代（`kPhosApiVersion`，当前 7）可用；
+- 缺省 = 不限制（兼容旧包）。`1`..当前主机世代（`kPhosApiVersion`，当前 8）可用；
   **高于主机** → 主机跳过该包并 log warning（附带 requires / 主机版本），`--check-packs`
   报 error；**非法类型或 <1** → 忽略声明并 warning（`--check-packs` 报 warning，
   包仍按"未声明"加载）。
@@ -169,6 +169,8 @@ return {
 ```
 
 - 开机动画是**独立的内容包类型**（见下节），不在皮肤目录里
+- 可选的 `landscape` 设置卡带架远景，支持 `wires`（电线）、`peaks`（山峰）、
+  `orbit`（轨道）、`tide`（海岸）和 `city`（城市）。远景取色跟随主题。
 - `skin.lua` 可用 Lua 表达式生成（如 `string.rep`），便于快速构图
 - `palette`：本主题使用的**内容色板**（`theme/palette/<名>/`，缺省 `default`；找不到回退 `NONE (RAW)`）。
   卡带与开机动画的 `phos.color.*` 取自它——设置里没有单独的"色板"项，色板是主题的一部分

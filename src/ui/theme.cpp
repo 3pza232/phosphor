@@ -18,7 +18,7 @@ Theme theme_from_skin(const Skin& skin) {
     theme.highlight_row = true;
     theme.selection_bg = skin.panel;
     theme.selection_fg = skin.accent;
-    theme.disabled = scale_color(skin.ui_dim, 0.7f);
+    theme.disabled = mix(skin.ui_bg, skin.ui_dim, .72f);
 
     // 可选 ui 覆盖：只合并 skin.lua 显式声明过的 token；未声明保持 Theme 默认。
     // 卡带主题 theme_from_palette 不走这条，故卡带 UI 永远不受 skin.ui 影响。
@@ -52,17 +52,17 @@ Theme theme_from_palette(const Palette& palette) {
     Theme theme;
     theme.bg = slot(PaletteSlot::black);
     theme.surface = slot(PaletteSlot::black);
-    theme.surface_alt = slot(PaletteSlot::dark_gray);
+    theme.surface_alt = mix(theme.bg, slot(PaletteSlot::white), .09f);
     theme.text = slot(PaletteSlot::white);
-    theme.text_dim = slot(PaletteSlot::dark_gray);
+    theme.text_dim = slot(PaletteSlot::gray);
     theme.accent = slot(PaletteSlot::green);
     theme.border = slot(PaletteSlot::gray);
     theme.border_focus = slot(PaletteSlot::green);
-    theme.selection_bg = slot(PaletteSlot::dark_gray);
+    theme.selection_bg = theme.surface_alt;
     theme.selection_fg = slot(PaletteSlot::yellow);
     theme.warning = slot(PaletteSlot::yellow);
     theme.danger = slot(PaletteSlot::red);
-    theme.disabled = scale_color(slot(PaletteSlot::gray), 0.6f);
+    theme.disabled = mix(theme.bg, slot(PaletteSlot::gray), .66f);
     return theme;
 }
 

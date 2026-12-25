@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace phos {
@@ -32,6 +34,13 @@ inline uint8_t clamp_channel(int v) { return static_cast<uint8_t>(v < 0 ? 0 : (v
 /// 于是"越界值怎么处理"只有一份实现
 inline Color rgb_clamped(int r, int g, int b) {
     return Color{clamp_channel(r), clamp_channel(g), clamp_channel(b)};
+}
+
+/// 在两个实际色值间插值。用底色作为起点，浅色与深色主题的层次方向保持一致。
+inline Color mix(Color a, Color b, float t) {
+    t = std::isfinite(t) ? std::clamp(t, 0.f, 1.f) : 0.f;
+    auto channel = [t](int x, int y) { return static_cast<uint8_t>(x + (y - x) * t + .5f); };
+    return {channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b)};
 }
 
 /// 整体缩放亮度（factor < 1 压暗、> 1 提亮），各通道钳位到 0..255。

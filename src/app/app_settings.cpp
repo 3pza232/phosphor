@@ -39,6 +39,8 @@ void App::apply_skin(int index, Window* window, Renderer* renderer) {
     host_.panel_bg = skin.panel;  // 侧栏默认底色随主题（卡带 init 里就会读到）
     apply_crt(config_.crt_level, renderer);
     if (cart()) cart()->apply_palette(active_palette_);
+    shelf_playback_.apply_palette(active_palette_);
+    if (boot_script_) boot_script_->apply_palette(active_palette_);
 
     config_.skin = skin.id;
     save_config_now();
