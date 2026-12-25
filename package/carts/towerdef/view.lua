@@ -1,5 +1,5 @@
 -- view.lua —— 世界绘制：地形、射程轮廓、光标、塔、敌人、特效。
--- 只读状态，绝不改玩法。颜色一律经 phos.color 解析**色板槽位名**（存"red"不存 rgb）。
+-- 只读状态，绝不改玩法。战术标记走色板，地形底纹用低对比色。
 --
 -- 文案不在这里：顶部/底部叠字归 hud.lua，侧栏归 panel.lua。这里只画"战场本身"。
 
@@ -49,6 +49,8 @@ function View.draw(game, C)
 	local px, py = S.playfield()
 	local map = game.map
 
+	local water, rock = C.rgb(12,34,43), C.rgb(33,40,37)
+	local base, trace_bg = C.rgb(9,18,18), C.rgb(15,26,25)
 	-- ── 地形 ──
 	for y = 0, game.MH - 1 do
 		local sy = py + y
@@ -56,12 +58,11 @@ function View.draw(game, C)
 			local v = map.cells[y * game.MW + x]
 			local ch = CELL_CHAR[v]
 			if ch then
-				S.put(px + x, sy, ch, C[CELL_COLOR[v]])
+				S.put(px + x, sy, ch, C[CELL_COLOR[v]], v==2 and water or v==1 and rock or base)
 			elseif v == 0 then
-				-- 空地：稀疏点点（确定性图案，不是随机——同画面每帧一致）
-				if (x * 7 + y * 11) % 13 == 0 then
-					S.put(px + x, sy, "\u{00B7}", C.dark_gray)
-				end
+				local cross = x%6==0 and y%6==0
+				local shade = (x%6==0 or y%6==0) and trace_bg or base
+				S.put(px+x, sy, cross and "+" or " ", C.dark_gray, shade)
 			end
 		end
 	end
@@ -70,6 +71,10 @@ function View.draw(game, C)
 	-- 用 ring()（稀疏采样 = "淡"），与光标处的 range_ring（更密）区分；画在地形之上、棋子之下。
 	-- 反应堆的光圈随其 `range`（4/5/6）涨——升级扩张供电范围在这里一眼可见。
 	local core = map.core
+	if game.boost > 0 then
+		ring(S, px, py, game.bx, game.by, game.BOOST_RADIUS, "+", C.yellow)
+		ring(S, px, py, game.bx, game.by, (1 - game.boost % 1) * game.BOOST_RADIUS, ".", C.orange)
+	end
 	ring(S, px, py, core.x + 0.5, core.y + 0.5, Towers.CORE_RADIUS, "\u{00B7}", C.blue)
 	for _, t in ipairs(game.towers) do
 		if Towers.TYPES[t.type].kind == "reactor" then

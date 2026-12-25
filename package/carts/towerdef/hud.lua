@@ -37,6 +37,7 @@ function Hud.draw(game, C)
 	local line = string.format("%s %s  %s %s  %s %d  %s %d/%d",
 		t.wave, wave_str, phase, timer,
 		t.credits, game.credits, t.core, game.core_hp, game.core_max)
+	S.fill(px,py,pw,1," ",C.white,C.rgb(22,39,41))
 	S.print(px + 1, py, line, C.white)
 
 	-- ── 波次横幅（scale=2 居中，只在前 1.8s）──
@@ -45,7 +46,13 @@ function Hud.draw(game, C)
 		local w = phos.text.width(label) * 2
 		S.print(px + math.floor((pw - w) / 2), py + 7, label, C.yellow, nil, 2)
 	end
-	-- 游戏区底部不放任何键位/提示：键位全在 K 帮助浮窗里，状态读数在侧栏
+	local key = phos.input.key_name
+	local support = key("c") .. phos.lang.pick({zh=" 空袭   ", en=" STRIKE   "}) ..
+		key("y") .. phos.lang.pick({zh=" 超频   ", en=" BOOST   "})
+	local status = game.boost > 0 and string.format("x2  %.1fs", game.boost)
+		or (game.airstrike_cd > 0 and string.format("%02ds", math.ceil(game.airstrike_cd)) or "RDY")
+	S.fill(px,py+ph-1,pw,1," ",C.white,C.black)
+	S.print(px+1, py+ph-1, support .. status, game.boost > 0 and C.yellow or C.cyan, C.black)
 end
 
 -- 菜单里也显示一行"当前选中塔型的说明"，由 main 在光标处调用。

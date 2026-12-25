@@ -60,9 +60,9 @@ function Panel.draw(game, cart, speed, C)
 	-- 两列对齐的"标签 + 值"（标签 pad 到 KVW，中/英数值列都对齐）
 	local function kv(label, val) return phos.text.pad(label, KVW) .. val end
 
-	P.clear()
+	region:clear(C.white, C.rgb(13,25,26))
 	P.print(1, 0, phos.text.fit(cart.name, pw - 2), C.yellow)
-	P.print(1, 1, string.rep("-", pw - 2), C.dark_gray)
+	P.print(1, 1, string.rep("-", pw - 2), C.gray)
 
 	-- 无尽模式超过 20 波后不再显示 /20（"+ " 表示继续），与 best_wave 共用同一纪录格
 	if game.endless and game.wave > game.wave_total then
@@ -93,7 +93,7 @@ function Panel.draw(game, cart, speed, C)
 	P.print(1, 7, string.format("%s x%d", t.speed, spd), (spd > 1) and C.yellow or C.white)
 
 	-- 分隔线：把上面的状态区与下面的建造/详情区分开，读起来更清爽
-	P.print(1, 8, string.rep("-", pw - 2), C.dark_gray)
+	P.print(1, 8, string.rep("-", pw - 2), C.gray)
 
 	-- 建造面板：**竖排一列**（`>名字 造价`，造价右对齐成一列），光标高亮当前选中；Z/X 按这一列上下切。
 	P.print(1, 9, t.build, C.gray)
@@ -104,7 +104,7 @@ function Panel.draw(game, cart, speed, C)
 		local mark = (i == game.build_index) and ">" or " "
 		local line = mark .. phos.text.pad(phos.text.fit(Towers.label(name), namew), namew)
 			.. string.format("%3d", d.cost)
-		P.print(1, list_y + i - 1, line, (i == game.build_index) and C.yellow or C.dark_gray)
+		P.print(1, list_y + i - 1, line, (i == game.build_index) and C.yellow or C.gray)
 	end
 
 	-- 光标详情：光标下是塔 → 那座塔（含升级后数值 + HP 条）；否则 → 待建造塔型的完整数据。
@@ -195,21 +195,21 @@ function Panel.draw(game, cart, speed, C)
 	local ast = (game.airstrike_cd <= 0) and t.ready
 		or string.format("%.0f%s", game.airstrike_cd, t.sec)
 	P.print(1, y + 1, kv(t.airstrike, ast),
-		(game.airstrike_cd <= 0) and C.cyan or C.dark_gray)
+		(game.airstrike_cd <= 0) and C.cyan or C.gray)
 
 	P.print(1, y + 2, phos.text.fit(string.format("%s %s  %s %s", t.diff,
 		t.diff_names[game.diff] or game.diff, t.map,
-		t.map_names[game.map_style] or game.map_style), pw - 2), C.dark_gray)
+		t.map_names[game.map_style] or game.map_style), pw - 2), C.gray)
 
 	-- 底部提示：新增/改位的键都在这行重述一遍，键名经 phos.input.key_name 求真名。
 	local function kn(k) return phos.input.key_name(k) end
 	P.print(1, ph - 4, phos.text.fit(string.format("%s %s  %s %s",
-		kn("a"), t.h_build, kn("d"), t.h_sell), pw - 2), C.dark_gray)
+		kn("a"), t.h_build, kn("d"), t.h_sell), pw - 2), C.gray)
 	P.print(1, ph - 3, phos.text.fit(string.format("%s/%s %s  %s %s",
-		kn("z"), kn("x"), t.h_type, kn("c"), t.h_strike), pw - 2), C.dark_gray)
+		kn("z"), kn("x"), t.h_type, kn("c"), t.h_strike), pw - 2), C.gray)
 	P.print(1, ph - 2, phos.text.fit(string.format("%s %s %s",
-		kn("comma"), kn("period"), t.h_speed), pw - 2), C.dark_gray)
-	P.print(1, ph - 1, string.format("%s %s", kn("k"), t.h_keys), C.dark_gray)
+		kn("comma"), kn("period"), t.h_speed), pw - 2), C.gray)
+	P.print(1, ph - 1, string.format("%s %s", kn("k"), t.h_keys), C.gray)
 end
 
 -- 一行"标签 当前值"；给了下一级值且确实变了，就带 ->下一级 预览练级收益（不涨的轴不啰嗦）。

@@ -1,39 +1,48 @@
--- music.lua —— 循环 BGM：4 个乐段 + 曲序，三角波低音打底、方波旋律保持复古感。
--- 纯数据；换这份文件就换曲（mod 可覆盖）。耐听向，不过分刺激。
+-- 负荷极限 · 每段 16 步。尾段留白后回到主句。
+local function bar(low, inner, high, drums)
+  return {
+    bass = {wave="triangle", volume=.56, attack=.022, release=.16, steps=low},
+    pad = {wave="sine", volume=.29, attack=.07, release=.24, steps=inner},
+    lead = {wave="triangle", volume=.36, attack=.018, release=.17, steps=high},
+    perc = {volume=.23, steps=drums},
+  }
+end
 
 return {
-	bpm = 116,
-	wave = "square",
-	loop = true,
-	patterns = {
-		A = {
-			lead = { wave = "square", volume = 0.42, release = 0.16,
-				steps = "A3 - - - C4 - - E4 - - - - D4 - - -" },
-			bass = { wave = "triangle", volume = 0.7, release = 0.28,
-				steps = "A1 - - - A1 - - - A1 - - - A1 - - -" },
-			perc = { volume = 0.5, steps = "K - H - S - H - K - H - S - H -" },
-		},
-		B = {
-			lead = { wave = "square", volume = 0.42, release = 0.16,
-				steps = "E4 - - G4 - - A4 - - - - G4 - E4 -" },
-			bass = { wave = "triangle", volume = 0.7, release = 0.28,
-				steps = "F1 - - - F1 - - - G1 - - - G1 - - -" },
-			perc = { volume = 0.5, steps = "K - H - S - H - K - H - S - H -" },
-		},
-		C = {
-			lead = { wave = "square", volume = 0.4, release = 0.18,
-				steps = "C4 - - - E4 - - G4 - - - - - - - -" },
-			bass = { wave = "triangle", volume = 0.72, release = 0.30,
-				steps = "C2 - - - C2 - - - E1 - - - E1 - - -" },
-			perc = { volume = 0.45, steps = "K - - H - - S - K - - H - - S -" },
-		},
-		D = {
-			lead = { wave = "square", volume = 0.44, release = 0.14,
-				steps = "D4 - F4 - A4 - - - G4 - E4 - D4 - - -" },
-			bass = { wave = "triangle", volume = 0.72, release = 0.28,
-				steps = "D1 - - - A1 - - - D1 - - - A1 - - -" },
-			perc = { volume = 0.55, steps = "K - H - S - H - K - H - S - H S" },
-		},
-	},
-	order = { "A", "A", "B", "A", "C", "A", "B", "D" },
+  bpm = 116, loop = true,
+  order = {"A","B","C","D","A","F","G","H","E","F","C","B","E","D","G","H"},
+  patterns = {
+    A = bar("E2 = = - - - E2 - E2 = - - - - E2 -",
+            "- - - - G3 = = = = = - - G3 = - -",
+            "- - B3 = = = - - - - - E4 = = - -",
+            "K - H - - - H - K - - H S - H -"),
+    B = bar("E2 = = - - - E2 - E2 = - - - - E2 -",
+            "- - - - B3 = = = = = - - B3 = - -",
+            "G4 = - B4 = = = - - - G4 = - - - -",
+            "K - H - - - H - K - - H S - H -"),
+    C = bar("C2 = = - - - C2 - C2 = - - - - C2 -",
+            "- - - - E3 = = = = = - - E3 = - -",
+            "- - - - - - A4 = = = = = E4 = = =",
+            "K - H - - - H - K - - H S - H -"),
+    D = bar("D2 = = - - - D2 - D2 = - - - - D2 -",
+            "- - - - A3 = = = = = - - A3 = - -",
+            "- - D4 = = = - - - - - F4 = = - -",
+            "- - - - - - - - - - - - - - - -"),
+    E = bar("A2 = = - - - A2 - A2 = - - - - A2 -",
+            "- - - - C3 = = = = = - - C3 = - -",
+            "C4 = - G4 = = = - - - C4 = - - - -",
+            "K - H - - - H - K - - H S - H -"),
+    F = bar("C2 = = - - - C2 - C2 = - - - - C2 -",
+            "- - - - G3 = = = = = - - G3 = - -",
+            "- - - - - - E4 = = = = = D4 = = =",
+            "K - H - - - H - K - - H S - H -"),
+    G = bar("B2 = = - - - B2 - B2 = - - - - B2 -",
+            "- - - - D3 = = = = = - - D3 = - -",
+            "- - B3 = = = - - - - - F4 = = - -",
+            "K - H - - - H - K - - H S - H -"),
+    H = bar("E2 = = - - - E2 - E2 = - - - - E2 -",
+            "- - - - E3 = = = = = - - E3 = - -",
+            "B3 = = = = = - - - - - - - - - -",
+            "- - - - - - - - - - - - - - - -"),
+  },
 }

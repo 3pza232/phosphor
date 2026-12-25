@@ -273,7 +273,8 @@ function Towers.update(ts, ctx, dt)
 	for _, t in ipairs(ts) do
 		local d = Towers.TYPES[t.type]
 		if d.rate and d.rate > 0 and on(t) then
-			t.cd = (t.cd or 0) - dt
+			local speed = ctx.boosted and ctx.boosted(t) and 2 or 1
+			t.cd = (t.cd or 0) - dt * speed
 			if t.cd <= 0 then
 				local dmg, range, interval = Towers.stats(t, t.aura)
 				if Towers.fire(t, d, dmg, range, t.priority or "FIRST", ctx) then

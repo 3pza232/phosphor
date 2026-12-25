@@ -37,7 +37,8 @@ local Text = {
 			{ { "z" }, "上一个塔型" },
 			{ { "x" }, "下一个塔型" },
 			{ { "d" }, "拆除（返还 60%）" },
-			{ { "c" }, "空袭（冷却 40s）" },
+			{ { "c" }, "空袭（与超频共用 40s 冷却）" },
+			{ { "y" }, "战时超频：光标半径7，射速翻倍8秒" },
 			{ { "space" }, "提前放波（战斗中也能，场上最多两波）" },
 			{ { "comma", "period" }, "减速 / 加速" },
 			{ { "p" }, "切换选中塔的目标优先级" },
@@ -66,7 +67,8 @@ local Text = {
 			{ { "z" }, "previous tower type" },
 			{ { "x" }, "next tower type" },
 			{ { "d" }, "sell (refund 60%)" },
-			{ { "c" }, "airstrike (40s cd)" },
+			{ { "c" }, "airstrike (shared 40s cd)" },
+			{ { "y" }, "combat: 2x fire, radius 7, 8s" },
 			{ { "space" }, "early wave (also mid-fight; max 2 waves)" },
 			{ { "comma", "period" }, "slower / faster" },
 			{ { "p" }, "cycle a tower's target priority" },
@@ -172,11 +174,21 @@ local function to_menu()
 end
 
 -- S：把当前对局写成 v2 表存进 save，回菜单（一次存档一次继续，见 DESIGN §9）。
--- 写失败（无存档权限 / 超过单值上限）也照常回菜单——不写就等于没有档，"继续"不会亮。
+-- 快照和已消费标志必须一同写入。写失败时留在原局，避免玩家丢失进度。
 local function save_and_menu()
+	local saved = false
 	if phos.save.available() then
-		phos.save.write("save", game:snapshot())
-		phos.save.write("save_used", "0") -- 新档未消费：菜单里"继续"可点
+		local snapshot = game:snapshot()
+		if phos.save.write_many then
+			saved = phos.save.write_many({save=snapshot, save_used="0"})
+		else
+			saved = phos.save.write("save", snapshot) and phos.save.write("save_used", "0")
+		end
+	end
+	if not saved then
+		phos.ui.toast(phos.lang.pick({zh="存档失败，保留当前对局",en="Save failed. Match still active."}))
+		phos.audio.beep(115, .13, {wave="triangle", volume=.18})
+		return
 	end
 	phos.audio.beep(880, 0.08, { wave = "triangle", volume = 0.16 })
 	settle_score()
@@ -348,6 +360,7 @@ function init()
 		selected_type = play_only(function(g) return g:selected_name() end),
 		cursor_x = play_only(function(g) return g.cx end),
 		cursor_y = play_only(function(g) return g.cy end),
+		boost = play_only(function(g) return g.boost end),
 		airstrike_cd = play_only(function(g) return g.airstrike_cd end),
 		buildable = play_only(function(g) return g:can_build(g.cx, g.cy) end),
 		heals = play_only(function(g) return g.heal_count end),
@@ -438,12 +451,16 @@ local function game_input(dt)
 		end
 	end
 	if phos.input.pressed("c") then
-		g:airstrike()
+		if not g:airstrike() then g.ev.denied = true end
+	elseif phos.input.pressed("y") then
+		local ok = g:overdrive()
+		phos.audio.beep(150, .34, {wave="triangle", sweep=ok and 780 or 80, volume=.2})
+		if ok then phos.audio.note("E4", {wave="sine", dur=.55, volume=.14}) end
 	end
 	if phos.input.pressed("space") then
 		-- 提前放波：布防期拿奖金；战斗中也行（场上最多两拨，超了会被拒绝）。给一声反馈音。
 		local ok = g:early_wave()
-		phos.audio.beep(ok and 760 or 180, 0.06, { wave = ok and "square" or "saw", volume = 0.12 })
+		if not ok then g.ev.denied = true end
 	end
 	if phos.input.pressed("comma") then set_speed(speed - 1) end
 	if phos.input.pressed("period") then set_speed(speed + 1) end

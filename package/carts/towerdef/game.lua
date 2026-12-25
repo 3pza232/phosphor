@@ -54,6 +54,7 @@ function Game.new(diff, style, endless)
 	self.fx = {}
 
 	self.airstrike_cd = 0
+	self.boost = 0
 	self.heal_count = 0 -- 维修塔累计治疗次数（观测/自测用）
 	self.towers_lost = 0 -- 被敌人拆倒的塔数（观测/自测用）
 	self.build_index = 1 -- 建造面板当前塔型（Towers.ORDER 的下标）
@@ -186,6 +187,19 @@ function Game:sweep_towers()
 end
 
 -- ── 空袭 ─────────────────────────────────────────────────────────────
+
+-- 战术支援共用无线电。固定区域内的通电火力塔受益，不能加速采矿。
+Game.BOOST_RADIUS = 7
+function Game:overdrive()
+	if self.airstrike_cd > 0 or self.phase ~= "combat" then return false end
+	self.bx, self.by = self.cx, self.cy
+	self.boost, self.airstrike_cd = 8, AIRSTRIKE_CD
+	return true
+end
+
+function Game:boosted(t)
+	return self.boost > 0 and hypot(t.x - self.bx, t.y - self.by) <= Game.BOOST_RADIUS
+end
 
 function Game:airstrike()
 	if self.airstrike_cd > 0 then return false end
@@ -420,13 +434,20 @@ end
 
 -- ── 每帧推进 ─────────────────────────────────────────────────────────
 
-function Game:update(dt)
+-- 在输入与模拟均完成后交换事件表，避免建造、空袭和提前放波被清空。
+function Game:take_events()
+	local ev = self.ev
 	self.ev = {}
+	return ev
+end
+
+function Game:update(dt)
 	if self.phase == "won" or self.phase == "over" then
-		return self.ev
+		return self:take_events()
 	end
 	-- 特效老化（放最前：本帧新加的效果 t 从满值开始）
 	self:fx_tick(dt)
+	self.boost = math.max(0, self.boost - dt)
 	if self.banner > 0 then self.banner = math.max(0, self.banner - dt) end
 	if self.airstrike_cd > 0 then self.airstrike_cd = math.max(0, self.airstrike_cd - dt) end
 
@@ -445,6 +466,7 @@ function Game:update(dt)
 
 	-- 塔每帧都跑（布防期也跑）：采矿机在布防期照产钱；无敌人时开火逻辑自然空转。
 	local ctx = {
+		boosted = function(t) return self:boosted(t) end,
 		enemies = self.enemies, map = self.map, core = self.map.core,
 		deal_damage = function(e, dmg, ig, tower) return self:deal_damage(e, dmg, ig, tower) end,
 		add_fx = function(eff) self:add_fx(eff) end,
@@ -465,7 +487,7 @@ function Game:update(dt)
 	end
 
 	self:track_peak()
-	return self.ev
+	return self:take_events()
 end
 
 function Game:fx_tick(dt)
@@ -848,6 +870,7 @@ function Game:snapshot()
 		wave = self.wave, wave_total = self.wave_total,
 		build_timer = q3(self.build_timer), next_in = q3(self.next_in),
 		airstrike_cd = q3(self.airstrike_cd),
+		boost = q3(self.boost), bx = self.bx, by = self.by,
 		heal_count = self.heal_count, towers_lost = self.towers_lost,
 		build_index = self.build_index, cx = self.cx, cy = self.cy,
 		banner = q3(self.banner), rng_seed = self.rng_seed or 0,
@@ -882,6 +905,7 @@ function Game.restore(data)
 	self.build_timer = u3(data.build_timer)
 	self.next_in = u3(data.next_in)
 	self.airstrike_cd = u3(data.airstrike_cd)
+	self.boost, self.bx, self.by = u3(data.boost), i(data.bx), i(data.by)
 	self.heal_count = i(data.heal_count)
 	self.towers_lost = i(data.towers_lost)
 	self.build_index = i(data.build_index, 1)
