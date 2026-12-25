@@ -310,7 +310,12 @@ end
 -- 判断"这里是不是被山挡住"。风与降水不是背景（要压在人与地形上），见下面两个方法
 function Weather:draw_sky(S, C, cx, cy)
   local r, g, b = self:sky_rgb()
-  S:clear(nil, C.rgb(r, g, b))
+  -- 压低天空饱和度，让弹道和血条在清晨也能读清。
+  for j=0,self.vh-1 do
+    local haze = math.floor(28*j/self.vh)
+    S:fill(0,j,self.vw,1," ",nil,C.rgb(math.floor(r*.48)+haze,
+      math.floor(g*.58)+haze,math.floor(b*.63)+haze))
+  end
 
   -- 闪电先来：**整屏**（不是半屏）一亮，再画那道折线。它与日月云同在世界底层，
   -- 地形是后画的 —— 于是山体会挡住闪电的下半截与亮光，这正是"闪电在天上"的样子。

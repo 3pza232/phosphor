@@ -163,7 +163,7 @@ local red_side = 1
 --   frame  = 已推进的逻辑帧号（两端一致；同一帧号 ⇒ 同一局面）
 --   active = 处于"观看远端操作"状态：本帧输入来自远端快照，而非本机键盘
 -- 未联机（PVE/PVP）时 active 恒 false，in_* 直接透传 phos.input —— 对局逻辑完全不变
-local NET_KEYS = { "left", "right", "up", "down", "a", "space", "b", "x", "z", "n" }
+local NET_KEYS = { "left", "right", "up", "down", "a", "space", "b", "x", "z", "n", "c" }
 -- 输入延迟（帧）：本帧采到的按键按 frame+延迟 广播；模拟第 frame 帧时用的正是"延迟之前发出、
 -- 现在早已到达"的那份。等包因此几乎从不落空，逻辑帧不会因等对端输入而丢拍。
 -- 代价是固定多几帧操作延迟（本作无手感影响）。
@@ -217,6 +217,7 @@ local Text = {
 			{ "↑↓", "调角度（可到 -60° 朝下）" },
 			{ "A", "进出蓄力状态（力度保留）" },
 			{ "空格", "按当前力度发射" },
+			{ "C", "普通 / 集束弹：切换空爆时间" },
 			{ "N", "跳过本回合（不开炮）" },
 			{ "X Z", "下一件 / 上一件武器" },
 			{ "B", "跳跃" },
@@ -278,6 +279,7 @@ local Text = {
 			{ "↑↓", "aim angle (down to -60°)" },
 			{ "A", "enter / leave charging (power kept)" },
 			{ "SPACE", "fire with current power" },
+			{ "C", "shell / cluster: timed burst" },
 			{ "N", "skip your shot (pass the turn)" },
 			{ "X Z", "next / previous weapon" },
 			{ "B", "jump" },
@@ -828,6 +830,12 @@ local function player_input(dt)
 		cycle_weapon(-1, w)
 	end
 
+	local selected = selected_weapon()
+	if in_pressed("c") and (selected.id == "shell" or selected.id == "cluster") then
+		w.burst_time = ((w.burst_time or 0) + .5) % 3
+		phos.audio.beep(295 + 140*w.burst_time, .095, {wave="triangle", volume=.17})
+	end
+
 	-- 空格：按当前力度发射
 	if in_pressed("space") then
 		if fire(w, ensure_weapon(w)) then
@@ -1068,7 +1076,12 @@ function fire(shooter, weapon)
 		end
 	end
 	turn:begin_shot()
-	phos.audio.beep(180, 0.08, { wave = "square", sweep = 90, volume = 0.25 })
+	if weapon.kind == "laser" then
+		phos.audio.beep(1150, .24, { wave="sine", sweep=210, volume=.17 })
+	else
+		phos.audio.beep(175, .22, { wave="triangle", sweep=53, volume=.29, release=.17 })
+		phos.audio.beep(340, .085, { wave="noise", volume=.15, release=.07 })
+	end
 	if instant then
 		settle_shot()
 	end -- 传送这类"当场结算"的也走同一个换手入口
@@ -2018,7 +2031,9 @@ local function draw_world(S, C)
 		-- 所以按行做**连续**过渡（同一条渐变，看不出台阶）
 		local t = math.max(0, math.min(1, (terrain.WATER_Y - y0) / (terrain.WATER_Y - 30)))
 		-- 底色压暗过：纯"草绿"在整屏占比这么大时太亮太跳，白字压上去反而看不清
-		local col = C.rgb(math.floor(18 + t * 26), math.floor(52 + t * 62), math.floor(32 + t * 34))
+		local col = C.rgb(math.floor(26 + t * 44), math.floor(30 + t * 47), math.floor(26 + t * 29))
+		local lip = C.rgb(138,145,92)
+		local seam = C.rgb(43,45,37)
 		for i = 0, VIEW_CW - 1 do
 			local x = cx + 2 * i
 			local bits = 0
@@ -2045,11 +2060,14 @@ local function draw_world(S, C)
 				-- 看上去像地形被"镂"掉一块。**地形是底图，底图必须把底色也占住**。
 				-- 只填满格而不填半格：地表那圈半格要留出天空，否则轮廓会变方
 				if bits == 15 then
-					S:fill(i, j, 1, 1, " ", col, col)
+					local edge = not terrain:solid(x, y0-1)
+					local strata = (y0 + math.floor(3*math.sin(x*.14))) % 13
+					local soil = edge and lip or strata < 2 and seam or col
+					S:fill(i, j, 1, 1, " ", soil, soil)
 				else
 					-- 位序与字形表都在引擎（phos.screen.quadrant）：卡带只报"这一格
 					-- 哪几个子位是土"，字形与位序不许有第二份副本
-					S:put(i, j, phos.screen.quadrant(bits), col)
+					S:put(i, j, phos.screen.quadrant(bits), lip)
 				end
 			elseif water then
 				S:put(i, j, "≈", COL.water)
@@ -2204,6 +2222,19 @@ local function draw_aim(S, C)
 	local bar_w = 14
 	local filled = math.floor(aim_power * bar_w + 0.5)
 	local spec = selected_weapon()
+	if spec and (spec.id == "shell" or spec.id == "cluster") then
+		-- 复用实际积分器，只读碰撞。仅显示前半秒，远距离仍须估风。
+		local ghost = Weapons.fire(spec, w)
+		for frame = 1, 30 do
+			local hit = Physics.step(ghost, 1/60, turn.wind, probe)
+			if hit then break end
+			if frame % 4 == 0 then put_at(S, ghost.x, ghost.y, ".", C.cyan) end
+		end
+		local fuse = (w.burst_time or 0) > 0 and string.format("%.1fs", w.burst_time)
+			or phos.lang.pick({zh="触地", en="IMPACT"})
+		S:print(math.max(0, math.min(i-7, VIEW_CW-16)), math.min(j+4, VIEW_CH-1),
+			phos.input.key_name("c") .. phos.lang.pick({zh=" 引信 ", en=" FUSE "}) .. fuse, C.cyan)
+	end
 	local left = spec and (w.ammo[spec.id] or 0) or 0
 	local ammo_txt = (left < 0) and "∞" or tostring(left)
 	local label =
@@ -2932,8 +2963,16 @@ local function draw_menu()
 	local t = L()
 	-- 不刷底色：主机每帧已经把内容区填成**当前主题的底色**（还带显像管效果），
 	-- 卡带再刷一层会连主题设置一起盖掉
-	S:print(2, 1, Info.name, C.yellow)   -- 标题取 manifest 名（随界面语言），不写死 "WORMS"
-	S:print(2, 2, t.subtitle, C.gray)
+	local w0, h0 = VIEW_CW, VIEW_CH
+	local center = math.floor(w0/2)
+	S:print(center-phos.text.width(Info.name), 4, Info.name, C.yellow, nil, 2)
+	S:print(center-phos.text.width(t.subtitle)//2, 8, t.subtitle, C.gray)
+	for x=0,w0-1 do
+		local ridge = h0-7+math.floor(3*math.sin(x*.18)+2*math.cos(x*.27))
+		S:fill(x,ridge,1,h0-ridge," ",nil,C.rgb(38,52,42))
+		S:put(x,ridge,"_",C.gray)
+		if x%3==0 then S:put(x,30+math.floor((x-center)^2/130),".",C.yellow) end
+	end
 
 	local px, py, pw, ph_ = phos.screen.playfield()
 	local w, h = math.min(52, pw - 2), 17
@@ -2992,7 +3031,7 @@ local function draw_menu()
 		r:print(1, 10, string.format("%s %s", mark(8), t.start),
 		        (menu.row == 8) and C.yellow or C.gray)
 	end
-	r:print(3, 15, phos.text.fit(t.menu_hint, w - 4), C.dark_gray)
+	r:print(3, 15, phos.text.fit(t.menu_hint, w - 4), C.gray)
 end
 
 function draw()
@@ -3042,6 +3081,7 @@ function draw()
 		plate = nil, -- 浮层底板一律不用（见 draw_actors 与读数处的说明）
 		ammo = left,
 		charge = charge_mode,
+		fuse_time = (current_worm() or {}).burst_time or 0,
 		turn_team = turn.team,
 		red_side = red_side,
 		human = human_turn(),
@@ -3214,6 +3254,7 @@ function debug_state()
 		alive2 = worms and worms:alive_count(2) or 0,
 		projectiles = #(projectiles or {}),
 		charge = charge_mode,
+		fuse_time = (current_worm() or {}).burst_time or 0,
 		-- 相机原点（世界子格）：核对"世界 → 屏幕"换算要看它 —— 原点是奇数时，
 		-- 世界的格边界落在屏幕格正中，画与挖最容易在这里差半格
 		cam_x = math.floor(cam.x),

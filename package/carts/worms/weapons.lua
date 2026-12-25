@@ -149,6 +149,9 @@ function Weapons.fire(w, shooter)
     bounce_ground = (w.kind == "grenade"),
     no_gravity = (w.kind == "track"),
   })
+  if (w.id == "shell" or w.id == "cluster") and (shooter.burst_time or 0) > 0 then
+    p.fuse = shooter.burst_time
+  end
   p.weapon = w
   p.shooter = shooter
   return p
