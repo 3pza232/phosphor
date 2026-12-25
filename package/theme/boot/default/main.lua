@@ -66,7 +66,7 @@ function update(dt)
   -- 高压起振：细而高的长音，慢起振（显像管特有的"咝——"）
   if t >= 0.08 then
     once("hv", function()
-      phos.audio.beep(1800, 1.0, { wave = "sine", sweep = 3400, volume = 0.06,
+      phos.audio.beep(1800, 1.0, { wave = "sine", sweep = 2140, volume = 0.015,
                                    attack = 0.30, release = 0.40 })
     end)
   end
@@ -74,7 +74,7 @@ function update(dt)
   -- 亮线展开：放电 zap
   if t >= 0.70 then
     once("zap", function()
-      phos.audio.beep(900, 0.12, { wave = "square", sweep = 150, volume = 0.16, release = 0.08 })
+      phos.audio.beep(430, 0.12, { wave = "triangle", sweep = 150, volume = 0.16, release = 0.08 })
     end)
   end
 
@@ -83,7 +83,7 @@ function update(dt)
     local row = math.floor((t - 0.70) / 0.28) + 1
     if row > last_check_row and row <= #checks then
       last_check_row = row
-      phos.audio.perc("H")
+      phos.audio.beep(310 + row*17, .045, {wave="triangle", volume=.09, release=.04})
     end
   end
 
@@ -97,8 +97,8 @@ function update(dt)
 end
 
 local S, C = phos.screen, phos.color
-local bg, muted = C.rgb(10,15,31), C.rgb(43,64,91)
-local mint, ice = C.rgb(90,249,211), C.rgb(218,242,255)
+local bg, muted = C.rgb(10,17,14), C.rgb(36,53,41)
+local mint, ice = C.rgb(235,179,92), C.rgb(203,222,186)
 local logo = {
   "####. #...# .###. .#### ####. #...# .###. ####.",
   "#...# #...# #...# #.... #...# #...# #...# #...#",
@@ -124,7 +124,7 @@ function draw()
   for row,line in ipairs(logo) do
     local y = 11 + row
     if math.abs(y-22) < extent then
-      local c = C.rgb(220-row*19,245,255-row*6)
+      local c = C.rgb(207-row*9,226-row*7,188-row*8)
       for i=1,#line do
         if line:sub(i,i) == "#" then
           local x = i + 15
@@ -140,9 +140,9 @@ function draw()
   local progress = math.min(46,math.floor((t-0.7)*18))
   S.fill(17,24,46,1," ",muted,muted)
   S.fill(17,24,progress,1," ",mint,mint)
-  local line = checks[step]
-  if line == "" then line = checks[step-1] end
-  S.print(40-math.floor(phos.text.width(line)/2),28,line,ice,bg)
+  for i=1,step do
+    S.print(17,26+i,checks[i],i == step and ice or C.rgb(125,152,121),bg)
+  end
   local version = "P-1   /   SYSTEM " .. phos.sys.version()
   S.print(40-math.floor(#version/2),38,version,mint,bg)
 end

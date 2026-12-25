@@ -72,7 +72,7 @@ def main() -> int:
              "--config", str(config), "--save-dir", str(saves)],
             cwd=elsewhere, capture_output=True, text=True, encoding="utf-8", check=False)
         checks.check(shelf.returncode == 0 and "卡带架" in shelf.stdout
-                     and "VOL. 01" in shelf.stdout, "开机结束后找到出厂卡带并绘制橱窗")
+                     and "SLOT  /  01" in shelf.stdout, "开机结束后找到出厂卡带并绘制橱窗")
 
         print("  -- DevKit（从外部目录找 devkit/）--")
         api = subprocess.run([str(exe), "--check-api"], cwd=str(elsewhere),

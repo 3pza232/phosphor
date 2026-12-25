@@ -1,4 +1,4 @@
--- P-1 · 夜航
+-- P-1 · 余电
 local function strip(left, right)
   return "  " .. left .. string.rep(" ", 80 - #left - #right) .. right .. "  "
 end
@@ -8,20 +8,20 @@ return {
   screen = { x = 2, y = 3 },
   palette = "default",
   left = "    .   ", right = "    .   ",
-  top = { rail, strip("/// PHOSPHOR", "P-1   /   CRT"), "" },
-  bottom = { "", strip("PWR   +", "///   ///   ///"), rail },
+  top = { rail, strip("PHOSPHOR  /  P-1", "CRT   80 x 45"), "" },
+  bottom = { "", strip("PWR   +", "S/N  04-0173"), rail },
   colors = {
-    frame  = { 92, 135, 169 },
-    accent = { 90, 249, 211 },
-    ui_fg  = { 234, 246, 255 },
-    ui_bg  = { 10, 15, 31 },
-    ui_dim = { 152, 179, 207 },
-    panel  = { 29, 55, 79 },
+    frame  = { 82, 102, 82 },
+    accent = { 235, 179, 92 },
+    ui_fg  = { 203, 222, 186 },
+    ui_bg  = { 10, 17, 14 },
+    ui_dim = { 134, 159, 130 },
+    panel  = { 36, 53, 41 },
   },
   ui = {
     glyphs = { h = "─", v = "│", tl = "┌", tr = "┐", bl = "└", br = "┘" },
   },
   lamps = {
-    { x = 8, y = 49, color = { 90, 249, 211 }, period = 3.2 },
+    { x = 8, y = 49, color = { 235, 179, 92 }, period = 3.2 },
   },
 }
