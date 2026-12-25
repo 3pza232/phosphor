@@ -44,7 +44,7 @@ def percentile(values: list[float], ratio: float) -> float:
 
 
 # 进入有标题或选项菜单的对局，避免把菜单空转当作玩法开销。
-START = {"towerdef": ("a", "space"), "worms": ("up", "start"),
+START = {"ashbound": ("a", "a"), "towerdef": ("a", "space"), "worms": ("up", "start"),
          "beyond-horizon": ("a",), "xiangqi": ("start",)}
 
 

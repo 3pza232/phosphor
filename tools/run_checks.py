@@ -87,6 +87,7 @@ HEADLESS_GATES = [
     ("scene", "场景栈契约（压栈/冻结世界/音频暂停/出栈恢复）", partial(run_script, "scene_smoke.py")),
     ("theme", "主题、启动动画与卡带明暗适配", partial(run_script, "theme_smoke.py")),
     ("tidepost", "潮汐邮差：全海图领航、撤销与跳关存档", partial(run_script, "tidepost_smoke.py")),
+    ("ashbound", "烬海行者：战斗、锻造、覆盖与清档", partial(run_script, "ashbound_smoke.py")),
     ("flagship", "五张重点卡带的救援结局、战术和续玩", partial(run_script, "flagship_smoke.py")),
     ("toolkit", "卡带工具层（排行榜/共享词表/数值格式化）", partial(run_script, "toolkit_smoke.py")),
     ("lint", "卡带静态检查（manifest/入口/隐式全局/可玩区/阻塞调用）", partial(run_script, "cart_lint.py")),

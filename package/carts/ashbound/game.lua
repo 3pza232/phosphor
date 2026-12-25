@@ -1,0 +1,197 @@
+local G = {}
+G.maps = {
+  { "盐滩", "Salt Flats" },
+  { "旧渡口", "Ferry" },
+  { "沉钟寺", "Bell Shrine" },
+  { "芦火泽", "Reedfire" },
+  { "风车阵", "Windmills" },
+  { "断桥关", "Broken Span" },
+  { "冻潮湾", "Ice Bay" },
+  { "骨灯塔", "Bone Beacon" },
+  { "鲸落庭", "Whalefall" },
+  { "熔沙河", "Cinder Run" },
+  { "焚星台", "Star Pyre" },
+  { "海心炉", "Sea Furnace" },
+}
+G.items = { { "潮刃", "Tideblade" }, { "鳞甲", "Scale Mail" }, { "魂灯", "Soul Lamp" } }
+G.skills = { { "裂浪", "Wave" }, { "归火", "Mend" }, { "连斩", "Combo" }, { "影步", "Dash" } }
+G.relics = {
+  { "饮潮铃", "Tide Bell", "每次近战命中回复 3% 生命", "Slash hits restore 3% HP" },
+  { "风眼印", "Gale Seal", "裂浪仅耗 14 灵", "Wave costs only 14 MP" },
+  { "鲸骨符", "Whale Bone", "受到伤害减半", "Halves incoming damage" },
+  { "熔星冠", "Star Crown", "攻击翻倍，生命上限减半", "Double attack, half HP" },
+}
+function G.bind(p, i)
+  if p.relic[i] == 0 then
+    return false
+  end
+  if p.relic[i] == 1 then
+    if p.ore < 12 or p.core < 4 then
+      return false
+    end
+    p.ore, p.core = p.ore - 12, p.core - 4
+    p.relic[i] = 2
+  end
+  p.worn = p.worn == i and 0 or i
+  return true
+end
+
+function G.new()
+  return {
+    v = 1,
+    level = 1,
+    xp = 0,
+    stage = 1,
+    cycle = 0,
+    ore = 0,
+    core = 0,
+    points = 1,
+    gear = { 0, 0, 0 },
+    forge = { 0, 0, 0 },
+    book = { 0, 0, 0 },
+    skill = { 0, 0, 0, 0 },
+    wins = 0,
+    seals = 0,
+    worn = 0,
+    relic = { 0, 0, 0, 0 },
+  }
+end
+
+-- 存档读回的数值可能为浮点数，坐标和数组索引需要整型。
+local function nat(x)
+  return type(x) == "number" and x >= 0 and x % 1 == 0
+end
+function G.normalize(p)
+  if type(p) ~= "table" or p.v ~= 1 then
+    return false
+  end
+  if p.seals == nil then
+    p.seals = 0
+  end
+  for k, v in pairs(G.new()) do
+    if type(v) == "table" then
+      if type(p[k]) ~= "table" then
+        return false
+      end
+      for i = 1, #v do
+        if not nat(p[k][i]) then
+          return false
+        end
+        p[k][i] = math.floor(p[k][i])
+      end
+    elseif not nat(p[k]) then
+      return false
+    else
+      p[k] = math.floor(p[k])
+    end
+  end
+  return p.worn <= #G.relics
+    and (p.worn == 0 or p.relic[p.worn] == 2)
+    and p.stage >= 1
+    and p.stage <= #G.maps
+    and p.level >= 1
+end
+
+function G.sealed(p, stage)
+  return p.seals & (1 << (stage - 1)) ~= 0
+end
+
+function G.sealCount(p)
+  local n = 0
+  for i = 1, #G.maps do
+    if G.sealed(p, i) then
+      n = n + 1
+    end
+  end
+  return n
+end
+
+function G.stats(p)
+  local function power(i)
+    return p.gear[i] + p.forge[i] * 2
+  end
+  local hp, atk = 90 + p.level * 10 + power(2) * 7, 10 + p.level * 2 + power(1) * 2
+  local seals = G.sealCount(p)
+  hp, atk = hp + seals * 5, atk + seals
+  if p.worn == 4 then
+    hp, atk = hp // 2, atk * 2
+  end
+  return hp, atk, 6 + power(3) * 0.6
+end
+
+function G.need(p)
+  return 24 + p.level * 8
+end
+function G.cost(p, i)
+  local n = p.forge[i]
+  return 4 + 3 * n, 1 + n // 3
+end
+function G.upgrade(p, i, skill)
+  if skill then
+    if p.points < 1 or p.skill[i] >= 10 then
+      return false
+    end
+    p.points = p.points - 1
+    p.skill[i] = p.skill[i] + 1
+  else
+    local ore, core = G.cost(p, i)
+    if p.book[i] == 0 or p.ore < ore or p.core < core then
+      return false
+    end
+    p.ore, p.core = p.ore - ore, p.core - core
+    p.forge[i] = p.forge[i] + 1
+  end
+  return true
+end
+
+function G.reward(p, stage, victory, random, elite)
+  local tier = stage + #G.maps * p.cycle
+  local boss = stage % 3 == 0
+  local slot = (stage - 1) % 3 + 1
+  local r = {
+    ore = victory and 3 + tier // 3 or 1,
+    core = victory and (boss and 3 or 1) or 0,
+    xp = victory and 28 + tier * 6 or 5,
+    slot = slot,
+  }
+  if victory and elite then
+    r.ore, r.core, r.xp = r.ore * 2, r.core * 2, r.xp * 2
+    r.seal = not G.sealed(p, stage)
+    p.seals = p.seals | (1 << (stage - 1))
+  end
+  p.ore, p.core, p.xp = p.ore + r.ore, p.core + r.core, p.xp + r.xp
+  while p.xp >= G.need(p) do
+    p.xp = p.xp - G.need(p)
+    p.level = p.level + 1
+    p.points = p.points + 1
+  end
+  if victory then
+    p.wins = p.wins + 1
+    if boss and p.relic[stage // 3] == 0 then
+      r.plan = stage // 3
+      p.relic[r.plan] = 1
+    end
+    if p.book[slot] == 0 and (p.wins == 1 or boss or random(1, 3) == 1) then
+      p.book[slot] = 1
+      r.book = true
+    end
+    local roll = random(1, 100)
+    r.quality = roll <= 6 and 4 or roll <= 25 and 3 or roll <= 60 and 2 or 1
+    r.rating = tier + r.quality - 1 + (elite and 2 or 0)
+    if r.rating > p.gear[slot] then
+      p.gear[slot] = r.rating
+      r.equipped = true
+    else
+      p.ore = p.ore + r.quality
+      r.ore = r.ore + r.quality
+    end
+    if stage == p.stage and stage < #G.maps then
+      p.stage = stage + 1
+    end
+    if stage == #G.maps then
+      p.cleared = true
+    end
+  end
+  return r
+end
+return G

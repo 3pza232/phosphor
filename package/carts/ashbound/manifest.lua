@@ -1,0 +1,25 @@
+return {
+  id = "ashbound",
+  entry = "main.lua",
+  version = "1.0.0",
+  author = "PHOSPHOR",
+  save = true,
+  phos_api = 8,
+  name = { zh = "烬海行者", en = "ASHBOUND" },
+  desc = {
+    zh = "穿过十二座灰烬关隘，猎取铸谱，重燃海上熔炉。",
+    en = "Hunt relics, forge gear and rekindle the sea furnace.",
+  },
+  icon = {
+    ".....y.....",
+    "....yy...w.",
+    "..y.yy..w..",
+    "..yyyy.w...",
+    "..yywwy..y.",
+    ".yywwwwyy..",
+    ".y..ww..y..",
+    "..ww..ww...",
+    "...yyyy....",
+  },
+  icon_colors = { y = { 228, 155, 65 }, w = { 232, 229, 196 } },
+}
