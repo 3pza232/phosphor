@@ -85,6 +85,7 @@ HEADLESS_GATES = [
     ("layer", "图层合成契约（含不建层的零开销）", partial(run_script, "layer_smoke.py")),
     ("ui", "声明式界面契约（组件/焦点/事件/主题；卡带样板）", partial(run_script, "ui_smoke.py")),
     ("scene", "场景栈契约（压栈/冻结世界/音频暂停/出栈恢复）", partial(run_script, "scene_smoke.py")),
+    ("flagship", "五张重点卡带的救援结局、战术和续玩", partial(run_script, "flagship_smoke.py")),
     ("toolkit", "卡带工具层（排行榜/共享词表/数值格式化）", partial(run_script, "toolkit_smoke.py")),
     ("lint", "卡带静态检查（manifest/入口/隐式全局/可玩区/阻塞调用）", partial(run_script, "cart_lint.py")),
     ("packs", "内容包清单校验（--check-packs：出厂 0 error + 坏包退出 2）", partial(run_script, "check_packs_smoke.py")),
