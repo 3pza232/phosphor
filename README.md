@@ -86,7 +86,7 @@ cmake --preset debug            # build-debug/：Debug + 测试目标（assert �
 | `portable_smoke.py` | 绿色免安装契约：在临时 CWD 启动构建产物，验证内容根按 exe 目录解析、`--check-api` 回退、`--root` 覆盖 | `python ../tools/portable_smoke.py` |
 | `check_includes.py` | 依赖铁律门禁：核查 `src/` 的 include 方向（对照 `docs/engine/architecture.md` 第一节）；纯源码检查，不需要构建目录，任意目录可跑 | `python tools/check_includes.py` |
 | `perf_budget.py` | 性能预算报告（非门禁）：逐张出厂卡带采样 update/draw/merge 的 p50/p95/max，按 p95 update 排序并提示超预算的一半；`--json` 输出报告，`--baseline <json>` 对比上一次并标出 p95 update 回归 | `python ../tools/perf_budget.py [--json] [--baseline old.json]` |
-| `run_checks.py` | **一键跑全部门禁并汇总**：默认无头门禁 **14 项**（includes/api/unit/control/draw/layer/ui/scene/toolkit/lint/packs/portable/cart/net），`--gui` 再加开窗门禁（gl/window）。测试逻辑仍在各自脚本里，它只管调度与汇总 | `python ../tools/run_checks.py [--gui] [--json checks.json]` |
+| `run_checks.py` | **一键跑全部门禁并汇总**：默认执行无头检查，具体清单见 `tools/run_checks.py`，`--gui` 再加开窗门禁（gl/window）。测试逻辑仍在各自脚本里，它只管调度与汇总 | `python ../tools/run_checks.py [--gui] [--json checks.json]` |
 | `unit_smoke.py` | 纯逻辑单元测试：跑 `phosphor_tests`（C++，源码在 `tests/`，当前 **141 个用例 / 1626 条断言**），覆盖颜色/文本/配置/色板/主题/存档/UI 布局与焦点等不依赖 GL·Lua 的核心——无窗口无显卡即可跑（需构建时 `-DPHOSPHOR_BUILD_TESTS=ON`，或 `cmake --preset dev`）。单跑时未启用则**跳过**；但 `run_checks.py` 的 `unit` 门禁会检查产物，**缺失即判失败**（跳过不算通过，免得掩盖红灯） | `python ../tools/unit_smoke.py` |
 | `control_test.py` | 控制通道契约：握手 / 单步精确 / 读屏 / 注入 / 热重载 / 退出 | `python ../tools/control_test.py` |
 | `window_smoke.py` | 窗口路径冒烟：菜单→开局→按键→单步 →**实时浸泡**→干净退出（确定性部分全走单步，只有最后几秒实时；需要图形环境） | `python ../tools/window_smoke.py [--seconds 3] [--cart carts/x]` |
@@ -113,7 +113,7 @@ cmake --preset debug            # build-debug/：Debug + 测试目标（assert �
 
 ## 持续集成
 
-`.github/workflows/ci.yml` 在 Windows + MSYS2 MinGW64 上配置、构建、跑单元测试与 14 项无头门禁；
+`.github/workflows/ci.yml` 在 Windows + MSYS2 MinGW64 上配置、构建、跑单元测试与 无头门禁；
 性能预算（`tools/perf_budget.py`）与像素基线（`tools/pixel_golden.py`）作为**非门禁**步骤运行：
 前者附到 job summary 并留 artifact，方便对比某个改动是否让某张卡带突然变慢；后者失败时把
 实际截图留档，供人工判断是回归还是跨机差异。
@@ -161,3 +161,9 @@ cmake --preset debug            # build-debug/：Debug + 测试目标（assert �
 | 演进路线：阶段计划、UI 框架规格、验收指标 | [`docs/engine/roadmap.md`](docs/engine/roadmap.md) |
 
 入口：[`docs/engine/README.md`](docs/engine/README.md)。
+
+## 卡带专项测试
+
+`package/carts/` 只放运行内容。地牢、塔防、炮兵的历史设计稿和专项脚本在
+`tests/carts/<id>/`。用 `PHOS_BUILD_DIR` 指定测试运行包，避免误用旧构建。
+在仓库根运行 `lua tests/carts/life_step.lua` 可对照验证生命游戏的环面演化。

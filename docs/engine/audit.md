@@ -1,3 +1,5 @@
+> 历史记录。文中的检查项、路径和版本只对应当时的构建。当前发布流程见 [release.md](release.md)。
+
 # PHOSPHOR 引擎历史体检
 
 > 以下为阶段性审计记录。当前依赖和组件边界见 [架构规范](architecture.md)，验证命令见 [发布检查](release.md)。

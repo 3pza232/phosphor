@@ -8,7 +8,7 @@
 - 构建产物存在（`phosphor.exe`、`phosphor_tests.exe` 均在指定构建目录中）。
 - `--version` 可读，且当前版本出现在 `CHANGELOG.md`。
 - 工作树干净（`--allow-dirty` 可跳过）。
-- 14 项无头门禁、`--check-api`、`--check-packs --root package`、文本基线、像素基线。
+- 无头门禁、`--check-api`、`--check-packs --root package`、文本基线、像素基线。
 - 性能预算只报告（机器负载会影响绝对值，不作为发布门槛）。
 
 ## 构建矩阵（人工/CI）

@@ -2,11 +2,12 @@
 """性能预算报告：逐张出厂卡带测 update / draw / merge 的耗时分布。
 
 不是门禁（机器负载会影响绝对值），而是回答"这个改动有没有让某张卡带突然变慢"：
-默认跑全部出厂卡带，按 p95 update 排序打印，超过单帧预算的项标出来。
+默认跑全部出厂卡带，按 p95 update 排序打印，超过半帧预算的项标出来。
 
 口径：
 * headless + 控制通道单步驱动（不锁 60Hz、不受显示器影响）；
-* 跳过前 30 帧（加载/首帧编译），每 3 帧采样一次，共 60 个样本；
+* 预热 30 帧，按 START 进入指定对局，再预热 30 帧。total 是同一帧三个阶段之和。
+* 每 3 帧采样一次，共 60 个样本；
 * update/draw 取 state.query 的 cart.update_ms / cart.draw_ms（卡带 update/draw 的实测耗时），
   merge 取 merge_ms（未建层时为 0）。
 
@@ -20,7 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import statistics
+from tempfile import TemporaryDirectory
 import sys
 from pathlib import Path
 
@@ -42,18 +43,29 @@ def percentile(values: list[float], ratio: float) -> float:
     return ordered[index]
 
 
+# 进入有标题或选项菜单的对局，避免把菜单空转当作玩法开销。
+START = {"towerdef": ("a", "space"), "worms": ("up", "start"),
+         "beyond-horizon": ("a",), "xiangqi": ("start",)}
+
+
 def measure(cart: str) -> dict:
-    samples = {"update": [], "draw": [], "merge": []}
+    samples = {"update": [], "draw": [], "merge": [], "total": []}
     label = Path(cart).name
-    with Host(cart=cart, headless=True, extra=("--seed", "1")) as host:
+    with TemporaryDirectory() as tmp, Host(
+            cart=cart, headless=True, extra=("--seed", "1", "--save-dir", tmp,
+                                            "--recent", str(Path(tmp) / "recent.txt"))) as host:
+        host.step(WARMUP_FRAMES)
+        for key in START.get(label, ()):
+            host.key(key)
         host.step(WARMUP_FRAMES)
         for _ in range(SAMPLES):
             host.step(SAMPLE_EVERY)
             state = host.state()
-            info = state.get("cart") or {}
-            samples["update"].append(float(info.get("update_ms", 0.0)))
-            samples["draw"].append(float(info.get("draw_ms", 0.0)))
-            samples["merge"].append(float(state.get("merge_ms", 0.0)))
+            info = state["cart"]
+            for stage in ("update", "draw"):
+                samples[stage].append(float(info[stage + "_ms"]))
+            samples["merge"].append(float(state["merge_ms"]))
+            samples["total"].append(sum(samples[k][-1] for k in ("update", "draw", "merge")))
     result = {"cart": label}
     for key, values in samples.items():
         result[key] = {
@@ -75,7 +87,7 @@ def main() -> int:
     report, _ = reporter("perf budget")
     carts: list[str]
     if args.cart:
-        carts = [args.cart]
+        carts = [args.cart if Path(args.cart).is_dir() else str(Path("carts") / args.cart)]
     else:
         carts = sorted(str(p) for p in Path("carts").iterdir() if (p / "manifest.lua").is_file())
     if not carts:
@@ -87,13 +99,13 @@ def main() -> int:
         try:
             results.append(measure(cart))
         except Exception as error:  # noqa: BLE001 单卡失败不该毁掉整份报告
-            print(f"  FAIL {cart}: {error}")
+            print(f"  FAIL {cart}: {error}", file=sys.stderr)
             continue
 
     results.sort(key=lambda item: item["update"]["p95"], reverse=True)
     warnings = []
     for item in results:
-        if item["update"]["p95"] > BUDGET_MS * WARN_RATIO:
+        if item["total"]["p95"] > BUDGET_MS * WARN_RATIO:
             warnings.append(item["cart"])
 
     baseline = {}
@@ -108,14 +120,14 @@ def main() -> int:
         # JSON 是给脚本/对比工具消费的：不混入 reporter 的 ok/汇总行
         print(json.dumps({"budget_ms": round(BUDGET_MS, 3), "warnings": warnings,
                           "carts": results}, ensure_ascii=False, indent=1))
-        return 0 if results else 1
+        return 0 if len(results) == len(carts) else 1
     else:
         print(f"{'cart':12} {'update p50':>10} {'p95':>7} {'max':>7} "
-              f"{'draw p95':>8} {'merge p95':>9}")
+              f"{'draw p95':>8} {'merge p95':>9} {'total p95':>9}")
         for item in results:
             print(f"{item['cart']:12} {item['update']['p50']:10.2f} {item['update']['p95']:7.2f} "
                   f"{item['update']['max']:7.2f} {item['draw']['p95']:8.2f} "
-                  f"{item['merge']['p95']:9.2f}")
+                  f"{item['merge']['p95']:9.2f} {item['total']['p95']:9.2f}")
         regressions = []
         if baseline:
             print()
@@ -135,8 +147,8 @@ def main() -> int:
         if warnings:
             print("超过提示线：" + ", ".join(warnings))
         else:
-            print("全部卡带 p95 update 均在提示线内")
-    report.check(bool(results), f"完成 {len(results)} 张卡带的采样")
+            print("全部卡带 p95 total 均在提示线内")
+    report.check(len(results) == len(carts), f"完成 {len(results)} 张卡带的采样")
     return report.finish()
 
 

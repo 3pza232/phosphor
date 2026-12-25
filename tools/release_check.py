@@ -17,6 +17,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from package_release import source_version
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 
@@ -60,7 +62,7 @@ def main() -> int:
         return 1
 
     version = run([str(exe), "--version"], cwd=build).stdout.strip()
-    step("--version 可读", version.startswith("PHOSPHOR "), version)
+    step("构建与源码版本一致", version == "PHOSPHOR " + source_version(), version)
 
     changelog = REPO / "CHANGELOG.md"
     step("CHANGELOG 存在且提到当前版本",
@@ -73,7 +75,7 @@ def main() -> int:
              status.splitlines()[0] if status else "clean")
 
     checks = [
-        ("门禁 14 项", [sys.executable, str(HERE / "run_checks.py")]),
+        ("无头门禁", [sys.executable, str(HERE / "run_checks.py")]),
         ("API 一致性", [str(exe), "--check-api"]),
         ("内容包校验", [str(exe), "--check-packs", "--root", str(REPO / "package")]),
         ("文本基线", [sys.executable, str(HERE / "shell_golden.py")]),
