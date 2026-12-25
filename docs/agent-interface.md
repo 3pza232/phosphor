@@ -134,8 +134,8 @@ phosphor --pack carts/snake --json
 | `input.clear` | — | 释放全部注入按键 |
 | `time.step` | `frames`(默认 1) | 进入单步模式并推进 N 个逻辑帧，**推进完毕后**才回包（确定性同步点）。窗口模式下同样精确：推进只由本命令驱动，与显示器刷新节奏无关 |
 | `time.resume` | — | 退出单步模式，恢复实时推进 |
-| `save.export` | — | 当前卡带的磁带码（十六进制文本） |
-| `save.import` | `code` | 用磁带码恢复当前卡带的存档（整份替换），返回条目数 |
+| `save.export` | — | 当前槽的 v2 磁带码（十六进制，含卡带 ID 与类型信息） |
+| `save.import` | `code` | 整份替换当前槽并返回条目数。接受同卡带的 v2 码和旧版纯文本码 |
 | `cart.load` | `path` | 加载卡带（目录或 `.phos`） |
 | `cart.reload` | — | 热重载当前卡带（改完代码立即生效） |
 | `cart.eject` | — | 弹出卡带，回到系统界面 |
