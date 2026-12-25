@@ -1,5 +1,5 @@
 -- main.lua —— 入口：把输入翻成"意图"、用**摄像机**跟随玩家取景。规则全在 game.lua。
--- 颜色一律取自主题色板（phos.color.*），不写死色值——换主题即换配色。
+-- 营养区用金色，玩家与危险目标用冷暖色区分。
 local Game = require("game")
 local Panel = require("panel")
 
@@ -23,8 +23,9 @@ local frame_dt = 1 / 60
 local function clamp(v, lo, hi) return v < lo and lo or (v > hi and hi or v) end
 local function approach(cur, target, k, dt) return cur + (target - cur) * (1 - math.exp(-k * dt)) end
 
-local function new_game()
-  game = Game.new(rng)
+local function new_game(endless)
+  view_scale=nil
+  game = Game.new(rng,endless)
 end
 
 local board              -- 最高分排行榜（引擎负责排序/截断/存档键）
@@ -74,8 +75,13 @@ function update(dt)
   frame_dt = dt
   settle()   -- 主动退出也算结算：不必等到死亡，分数刷新即记下
 
+  if phos.input.pressed("y") and (game.time < 8 or not game.alive) then
+    if game.alive then game.endless=not game.endless else new_game(not game.endless) end
+    phos.audio.beep(260,.19,{wave="triangle",sweep=510,volume=.18})
+    return
+  end
   if not game.alive then
-    if phos.input.pressed("a") then new_game(); phos.audio.beep(520, 0.06) end
+    if phos.input.pressed("a") then new_game(game.endless); phos.audio.beep(520, 0.06) end
     return
   end
 
@@ -83,18 +89,22 @@ function update(dt)
   local dy = (phos.input.down("down") and 1 or 0) - (phos.input.down("up") and 1 or 0)
   game:steer(dx, dy)
 
-  if phos.input.pressed("x") then                 -- X：分裂（静止时无效）
-    game:split()
-    phos.audio.beep(720, 0.05, { wave = "triangle", volume = 0.16 })
+  if phos.input.pressed("x") and game:split() then
+    phos.audio.beep(720,.12,{wave="triangle",sweep=280,volume=.16})
   end
-  if phos.input.down("z") then                     -- Z：按住吐食
-    game:eject(dt)
-    phos.audio.beep(360, 0.03, { volume = 0.08 })
+  if phos.input.down("z") and game:eject() then
+    phos.audio.beep(360,.06,{wave="sine",volume=.13,sweep=190})
   end
-
+  local dash=phos.input.pressed("c")
+  if dash or phos.input.pressed("space") then
+    local ok=game:ability(dash)
+    phos.audio.beep(ok and 265 or 120,.21,{wave="triangle",volume=.16,sweep=ok and 780 or 80})
+  end
   local ev = game:update(dt)
-  if ev.eat then phos.audio.beep(900, 0.03, { volume = 0.10 }) end
-  if ev.kill then phos.audio.beep(680, 0.09, { volume = 0.16, wave = "square" }) end
+  if ev.bloom then phos.audio.note("A4",{wave="sine",dur=.48,volume=.16}) end
+  if ev.eat then phos.audio.beep(540+game.eaten%5*75,.085,{wave="sine",sweep=930,volume=.14}) end
+  if ev.kill then phos.audio.beep(430,.15,{volume=.18,wave="triangle",sweep=850}) end
+  if ev.won then phos.audio.note("D5",{wave="triangle",dur=.7,volume=.18}) end
   if ev.spike then phos.audio.beep(520, 0.14, { wave = "square", volume = 0.18, sweep = 900 }) end
   if ev.lost then phos.audio.beep(300, 0.12, { wave = "saw", volume = 0.14 }) end
   if ev.player_died then
@@ -104,8 +114,7 @@ end
 
 -- 画一颗球：填充 + 一圈描边（edge）。描边让**紧挨在一起的分身也能分出彼此的分界**
 local function draw_blob(S, px, py, cam_x, cam_y, scale, pw, ph, b, fill, edge)
-  local ir = edge and math.max(b.r * 0.55, b.r - scale) or b.r   -- 描边厚约 1 屏幕格，但不超半径 45%
-  local ir2 = ir > 0 and ir * ir or -1
+  local ir2 = math.max(b.r*.65,b.r-scale*.6)^2
   local sx0 = math.max(0, math.floor((b.x - b.r - cam_x) / scale))
   local sx1 = math.min(pw - 1, math.ceil((b.x + b.r - cam_x) / scale))
   local sy0 = math.max(0, math.floor((b.y - b.r - cam_y) / scale))
@@ -116,9 +125,16 @@ local function draw_blob(S, px, py, cam_x, cam_y, scale, pw, ph, b, fill, edge)
       local wx = cam_x + (sx + 0.5) * scale
       local dx, dy = wx - b.x, wy - b.y
       local d2 = dx * dx + dy * dy
-      if d2 <= b.r * b.r then
-        local ch = (edge and d2 > ir2) and edge or fill
-        S.put(px + sx, py + sy, "\u{2588}", ch)   -- 全块
+      local mask=0
+      for n=0,3 do
+        local ox=dx+(n%2-.5)*scale*.5
+        local oy=dy+(n//2-.5)*scale*.5
+        if ox*ox+oy*oy<=b.r*b.r then mask=mask | (1<<n) end
+      end
+      if mask>0 then
+        local shine=(dx+b.r*.32)^2+(dy+b.r*.38)^2 < (b.r*.28)^2
+        local col=shine and phos.color.white or d2>ir2 and edge or fill
+        S.put(px+sx,py+sy,phos.screen.quadrant(mask),col)
       end
     end
   end
@@ -132,7 +148,7 @@ function draw()
 
   -- 相机的视距由**总质量**（等价半径）决定：分裂成两半时总质量不变 → 视角也不变；
   -- 只有真正吃大/变小才拉远/拉近，而且用指数逼近做成**平滑**变化
-  local target = clamp(1 + st.size / 8, 1, 4)
+  local target = clamp(.64 + st.size / 8, .86, 4)
   if not view_scale then view_scale, cam_wx, cam_wy = target, st.px, st.py end
   view_scale = approach(view_scale, target, 2.5, frame_dt)
   cam_wx = approach(cam_wx, st.px, 8, frame_dt)
@@ -147,7 +163,8 @@ function draw()
   local function to_sx(wx) return math.floor((wx - cam_x) / scale) end
   local function to_sy(wy) return math.floor((wy - cam_y) / scale) end
 
-  S.clear()   -- 空格 + 色板默认底（随主题）
+  local sea, amber = C.rgb(8,18,27), C.rgb(247,188,86)
+  S.clear(C.white,sea)
 
   -- 底纹：随世界走的稀疏点阵（世界坐标 5 的倍数）。**只画在世界里**——
   -- 相机可能越界看到"外面"，那里不该有点
@@ -163,11 +180,22 @@ function draw()
     end
   end
 
+  local function ring(x,y,r,col)
+    for i=1,32 do
+      local a=i*math.pi/16 + game.time*.24
+      local sx,sy=to_sx(x+math.cos(a)*r),to_sy(y+math.sin(a)*r)
+      if sx>=0 and sx<pw and sy>=0 and sy<ph then S.put(px+sx,py+sy,".",col) end
+    end
+  end
+  local tide = game.tide
+  ring(tide.x,tide.y,12+math.sin(game.time*3),amber)
+  if game.pull>0 then
+    for _,c in ipairs(game:player_cells()) do ring(c.x,c.y,14*(game.pull*2%1),C.cyan) end
+  end
   for _, f in ipairs(game.food) do
     local sx, sy = to_sx(f.x), to_sy(f.y)
     if sx >= 0 and sx < pw and sy >= 0 and sy < ph then
-      -- 吐出的食物：实心小球（●）；场上的普通食物：空心小圆（o）
-      S.put(px + sx, py + sy, f.ej and "\u{25CF}" or "o", C.green)
+      S.put(px+sx,py+sy,f.gold and "*" or f.ej and "O" or "o",f.gold and amber or C.green)
     end
   end
 
@@ -183,7 +211,11 @@ function draw()
       for sx = sx0, sx1 do
         local wx = cam_x + (sx + 0.5) * scale
         local dx, dy = wx - s.x, wy - s.y
-        if dx * dx + dy * dy <= SR * SR then S.put(px + sx, py + sy, "*", C.orange) end
+        local d=math.sqrt(dx*dx+dy*dy)
+        if d<=SR then
+          local ch=d<scale*.6 and "!" or d>SR-scale and "+" or "."
+          S.put(px+sx,py+sy,ch,C.orange,C.rgb(55,30,28))
+        end
       end
     end
   end
@@ -209,7 +241,12 @@ function draw()
   for i = #blobs, 1, -1 do
     local b = blobs[i]
     local col = (b.role == "player") and C.cyan or ai_colors[(b.hue - 1) % #ai_colors + 1]
-    draw_blob(S, px, py, cam_x, cam_y, scale, pw, ph, b, col, C.black)
+    local edge = b.role=="player" and (game.dash>0 and C.white or C.rgb(32,140,164)) or C.rgb(107,72,79)
+    draw_blob(S, px, py, cam_x, cam_y, scale, pw, ph, b, col, edge)
+    if b.r/scale < .68 then
+      local i,j=to_sx(b.x),to_sy(b.y)
+      if i>=0 and i<pw and j>=0 and j<ph then S.put(px+i,py+j,"O",col,sea) end
+    end
   end
 
   -- 玩家标记：标在**最大**的那个细胞上方；全灭后立即消失
@@ -224,20 +261,27 @@ function draw()
   local board = game:leaderboard()
   local rank, total = 1, #board
   for i, e in ipairs(board) do if e.owner == "p" then rank = i break end end
-  S.print(px + 1, py, string.format("%s %d   %s %.1fs   #%d/%d   %s %d   (%d,%d)",
-          t.score, math.floor(st.size * 20), t.time, st.time, rank, total,
-          t.cells, st.cells, math.floor(st.px), math.floor(st.py)), C.white)
-
+  local band=C.rgb(21,40,49)
+  S.fill(px,py,pw,1," ",C.white,band)
+  local clock=game.endless and ("+"..math.floor(game.time)) or tostring(math.max(0,math.ceil(Game.ROUND-game.time)))
+  S.print(px+1,py,string.format("%s %d   %ss   #%d/%d   %s %d   (%d,%d)",
+    t.score,math.floor(st.size*20),clock,rank,total,t.cells,st.cells,math.floor(st.px),math.floor(st.py)),C.white)
+  local offx,offy=math.floor(tide.x-st.px),math.floor(tide.y-st.py)
+  local bar=math.floor(game.energy/10)
+  S.fill(px,py+ph-1,pw,1," ",C.white,band)
+  S.print(px+1,py+ph-1,"["..string.rep("#",bar)..string.rep(".",10-bar).."] "..math.floor(game.energy),C.cyan)
+  S.print(px+21,py+ph-1,string.format("* %02ds  X%+d  Y%+d",math.ceil(tide.left),offx,offy),amber)
   if not game.alive then
-    -- 阵亡浮窗：整块铺**实底**（取主题色板里的灰，随主题），连边框那圈一起盖住
-    local bw, bh = 22, 5
-    local sw, sh = S.size()
-    local bx, by = math.floor((sw - bw) / 2), math.floor((sh - bh) / 2)
-    local r = phos.ui.region(bx, by, bw, bh)
-    r:clear(C.white, C.dark_gray)
+    local bw,bh=38,9
+    local bx,by=px+(pw-bw)//2,py+(ph-bh)//2
+    local r=phos.ui.region(bx,by,bw,bh)
+    r:clear(C.white,band)
     r:frame("")
-    phos.ui.center_text(by + 1, st.won and t.won or t.over)
-    phos.ui.center_text(by + 3, string.format(t.again, phos.input.key_name("a")))
+    local title=st.won and t.won or game.finished and phos.lang.pick({zh="时间到",en="TIME UP"}) or t.over
+    r:print(3,2,title,amber)
+    r:print(3,4,string.format("%s %d    %.1fs",t.score,st.score,st.time),C.white)
+    r:print(3,6,string.format(t.again,phos.input.key_name("a")).."   "..phos.input.key_name("y")..
+      phos.lang.pick({zh=" 换模式",en=" MODE"}),C.cyan)
   end
 
   Panel.draw(game, cart, best_score())

@@ -23,6 +23,8 @@ local function minimap(game)
   local map = phos.ui.region(1, MAP_TOP, mw, mh, { surface = "panel" })
   map:frame("")
   local iw, ih = mw - 2, mh - 2
+  map:put(1+math.floor(game.tide.x/game.WORLD_W*(iw-1)+.5),
+    1+math.floor(game.tide.y/game.WORLD_H*(ih-1)+.5),"*",C.yellow)
   for _, b in ipairs(game.blobs) do
     local mx = 1 + math.floor(b.x / game.WORLD_W * (iw - 1) + 0.5)
     local my = 1 + math.floor(b.y / game.WORLD_H * (ih - 1) + 0.5)
@@ -45,7 +47,7 @@ function Panel.draw(game, cart, best)
     { kind = "text", text = cart.name, accent = true },
     { kind = "divider", fg = "dark_gray" },
     { kind = "spacer", height = 1 },
-    { kind = "text", text = t.rank, dim = true },
+    { kind = "text", text = t.rank, fg = "gray" },
   }
   for i = 1, RANK_MAX do
     local e = listed[i]
@@ -63,14 +65,23 @@ function Panel.draw(game, cart, best)
     end
   end
   rows[#rows + 1] = { kind = "spacer", height = 1 }
-  rows[#rows + 1] = { kind = "text", text = t.map, dim = true }
+  rows[#rows + 1] = { kind = "text", text = t.map, fg = "gray" }
   rows[#rows + 1] = { kind = "spacer", height = MAP_H }  -- 小地图预留区（下面自绘）
   rows[#rows + 1] = { kind = "spacer", grow = 1 }
-  rows[#rows + 1] = { kind = "text", text = t.best, dim = true }
+  local function tip(k,zh,en)
+    local label=phos.lang.pick({zh=zh,en=en})
+    rows[#rows+1]={kind="text",text=(k and phos.input.key_name(k).." " or "")..label,fg="cyan"}
+  end
+  tip(nil,"* 营养潮","* BLOOM")
+  tip("c","移动冲刺 50","DASH 50")
+  tip("space","吸附 50","PULL 50")
+  if game.time<8 or not game.alive then tip("y","切换模式","MODE") end
+  tip(nil,game.endless and "无尽生存" or "限时争第一",game.endless and "ENDLESS" or "TIMED RACE")
+  rows[#rows + 1] = { kind = "text", text = t.best, fg = "gray" }
   rows[#rows + 1] = { kind = "text", text = tostring(best), fg = "orange" }
-  rows[#rows + 1] = { kind = "text", text = t.move, dim = true }
-  rows[#rows + 1] = { kind = "text", text = string.format(t.z, phos.input.key_name("z")), dim = true }
-  rows[#rows + 1] = { kind = "text", text = string.format(t.x, phos.input.key_name("x")), dim = true }
+  rows[#rows + 1] = { kind = "text", text = t.move, fg = "gray" }
+  rows[#rows + 1] = { kind = "text", text = string.format(t.z, phos.input.key_name("z")), fg = "gray" }
+  rows[#rows + 1] = { kind = "text", text = string.format(t.x, phos.input.key_name("x")), fg = "gray" }
 
   phos.ui.render{
     screen = "panel",

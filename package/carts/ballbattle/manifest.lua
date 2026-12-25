@@ -4,8 +4,8 @@ return {
   author = "PZA",
   version = "1.0.0",
   desc = {
-    zh = "球球大作战：吃掉食物与小球长大，别被更大的球吞掉；活到最后就是最强。",
-    en = "Blob Battle: eat pellets and smaller blobs to grow. Don't get swallowed. Last one standing wins.",
+    zh = "追逐金色营养潮，冲刺、吸附或分裂扑击。两分钟争夺体格榜首，也可切换无尽生存。",
+    en = "Chase golden blooms, dash or pull food. Lead the mass race at two minutes or play endless survival.",
   },
   entry = "main.lua",
   sidebar = { w = 20 },   -- 右栏：排行榜与存活时间

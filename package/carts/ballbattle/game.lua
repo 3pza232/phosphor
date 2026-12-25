@@ -53,10 +53,47 @@ local function clamp_center(b, w, h)
   if b.y < 0 then b.y = 0 elseif b.y > h then b.y = h end
 end
 
-function Game.new(rand)
+Game.ROUND = 120
+Game.BLOOM_PERIOD = 15
+
+-- 潮汐区逐轮刷新。补充普通食物时保持场上总量下限。
+function Game:bloom()
+  for i=#self.food,1,-1 do
+    if self.food[i].gold then table.remove(self.food,i) end
+  end
+  local x,y = self:centroid()
+  local angle = self.rand()*math.pi*2
+  local distance = self.time==0 and 18 or 46
+  local cx = math.max(16,math.min(Game.WORLD_W-16,x+distance*math.cos(angle)))
+  local cy = math.max(16,math.min(Game.WORLD_H-16,y+distance*math.sin(angle)))
+  self.tide = {x=cx, y=cy, left=Game.BLOOM_PERIOD}
+  for n=1,12 do
+    local a = n*2.4
+    local r = 3*math.sqrt(n)
+    self.food[#self.food+1]={x=cx+math.cos(a)*r,y=cy+math.sin(a)*r,
+      vx=0,vy=0,m=.85,gold=true}
+  end
+end
+
+function Game:ability(dash)
+  if self.energy < 50 or (dash and self.dash>0) or (not dash and self.pull>0) then return false end
+  if dash then
+    local d=hypot(self.dirx,self.diry)
+    if d<.01 then return false end
+    self.dash, self.dx, self.dy = .4, self.dirx/d, self.diry/d
+  else
+    self.pull = 2
+  end
+  self.energy=self.energy-50
+  return true
+end
+
+function Game.new(rand, endless)
   local self = setmetatable({}, Game)
   self.rand = rand or function() return 0.5 end
   self.time = 0
+  self.endless = endless or false
+  self.energy, self.dash, self.pull = 100, 0, 0
   self.alive = true
   self.won = false
   self.eaten = 0
@@ -74,6 +111,7 @@ function Game.new(rand)
   for _ = 1, START_AI do self:spawn_ai() end
   for _ = 1, FOOD_COUNT do self:drop_food() end
   for _ = 1, SPIKE_COUNT do self:spawn_spike() end
+  self:bloom()
   return self
 end
 
@@ -120,7 +158,7 @@ function Game:leaderboard()
     end
     e.m = e.m + b.r * b.r
   end
-  table.sort(order, function(x, y) return x.m > y.m end)
+  table.sort(order, function(x,y) return x.m > y.m or (x.m == y.m and x.owner < y.owner) end)
   return order
 end
 
@@ -145,7 +183,7 @@ function Game:spawn_spike()
 end
 
 function Game:spawn_ai()
-  local px, py = Game.WORLD_W / 2, Game.WORLD_H / 2
+  local px, py = self:centroid()
   local bx, by
   for _ = 1, 20 do
     bx, by = self.rand(6, Game.WORLD_W - 6), self.rand(6, Game.WORLD_H - 6)
@@ -195,16 +233,15 @@ end
 function Game:split()                       -- 玩家 X：朝行进方向
   local dl = hypot(self.dirx, self.diry)
   if dl < 0.01 then return end
-  self:split_owner("p", self.dirx / dl, self.diry / dl)
+  return self:split_owner("p", self.dirx / dl, self.diry / dl) > 0
 end
 
 -- 通用：owner 从每颗够大的细胞朝 (ux,uy) 吐一颗食物
-function Game:eject_owner(owner, ux, uy, dt)
-  self.eject_t = self.eject_t - dt
-  if self.eject_t > 0 then return end
-  self.eject_t = EJECT_INTERVAL
+function Game:eject_owner(owner, ux, uy)
+  local fired = false
   for _, c in ipairs(self:owner_cells(owner)) do
     if c.r >= EJECT_MIN then
+      fired = true
       c.r = math.sqrt(math.max(0.01, c.r * c.r - EJECT_COST))
       self.food[#self.food + 1] = {
         x = c.x + ux * (c.r + 1.1), y = c.y + uy * (c.r + 1.1),
@@ -213,12 +250,15 @@ function Game:eject_owner(owner, ux, uy, dt)
       }
     end
   end
+  return fired
 end
 
-function Game:eject(dt)
+function Game:eject()
   local dl = hypot(self.dirx, self.diry)
-  if dl < 0.01 then return end
-  self:eject_owner("p", self.dirx / dl, self.diry / dl, dt)
+  if dl < 0.01 or self.eject_t > 0 then return false end
+  if not self:eject_owner("p", self.dirx / dl, self.diry / dl) then return false end
+  self.eject_t = EJECT_INTERVAL
+  return true
 end
 
 -- ── 敌人 AI：局势驱动 ─────────────────────────────────────────
@@ -258,7 +298,7 @@ function Game:think_ai(b, dt)
     if near_threat > 0 and near_threat < AI_EJECT_THREAT and b.ej_cd <= 0 and b.r >= EJECT_MIN then
       local dl = hypot(flee_x, flee_y)
       if dl > 0.001 then
-        self:eject_owner(b.owner, flee_x / dl, flee_y / dl, 999)  -- 冷却由 ej_cd 控制
+        self:eject_owner(b.owner, -flee_x / dl, -flee_y / dl)  -- 冷却由 ej_cd 控制
       end
       b.ej_cd = AI_EJECT_CD
     end
@@ -272,8 +312,26 @@ function Game:think_ai(b, dt)
       if dl > 0.01 then self:split_owner(b.owner, dx / dl, dy / dl) end
       b.atk_cd = AI_SPLIT_CD
     end
-  elseif hypot(b.tx - b.x, b.ty - b.y) < 3 then
-    b.tx, b.ty = self.rand(2, Game.WORLD_W - 2), self.rand(2, Game.WORLD_H - 2)
+  else
+    -- 机会主义觅食。大球绕开刺球，追击或逃跑时才愿意冒险穿越。
+    local best, target = 20
+    for _,f in ipairs(self.food) do
+      local d=hypot(f.x-b.x, f.y-b.y)
+      local cost=d/(f.gold and 1.7 or 1)
+      if cost<best then best,target=cost,f end
+    end
+    if target then b.tx,b.ty=target.x,target.y
+    elseif hypot(b.tx-b.x,b.ty-b.y)<3 then
+      b.tx,b.ty=self.rand(2,Game.WORLD_W-2),self.rand(2,Game.WORLD_H-2)
+    end
+    if b.r>=SPIKE_MIN then
+      for _,s in ipairs(self.spikes) do
+        if hypot(s.x-b.x,s.y-b.y)<b.r+SPIKE_R+3 then
+          b.tx,b.ty=2*b.x-s.x,2*b.y-s.y
+          break
+        end
+      end
+    end
   end
 end
 
@@ -321,9 +379,14 @@ function Game:update(dt)
   local events = {}
   local W, H = Game.WORLD_W, Game.WORLD_H
 
+  self.eject_t = math.max(0,self.eject_t-dt)
+  self.energy = math.min(100,self.energy+dt*4)
+  self.tide.left = self.tide.left-dt
+  if self.tide.left<=0 then self:bloom(); events.bloom=true end
+
   -- 出球 / 补刺球
   self.ai_timer = self.ai_timer - dt
-  if self.ai_timer <= 0 then
+  if self.ai_timer <= 0 and (self.endless or self.time < Game.ROUND-30) then
     self.ai_timer = AI_SPAWN_EVERY
     local ais = 0
     for _, b in ipairs(self.blobs) do if b.role == "ai" then ais = ais + 1 end end
@@ -337,7 +400,9 @@ function Game:update(dt)
   if dl > 0 then ux, uy = self.dirx / dl, self.diry / dl end
   for _, b in ipairs(self.blobs) do
     if b.role == "player" then
-      if dl > 0 then move_cell(b, ux, uy, dt, W, H) else b.vx, b.vy = 0, 0 end
+      if self.dash>0 then
+        move_cell(b,self.dx*2.6,self.dy*2.6,dt,W,H)
+      elseif dl > 0 then move_cell(b, ux, uy, dt, W, H) else b.vx, b.vy = 0, 0 end
       if b.boost_t > 0 then
         b.boost_t = math.max(0, b.boost_t - dt)
         local f = b.boost_t / BOOST_TIME
@@ -362,6 +427,23 @@ function Game:update(dt)
     end
   end
 
+  self.dash=math.max(0,self.dash-dt)
+  if self.pull>0 then
+    self.pull=math.max(0,self.pull-dt)
+    local cells=self:player_cells()
+    for _,f in ipairs(self.food) do
+      local best,target=14
+      for _,c in ipairs(cells) do
+        local d=hypot(c.x-f.x,c.y-f.y)
+        if d<best then best,target=d,c end
+      end
+      if target then
+        local k=math.min(1,dt*4)
+        f.x,f.y=f.x+(target.x-f.x)*k,f.y+(target.y-f.y)*k
+      end
+    end
+  end
+
   -- 食物与刺球：吐出的会飞、会减速（动态）
   for _, f in ipairs(self.food) do
     if f.vx ~= 0 or f.vy ~= 0 then
@@ -383,7 +465,11 @@ function Game:update(dt)
       if hypot(f.x - b.x, f.y - b.y) < b.r + FOOD_R then
         b.r = math.sqrt(b.r * b.r + (f.m or FOOD_GAIN))
         table.remove(self.food, i)
-        if b.role == "player" then self.eaten = self.eaten + 1; events.eat = true end
+        if b.role == "player" then
+          self.eaten = self.eaten + 1
+          if not f.ej then self.energy=math.min(100,self.energy+(f.gold and 5 or 2)) end
+          events.eat = true
+        end
         break
       end
     end
@@ -401,7 +487,7 @@ function Game:update(dt)
         local dx, dy = b.vx, b.vy
         local dl = hypot(dx, dy)
         if dl < 0.01 then dx, dy, dl = 1, 0, 1 end
-        self:split_cell(b, dx / dl, dy / dl)     -- 只分裂**吃下它的那颗球**，不牵连其它分身
+        if #self:owner_cells(b.owner)<Game.MAX_CELLS then self:split_cell(b, dx/dl, dy/dl) end
         self.bursts[#self.bursts + 1] = { x = s.x, y = s.y, t = 0.4 }
         if b.role == "player" then events.spike = true end
         break
@@ -430,9 +516,9 @@ function Game:update(dt)
             removed[si] = true
             if small.role == "player" then
               events.lost = true                       -- 掉了一个分身
-            else
+            elseif big.role == "player" then
               events.kill = true
-              if big.role == "player" then self.eaten = self.eaten + 1 end
+              self.eaten = self.eaten + 1
             end
           end
         end
@@ -455,7 +541,12 @@ function Game:update(dt)
 
   local ais = 0
   for _, b in ipairs(self.blobs) do if b.role == "ai" then ais = ais + 1 end end
-  if ais == 0 and self.alive then self.won = true; events.won = true end
+  if self.alive and not self.endless and (ais==0 or self.time >= Game.ROUND) then
+    self.finished = true
+    self.alive = false
+    self.won = self:leaderboard()[1].owner == "p"
+    events.won = self.won
+  end
 
   return events
 end
@@ -470,6 +561,7 @@ end
 function Game:status()
   local cx, cy = self:centroid()
   return {
+    energy=self.energy, dash=self.dash, pull=self.pull, tide=self.tide, endless=self.endless,
     alive = self.alive, won = self.won, time = self.time, eaten = self.eaten,
     size = math.sqrt(self:mass()), cells = #self:player_cells(),
     px = cx, py = cy, world_w = Game.WORLD_W, world_h = Game.WORLD_H,
