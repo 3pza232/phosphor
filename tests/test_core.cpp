@@ -1180,6 +1180,9 @@ TEST(text_wrap_by_display_width) {
     CHECK_EQ(one[0], std::string("..."));
 
     CHECK(wrap("", 3).empty());
+    CHECK_EQ(wrap("宽字", 1, 3).size(), size_t(2));
+    CHECK_EQ(wrap("宽字", 1).front(), std::string("?"));
+    CHECK_EQ(wrap("abcdef", 2, 1).front(), std::string(".."));
 }
 
 TEST(text_pad_right) {

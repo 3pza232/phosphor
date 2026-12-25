@@ -144,7 +144,14 @@ std::vector<std::string> wrap(std::string_view in, size_t width, size_t max_line
                 ++index;
                 continue;
             }
-            if (used + w > static_cast<int>(width)) break;
+            if (static_cast<size_t>(used + w) > width) {
+                // 单列容器遇到全角字必须推进，否则不限行数的 wrap 会永远停在同一码点。
+                if (used == 0) {
+                    line += '?';
+                    ++index;
+                }
+                break;
+            }
             append_encoded(line, ch);
             used += w;
             ++index;
@@ -153,9 +160,11 @@ std::vector<std::string> wrap(std::string_view in, size_t width, size_t max_line
         const bool truncated = lines.size() + 1 == max_lines && index < codepoints.size();
         if (truncated) {
             // 末行且还有剩余：退到能放下 "..." 的位置，再补省略标记
-            const int keep = static_cast<int>(width) - 3;
-            line = truncate(line, keep < 0 ? 0 : keep);
-            line += "...";
+            if (width <= 3) {
+                line.assign(width, '.');
+            } else {
+                line = truncate(line, static_cast<int>(width - 3)) + "...";
+            }
         }
         lines.push_back(std::move(line));
     }
