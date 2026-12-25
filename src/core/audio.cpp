@@ -577,7 +577,6 @@ bool Audio::advance_pattern() {
             if (pattern.name != name) continue;
             pattern_ = &pattern;
             rows_ = pattern.rows();
-            last_note_.assign(pattern.tracks.size(), std::string());  // 延音不跨乐段
             if (rows_ > 0) return true;
             break;
         }
@@ -600,22 +599,7 @@ void Audio::advance_sequencer(uint32_t frames) {
             const TuneTrack& track = pattern_->tracks[index];
             if (track.steps.empty()) continue;
             const std::string& token = track.steps[static_cast<size_t>(step_) % track.steps.size()];
-            if (token.empty() || token == "-") continue;
-
-            if (token[0] == '=') {
-                // 延音：延续本轨上一个音，时值拉长、力度略降（像按键延续）
-                if (last_note_.size() <= index) continue;
-                const std::string& held = last_note_[index];
-                if (held.empty()) continue;
-                ToneSpec spec;
-                spec.wave = track.custom_wave ? track.wave : tune_.wave;
-                spec.dur = step_dur * 4.0f;
-                spec.volume = kMusicNoteVolume * track.volume * 0.85f;
-                spec.attack = track.attack;
-                spec.release = track.release * 2.0f;
-                spawn_voice_note(held, spec, AudioBus::music);
-                continue;
-            }
+            if (token.empty() || token == "-" || token == "=") continue;
 
             ToneSpec spec;
             spec.volume = kMusicNoteVolume * track.volume;
@@ -628,9 +612,8 @@ void Audio::advance_sequencer(uint32_t frames) {
             }
 
             spec.wave = track.custom_wave ? track.wave : tune_.wave;
-            spec.dur = step_dur * 1.9f;  // 音符略长于一步，形成连音
-            if (last_note_.size() <= index) last_note_.resize(index + 1);
-            last_note_[index] = token;
+            // 一条连音只占一个声部，振荡器相位和包络不在每个等号处重启。
+            spec.dur = step_dur * (track.note_steps(step_, rows_) + .35f);
             spawn_voice_note(token, spec, AudioBus::music);
         }
 

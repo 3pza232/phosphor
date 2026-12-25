@@ -4,7 +4,7 @@
 每个子文件夹 = 一套主机音效。文件夹名就是设置里显示的名字。
 
 现有：
-  default   ARCADE BLIPS：方波电子音，街机厅的短促提示声（出厂默认）
+  default   P-1：触点、弹簧与机箱共振（出厂默认）
   relay     RELAY CLACK：噪声与低频咔哒，机械继电器质感
   soft      SOFT TONES：正弦波为主，起振与释放都更慢
   chip      CHIP BEEP：8 位芯片音（方波、短促、跳脱）

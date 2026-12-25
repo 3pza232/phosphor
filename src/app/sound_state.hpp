@@ -6,7 +6,6 @@
 namespace phos {
 
 class Audio;
-class CartFiles;
 struct ContentLibrary;
 struct SoundPack;
 
@@ -19,12 +18,12 @@ public:
     /// 播放主机事件音（boot / insert / eject / confirm / key / error …）：
     /// 音效包优先用包内音频文件，取不到再回落合成音；两者都走 UI 总线并带事件优先级
     void play_event(const std::string& event, const ContentLibrary& packs,
-                    const CartFiles* asset_gate, Audio& audio);
+                    Audio& audio);
 
-    /// 取（并缓存）事件采样句柄：asset_gate 为空 = 当前没有可读的卡带包资源，
-    /// 与旧 App::sample_handle_for 的 host_.cart_files 判空同一道闸（决定是否真去读盘解码）
+    void play_shelf(Audio& audio);
+
     int sample_handle_for(const SoundPack& pack, const std::string& event,
-                          const std::string& path, const CartFiles* asset_gate, Audio& audio);
+                          const std::string& path, Audio& audio);
 
     /// 音效包切换 / 换卡带时清空解码句柄缓存（旧包句柄随旧包失效）
     void clear_cache() { cache_.clear(); }

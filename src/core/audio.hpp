@@ -52,6 +52,14 @@ struct ToneSpec {
 struct TuneTrack {
     std::string name;
     std::vector<std::string> steps;
+
+    // 短轨在乐段内循环。延音只跟随紧邻的音头，不能越过休止或乐段边界。
+    int note_steps(int row, int rows) const {
+        if (steps.empty() || row < 0 || row >= rows) return 0;
+        int end = row + 1;
+        while (end < rows && steps[static_cast<size_t>(end) % steps.size()] == "=") ++end;
+        return end - row;
+    }
     bool custom_wave = false;      // 是否显式指定波形（否则跟随 Tune::wave）
     Wave wave = Wave::square;
     float volume = 1.0f;           // 相对音量（乘在音符基准音量上）
@@ -276,7 +284,6 @@ private:
     int step_ = 0;
     int rows_ = 0;
     float step_timer_ = 0.0f;
-    std::vector<std::string> last_note_;  // 每轨最近一个音（供 "=" 延音）
 };
 
 /// 音符名（"C4"/"F#3"）→ 频率；非法返回 0

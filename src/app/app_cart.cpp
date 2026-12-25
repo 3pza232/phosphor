@@ -54,6 +54,7 @@ void App::eject_cart() {
         audio_.set_paused(false);              // 保证拔卡音能听到
         audio_.stop_music();
         play_event("eject");
+        if (!shelf_playback_.active()) sound_state_.play_shelf(audio_);
         log::info("cart ejected");
         control_.send_event("cart.ejected", "");
     }

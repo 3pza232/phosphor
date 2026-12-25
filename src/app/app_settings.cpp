@@ -352,7 +352,7 @@ void App::reload_content_packs(Renderer* renderer, Window* window) {
 
 void App::play_event(const std::string& event) {
     // 薄转发：音效包选择、采样缓存与播放编排在 SoundState（见 app/sound_state.hpp）
-    sound_state_.play_event(event, packs_, host_.cart_files, audio_);
+    sound_state_.play_event(event, packs_, audio_);
 }
 
 

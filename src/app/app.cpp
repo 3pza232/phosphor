@@ -225,6 +225,7 @@ void App::end_boot() {
     boot_script_.reset();     // 再销毁开机脚本
     shell_.set_external_boot(false);
     shell_.to_shelf();
+    if (!shelf_playback_.active()) sound_state_.play_shelf(audio_);
 }
 
 void App::tick_playing(float dt) {

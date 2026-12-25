@@ -5,6 +5,7 @@
 #include "harness.hpp"
 
 #include "app/save_catalog.hpp"
+#include "core/audio.hpp"
 #include "core/color.hpp"
 #include "core/composition.hpp"
 #include "core/config.hpp"
@@ -57,6 +58,16 @@ using namespace phos::text;
 namespace {
 
 // ---------------------------------------------------------------- color
+
+TEST(tune_ties_stop_at_rests_and_pattern_end) {
+    phos::TuneTrack track;
+    CHECK_EQ(track.note_steps(0, 8), 0);
+    track.steps = {"=", "-", "D3", "=", "="};
+    CHECK_EQ(track.note_steps(2, 10), 4);
+    CHECK_EQ(track.note_steps(2, 4), 2);
+    CHECK_EQ(track.note_steps(7, 10), 3);
+    CHECK_EQ(track.note_steps(10, 10), 0);
+}
 
 TEST(color_channel_clamp) {
     CHECK_EQ(int(clamp_channel(-1)), 0);
