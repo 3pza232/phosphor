@@ -83,6 +83,7 @@ function World:start_run()
   }
   self.depth = 0
   self.turn = 0
+  self.hood, self.flash = false, 0
   self.alive = true
   self.won = false
   self.won_reported = false
@@ -217,7 +218,32 @@ end
 
 -- ---------- 视野与感知 ----------
 
+-- 遮灯省油且不易惊醒敌人，但已追上来的怪物不会凭空忘记玩家。
+function World:shutter()
+  self.flash = 0
+  self.hood = not self.hood
+  self:recompute_fov()
+  self:advance_tick()
+end
+
+function World:flare()
+  if self.p.fuel < 12 then return false end
+  self.p.fuel = self.p.fuel - 12
+  self.hood, self.flash = false, 3
+  self:recompute_fov()
+  for _, m in ipairs(self.monsters) do
+    if self:visible(m.x, m.y) then
+      m.awake, m.known_x, m.known_y, m.lost = true, self.p.x, self.p.y, 0
+      if m ~= self.warden then m.energy = math.min(0, m.energy) - 150 end
+    end
+  end
+  self:advance_tick()
+  return true
+end
+
 function World:perception()
+  if self.flash > 0 then return 13 end
+  if self.hood then return 3 end
   local r = Fov.radius(self.p.fuel)
   local base = 8
   if r >= 9 then base = base + 2       -- 灯亮：怪物也看得远（§7.3）
@@ -226,7 +252,8 @@ function World:perception()
 end
 
 function World:recompute_fov()
-  self.radius = Fov.radius(self.p.fuel)
+  self.radius = self.flash > 0 and 13 or Fov.radius(self.p.fuel)
+  if self.hood then self.radius = math.min(4, self.radius) end
   self.vis, self.visible_count = Fov.compute(self.map, self.p.x, self.p.y, self.radius)
   self.perception_range = self:perception()
 end
@@ -240,7 +267,9 @@ end
 function World:advance_tick()
   self.turn = self.turn + 1
   self.p.energy = self.p.energy - 100
-  if self.p.fuel > 0 then
+  if self.flash > 0 then
+    self.flash = self.flash - 1
+  elseif self.p.fuel > 0 and (not self.hood or self.turn % 3 == 0) then
     self.p.fuel = self.p.fuel - 1
     if self.p.fuel == 0 then
       self:say(L().lightout, "red")
@@ -370,6 +399,7 @@ function World:move(dx, dy)
     return false
   end
   self.p.x, self.p.y = nx, ny
+  if not self.hood then self:emit("step") end
   local g = self:gold_at(nx, ny)
   if g then
     self.p.gold = self.p.gold + g.amount
@@ -624,7 +654,7 @@ function World:debug()
       x = self.p.x, y = self.p.y, hp = self.p.hp, max_hp = self.p.max_hp,
       atk = Combat.eff_atk(self.p), def = Combat.eff_def(self.p),
       level = self.p.level, xp = self.p.xp, fuel = self.p.fuel,
-      light_radius = self.radius or 0, gold = self.p.gold,
+      hood = self.hood, flash = self.flash, light_radius = self.radius or 0, gold = self.p.gold,
       weapon = self.p.weapon and self.p.weapon.id or "none",
       armor = self.p.armor and self.p.armor.id or "none",
       inv = inv,

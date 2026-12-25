@@ -25,6 +25,8 @@ local Text = {
       { "%s", "拾取脚下物品" },
       { "%s", "背包" },
       { "%s", "下楼（站在 > 上）" },
+      { "%s", "遮灯 / 开灯 · 省油潜行，耗一回合" },
+      { "%s", "闪光 · 12油，迟滞非首领并惊醒" },
       { "%s", "本帮助" },
       { "Esc", "返回卡带架（主机保留）" },
     },
@@ -45,6 +47,8 @@ local Text = {
       { "%s", "pick up item at feet" },
       { "%s", "pack" },
       { "%s", "descend (on >)" },
+      { "%s", "hood: sneak, save fuel (1 turn)" },
+      { "%s", "flare: 12 fuel, delay non-boss" },
       { "%s", "this help" },
       { "Esc", "back to shelf (host)" },
     },
@@ -181,6 +185,19 @@ function update(dt)
     return
   end
 
+  if phos.input.pressed("c") then
+    world:shutter()
+    phos.audio.beep(330, .12, {wave="triangle", sweep=world.hood and 115 or 590, volume=.16})
+    flush()
+    return
+  elseif phos.input.pressed("z") then
+    local ok = world:flare()
+    phos.audio.beep(ok and 880 or 118, ok and .36 or .1, {wave="sine", sweep=170, volume=.19})
+    if ok then phos.audio.beep(200, .19, {wave="noise", volume=.09, release=.17}) end
+    flush()
+    return
+  end
+
   -- 输入 → 意图（一个动作一个回合；每次动作前确认局面仍可玩）
   if in_play() and phos.input.pressed("left") then world:move(-1, 0) end
   if in_play() and phos.input.pressed("right") then world:move(1, 0) end
@@ -201,6 +218,10 @@ local function draw_world(S, C)
   local px, py = S.playfield()
   local ox, oy = px + 2, py + 2
   local map = world.map
+  local keys = phos.input.key_name
+  S.print(px+2, py+1, "  " .. keys("c") .. phos.lang.pick({zh=world.hood and " 开灯" or " 遮灯",
+    en=world.hood and " OPEN" or " HOOD"}) .. "   " .. keys("z") ..
+    phos.lang.pick({zh=" 闪光 -12",en=" FLARE -12"}) .. "  ", world.flash > 0 and C.yellow or C.gray)
 
   for my = 0, map.h - 1 do
     for mx = 0, map.w - 1 do
@@ -214,7 +235,16 @@ local function draw_world(S, C)
         elseif tile == 2 then ch, col = "+", C.orange
         else ch, col = ">", C.cyan end
         if not vis then col = C.dark_gray end          -- 记忆地形：暗灰
-        S.put(ox + mx, oy + my, ch, col)
+        local bg = C.black
+        if vis then
+          local dx, dy = mx - world.p.x, my - world.p.y
+          local k = math.max(0, 1 - math.sqrt(dx*dx + dy*dy) / (world.radius + 1))
+          local v = math.floor(k * (world.flash > 0 and 96 or world.hood and 23 or 51))
+          bg = C.rgb(6+v//2, 12+v, 13+v*2//3)
+          if tile == 0 then col = C.rgb(80+v, 105+v, 91+v)
+          elseif tile == 1 then col = C.rgb(40+v, 60+v, 49+v) end
+        end
+        S.put(ox + mx, oy + my, ch, col, bg)
       end
     end
   end
@@ -352,7 +382,7 @@ local function draw_help(S, C)
   local an = p.armor and phos.lang.pick(p.armor.name) or t.none_a
   r:print(2, y, phos.text.fit(t.equip .. "  " .. wn .. " / " .. an, bw - 4), C.gray); y = y + 2
   r:print(2, y, t.keys_head, C.yellow); y = y + 1
-  local keyargs = { kn("a"), kn("x"), kn("y"), kn("h") }
+  local keyargs = { kn("a"), kn("x"), kn("y"), kn("c"), kn("z"), kn("h") }
   local ai = 1
   for _, row in ipairs(t.keys) do
     local label = row[1]
@@ -379,9 +409,9 @@ end
 function draw()
   local C, S = phos.color, phos.screen
   S.clear()
+  Hud.draw_rules(S, C)
   draw_world(S, C)
   Hud.draw_top(S, C, { cart = cart, world = world })
-  Hud.draw_rules(S, C)
   Hud.draw_log(S, C, { world = world })
   Panel.draw(world, cart)
 

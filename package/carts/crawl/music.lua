@@ -1,43 +1,48 @@
--- music.lua —— 地牢循环 BGM（曲式写法：4 段 + 曲序，DESIGN §13）。
---
--- 基调：低音 triangle 缓慢下行 + 稀疏 square 旋律 + 心跳般 perc。
--- 旋律**逐级进行**（相邻音只差 1~2 度），不做大跳——目标是耐听、不抢戏，
--- 让"回合制探索"的安静留得住。`=` 是延音，把旋律连成有呼吸的线。
--- 每轨都是 16 步，四段对齐循环。
+-- 井底回声 · 每段 16 步。尾段留白后回到主句。
+local function bar(low, inner, high, drums)
+  return {
+    bass = {wave="triangle", volume=.56, attack=.022, release=.16, steps=low},
+    pad = {wave="sine", volume=.29, attack=.07, release=.24, steps=inner},
+    lead = {wave="sine", volume=.36, attack=.018, release=.17, steps=high},
+    perc = {volume=.23, steps=drums},
+  }
+end
 
 return {
-  bpm = 96,
-  wave = "triangle",
-  loop = true,
+  bpm = 70, loop = true,
+  order = {"A","B","C","D","A","F","G","H","E","F","C","B","E","D","G","H"},
   patterns = {
-    A = {
-      lead = { wave = "square", volume = 0.30, release = 0.22,
-               steps = "A4 = C5 = B4 = A4 = G4 = = = E4 = = = =" },
-      bass = { wave = "triangle", volume = 0.70, release = 0.40,
-               steps = "A2 = = = = = = = A2 = = = = = = =" },
-      perc = { volume = 0.45, steps = "K - - - H - - - K - - - H - - -" },
-    },
-    B = {
-      lead = { wave = "square", volume = 0.30, release = 0.22,
-               steps = "G4 = A4 = G4 = F4 = E4 = = = D4 = = = =" },
-      bass = { wave = "triangle", volume = 0.70, release = 0.40,
-               steps = "F2 = = = = = = = F2 = = = = = = =" },
-      perc = { volume = 0.45, steps = "K - - - H - - - K - - - H - - -" },
-    },
-    C = {
-      lead = { wave = "square", volume = 0.30, release = 0.22,
-               steps = "C5 = B4 = A4 = G4 = F4 = E4 = D4 = = =" },
-      bass = { wave = "triangle", volume = 0.70, release = 0.40,
-               steps = "C2 = = = = = = = C2 = = = = = = =" },
-      perc = { volume = 0.45, steps = "K - - - H - - - K - - - H - H -" },
-    },
-    D = {
-      lead = { wave = "square", volume = 0.30, release = 0.24,
-               steps = "E4 = = F4 = = G4 = = A4 = = = = = =" },
-      bass = { wave = "triangle", volume = 0.75, release = 0.45,
-               steps = "E2 = = = = = = = E2 = = = = = = =" },
-      perc = { volume = 0.5, steps = "K - - - H - - - K - - H - H - -" },
-    },
+    A = bar("D2 = = = = = = = = = = = - - - -",
+            "- - - - D3 = = = = = - - D3 = - -",
+            "- - A4 = = = - - - - - E4 = = - -",
+            "- - - - - - H - - - - - - - - -"),
+    B = bar("A2 = = = = = = = = = = = - - - -",
+            "- - - - F3 = = = = = - - F3 = - -",
+            "F4 = - D4 = = = - - - F4 = - - - -",
+            "- - - - - - H - - - - - - - - -"),
+    C = bar("F2 = = = = = = = = = = = - - - -",
+            "- - - - C3 = = = = = - - C3 = - -",
+            "- - - - - - A3 = = = = = C4 = = =",
+            "- - - - - - H - - - - - - - - -"),
+    D = bar("C3 = = = = = = = = = = = - - - -",
+            "- - - - G3 = = = = = - - G3 = - -",
+            "- - E4 = = = - - - - - F4 = = - -",
+            "- - - - - - - - - - - - - - - -"),
+    E = bar("D2 = = = = = = = = = = = - - - -",
+            "- - - - A3 = = = = = - - A3 = - -",
+            "D4 = - E4 = = = - - - D4 = - - - -",
+            "- - - - - - H - - - - - - - - -"),
+    F = bar("G2 = = = = = = = = = = = - - - -",
+            "- - - - D3 = = = = = - - D3 = - -",
+            "- - - - - - A4 = = = = = G4 = = =",
+            "- - - - - - H - - - - - - - - -"),
+    G = bar("A2 = = = = = = = = = = = - - - -",
+            "- - - - E3 = = = = = - - E3 = - -",
+            "- - C4 = = = - - - - - A3 = = - -",
+            "- - - - - - H - - - - - - - - -"),
+    H = bar("D2 = = = = = = = = = = = - - - -",
+            "- - - - A2 = = = = = - - A2 = - -",
+            "D4 = = = = = - - - - - - - - - -",
+            "- - - - - - - - - - - - - - - -"),
   },
-  order = { "A", "B", "C", "D" },
 }
