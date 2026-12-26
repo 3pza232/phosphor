@@ -1,0 +1,158 @@
+#include "core/raster.hpp"
+#include "core/geometry.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+namespace phos {
+
+void Pixel::over(Pixel src) {
+    if (!src.a) return;
+    if (!a || src.a == 255) {
+        *this = src;
+        return;
+    }
+    const unsigned front = src.a * 255u, back = a * (255u - src.a), sum = front + back;
+    auto mix_channel = [&](unsigned s, unsigned d) {
+        return static_cast<uint8_t>((s * front + d * back + sum / 2) / sum);
+    };
+    *this = {mix_channel(src.r, r), mix_channel(src.g, g), mix_channel(src.b, b),
+             static_cast<uint8_t>((sum + 127) / 255)};
+}
+
+Raster::Raster(int w, int h) {
+    if (w <= 0 || h <= 0 || w > kMaxWidth || h > kMaxHeight)
+        throw std::invalid_argument("canvas dimensions out of range");
+    image_ = {w, h, std::vector<Pixel>(w * h)};
+}
+
+void Raster::clear(Pixel color) {
+    std::fill(image_.data.begin(), image_.data.end(), color);
+    std::fill(depth_.begin(), depth_.end(), std::numeric_limits<double>::infinity());
+}
+
+void Raster::plot(int x, int y, Pixel color) {
+    if (x >= 0 && y >= 0 && x < width() && y < height())
+        image_.data[y * width() + x].over(color);
+}
+
+void Raster::rect(int x, int y, int w, int h, Pixel color) {
+    if (w <= 0 || h <= 0 || x >= width() || y >= height()) return;
+    const int right = std::min<int64_t>(width(), int64_t(x) + w);
+    const int bottom = std::min<int64_t>(height(), int64_t(y) + h);
+    const int left = std::max(0, x);
+    if (left >= right) return;
+    for (int row = std::max(0, y); row < bottom; ++row) {
+        auto first = image_.data.begin() + row * width() + left;
+        if (color.a == 255) {
+            std::fill_n(first, right - left, color);
+        } else {
+            for (int i = 0; i < right - left; ++i) first[i].over(color);
+        }
+    }
+}
+
+// 沿主轴在可见范围内插值，屏外端点再远也最多采样一行或一列。
+void Raster::line(int x0, int y0, int x1, int y1, Pixel color) {
+    const bool steep = std::abs(double(y1) - y0) > std::abs(double(x1) - x0);
+    if (steep) { std::swap(x0, y0); std::swap(x1, y1); }
+    if (x0 > x1) { std::swap(x0, x1); std::swap(y0, y1); }
+    const int last = std::min(x1, (steep ? height() : width()) - 1);
+    const double slope = x0 == x1 ? 0 : (double(y1) - y0) / (double(x1) - x0);
+    for (int x = std::max(0, x0); x <= last; ++x) {
+        const int y = static_cast<int>(std::round(y0 + (double(x) - x0) * slope));
+        plot(steep ? y : x, steep ? x : y, color);
+    }
+}
+
+void Raster::disc(int x, int y, int radius, Pixel color, bool falloff) {
+    if (radius < 0) return;
+    if (!radius) return plot(x, y, color);
+    const double rr = double(radius) * radius;
+    const int right = std::min<int64_t>(width() - 1, int64_t(x) + radius);
+    const int bottom = std::min<int64_t>(height() - 1, int64_t(y) + radius);
+    const int left = std::max<int64_t>(0, int64_t(x) - radius);
+    for (int j = std::max<int64_t>(0, int64_t(y) - radius); j <= bottom; ++j) {
+        const double dy = double(j) - y;
+        for (int i = left; i <= right; ++i) {
+            const double dx = double(i) - x;
+            const double d = (dx * dx + dy * dy) / rr;
+            if (d > 1) continue;
+            Pixel p = color;
+            if (falloff) p.a = static_cast<uint8_t>(color.a * (1 - d) * (1 - d) + .5);
+            plot(i, j, p);
+        }
+    }
+}
+
+void Raster::light(const geometry::Grid& walls, int tile, int x, int y, int radius, Pixel color) {
+    if (tile < 1 || x < 0 || x >= width() || y < 0 || y >= height() ||
+        radius < 1 || radius > kMaxWidth)
+        throw std::invalid_argument("light expects a positive tile size, visible center and radius 1..640");
+    if (walls.blocked(x / tile, y / tile)) return;
+    const geometry::Point origin{(x + .5) / tile, (y + .5) / tile};
+    const int rr = radius * radius;
+    for (int v = std::max(0, y - radius); v <= std::min(height() - 1, y + radius); ++v) {
+        for (int u = std::max(0, x - radius); u <= std::min(width() - 1, x + radius); ++u) {
+            const int dx = u - x, dy = v - y;
+            const double d = double(dx * dx + dy * dy) / rr;
+            if (d >= 1 || walls.cast(origin, {double(dx) / tile, double(dy) / tile})) continue;
+            Pixel p = color;
+            p.a = static_cast<uint8_t>(color.a * (1 - d) * (1 - d) + .5);
+            plot(u, v, p);
+        }
+    }
+}
+
+void Raster::triangle(Vertex a, Vertex b, Vertex c, Color color) {
+    auto valid = [](Vertex v) {
+        return std::abs(v.x) <= 1e7 && std::abs(v.y) <= 1e7 &&
+               std::isfinite(v.depth) && v.depth > 0;
+    };
+    if (!valid(a) || !valid(b) || !valid(c))
+        throw std::invalid_argument("triangle expects projected vertices with positive depth");
+    auto edge = [](Vertex u, Vertex v, double x, double y) {
+        return (v.x - u.x) * (y - u.y) - (v.y - u.y) * (x - u.x);
+    };
+    const double area = edge(a, b, c.x, c.y);
+    if (area == 0) return;
+    const int x0 = std::max(0, int(std::floor(std::min({a.x,b.x,c.x}))));
+    const int y0 = std::max(0, int(std::floor(std::min({a.y,b.y,c.y}))));
+    const int x1 = std::min(width(), int(std::ceil(std::max({a.x,b.x,c.x}))));
+    const int y1 = std::min(height(), int(std::ceil(std::max({a.y,b.y,c.y}))));
+    if (depth_.empty()) depth_.resize(image_.data.size(), std::numeric_limits<double>::infinity());
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            const double u = edge(b,c,x+.5,y+.5) / area;
+            const double v = edge(c,a,x+.5,y+.5) / area;
+            const double w = edge(a,b,x+.5,y+.5) / area;
+            if (u < 0 || v < 0 || w < 0) continue;
+            // 屏幕空间线性插值的是相机深度的倒数。
+            const double depth = 1 / (u/a.depth + v/b.depth + w/c.depth);
+            const int index = y * width() + x;
+            if (depth >= depth_[index]) continue;
+            depth_[index] = depth;
+            image_.data[index] = Pixel::from(color);
+        }
+    }
+}
+
+void Raster::blit(const Raster& src, int x, int y, int scale, bool flip, uint8_t opacity,
+                  int sx, int sy, int w, int h) {
+    if (&src == this || scale < 1 || scale > 16 || sx < 0 || sy < 0 || w <= 0 || h <= 0 ||
+        sx > src.width() - w || sy > src.height() - h)
+        throw std::invalid_argument("blit expects another canvas, valid frame and scale 1..16");
+    if (x >= width() || y >= height() || x <= -w * scale || y <= -h * scale) return;
+    for (int j = 0; j < h; ++j) {
+        for (int i = 0; i < w; ++i) {
+            auto p = src.image().at(sx + (flip ? w - 1 - i : i), sy + j);
+            if (!p.a) continue;
+            p.a = static_cast<uint8_t>((p.a * opacity + 127) / 255);
+            rect(x + i * scale, y + j * scale, scale, scale, p);
+        }
+    }
+}
+
+} // namespace phos
