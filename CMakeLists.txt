@@ -130,6 +130,7 @@ if(PHOSPHOR_BUILD_TESTS)
     add_executable(phosphor_tests
         tests/main.cpp
         tests/test_core.cpp
+        tests/test_graphics.cpp
         tests/test_ui.cpp
         tests/test_shell_ui.cpp
         src/app/save_catalog.cpp

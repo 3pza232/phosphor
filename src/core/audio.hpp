@@ -43,6 +43,7 @@ struct ToneSpec {
     float release = 0.05f;    // 释放
     /// 池满时的抢占权重（kPriority*）：默认 0 = 氛围音
     int priority = kPriorityMin;
+    float pan = 0;
 };
 
 /// 音序器轨道。每格为一个记号：
@@ -160,7 +161,7 @@ public:
     int load_sample(const std::string& name, const std::string& bytes);
     /// priority：池满时的抢占权重（kPriority*）；默认 0（采样通常按普通音效传 kPrioritySfx）
     void play_sample(int handle, float volume, bool loop, int priority = kPriorityMin,
-                     AudioBus bus = AudioBus::sfx);
+                     AudioBus bus = AudioBus::sfx, float pan = 0, float pitch = 1);
     void stop_sample(int handle);
 
     void stop_all();
@@ -201,6 +202,7 @@ private:
         AudioBus bus = AudioBus::sfx;
         int handle = 0;
         float volume = 1.0f;
+        float pan = 0, pitch = 1;
         bool loop = false;
         int priority = kPriorityMin;
         std::unique_ptr<Tune> tune;      // Kind::tune 时携带

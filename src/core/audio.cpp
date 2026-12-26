@@ -1,4 +1,5 @@
 #include "core/audio.hpp"
+#include "core/sample_mix.hpp"
 
 #include "core/log.hpp"
 
@@ -155,7 +156,9 @@ struct Audio::Voice {
 
     // 采样
     const Sample* sample = nullptr;
-    uint64_t pos = 0;
+    double pos = 0;
+    audio_mix::Stereo balance{1, 1};
+    float pitch = 1;
     bool loop = false;
     int sample_handle = 0;
 
@@ -350,6 +353,7 @@ void Audio::spawn_voice(const ToneSpec& spec, AudioBus bus) {
     voice->attack = std::max(0.0f, spec.attack);
     voice->release = std::max(0.01f, spec.release);
     voice->volume = clamp01(spec.volume);
+    voice->balance = audio_mix::balance(spec.pan);
     voice->t = 0.0f;
     voice->phase = 0.0f;
     voice->sample = nullptr;
@@ -449,6 +453,8 @@ void Audio::apply(Request& request) {
             voice->sample = sample;
             voice->pos = 0;
             voice->loop = request.loop;
+            voice->balance = audio_mix::balance(request.pan);
+            voice->pitch = request.pitch;
             voice->volume = clamp01(request.volume);
             voice->sample_handle = request.handle;
             voice->stop_fade = 1.0f;
@@ -549,13 +555,16 @@ int Audio::load_sample(const std::string& name, const std::string& bytes) {
     return handle;
 }
 
-void Audio::play_sample(int handle, float volume, bool loop, int priority, AudioBus bus) {
+void Audio::play_sample(int handle, float volume, bool loop, int priority, AudioBus bus,
+                        float pan, float pitch) {
     if (handle <= 0 || handle > static_cast<int>(sample_names_.size())) return;
     Request request;
     request.kind = Request::Kind::sample;
     request.handle = handle;
     request.volume = volume;
     request.loop = loop;
+    request.pan = pan;
+    request.pitch = std::isfinite(pitch) ? std::clamp(pitch, .25f, 4.f) : 1.f;
     request.priority = clamp_priority(priority);
     request.bus = bus;
     push(std::move(request));
@@ -731,20 +740,16 @@ void Audio::mix(float* out, uint32_t frames) {
             }
             const uint64_t total = voice.sample->frames;
             for (uint32_t i = 0; i < voice_frames; ++i) {
-                if (voice.pos >= total) {
-                    if (voice.loop) voice.pos = 0;
-                    else {
-                        voice.active = false;
-                        break;
-                    }
+                audio_mix::Stereo frame;
+                if (!audio_mix::next(voice.sample->pcm.data(), total, voice.loop, voice.pos,
+                                     voice.pitch, frame)) {
+                    voice.active = false;
+                    break;
                 }
-                const float left = voice.sample->pcm[static_cast<size_t>(voice.pos) * 2];
-                const float right = voice.sample->pcm[static_cast<size_t>(voice.pos) * 2 + 1];
                 float gain = voice.volume * gain_of(voice) * voice.stop_fade;
                 if (voice.bus == AudioBus::music) gain *= duck_at(i);
-                out[i * 2] += left * gain;
-                out[i * 2 + 1] += right * gain;
-                ++voice.pos;
+                out[i * 2] += frame.left * gain * voice.balance.left;
+                out[i * 2 + 1] += frame.right * gain * voice.balance.right;
                 if (voice.stop_fade_step > 0.0f)
                     voice.stop_fade = ramp_toward(voice.stop_fade, 0.0f, voice.stop_fade_step);
             }
@@ -795,8 +800,8 @@ void Audio::mix(float* out, uint32_t frames) {
 
             float sample = value * envelope * voice.volume * gain_of(voice) * voice.stop_fade;
             if (voice.bus == AudioBus::music) sample *= duck_at(i);
-            out[i * 2] += sample;
-            out[i * 2 + 1] += sample;
+            out[i * 2] += sample * voice.balance.left;
+            out[i * 2 + 1] += sample * voice.balance.right;
             if (voice.stop_fade_step > 0.0f)
                 voice.stop_fade = ramp_toward(voice.stop_fade, 0.0f, voice.stop_fade_step);
         }

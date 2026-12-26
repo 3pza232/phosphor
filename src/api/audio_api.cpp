@@ -29,6 +29,7 @@ ToneSpec tone_from_table(const sol::object& obj, ToneSpec base) {
     base.freq_end = static_cast<float>(api::read_number(t, "sweep", base.freq_end));
     base.dur = static_cast<float>(api::read_number(t, "dur", base.dur));
     base.volume = static_cast<float>(api::read_number(t, "volume", base.volume));
+    base.pan = static_cast<float>(std::clamp(api::read_number(t, "pan", base.pan), -1., 1.));
     base.attack = static_cast<float>(api::read_number(t, "attack", base.attack));
     base.release = static_cast<float>(api::read_number(t, "release", base.release));
     // 池满时的抢占权重：钳到卡带可用范围（kPriorityMin..kPriorityMax），越界不报错
@@ -257,13 +258,14 @@ void register_audio_api(sol::state& lua, HostContext& host) {
     };
     audio["play_sample"] = [&host](int handle, sol::object opts) {
         if (!host.audio) return;
-        float volume = 0.8f;
+        float volume = 0.8f, pan = 0, pitch = 1;
         bool loop = false;
         int priority = kPriorityMin;
         if (opts.is<sol::table>()) {
             sol::table t = opts.as<sol::table>();
-            sol::object v = t["volume"];
-            if (v.is<double>() || v.is<int>()) volume = v.as<float>();
+            volume = static_cast<float>(std::clamp(api::read_number(t, "volume", .8), 0., 1.));
+            pan = static_cast<float>(std::clamp(api::read_number(t, "pan", 0), -1., 1.));
+            pitch = static_cast<float>(std::clamp(api::read_number(t, "pitch", 1), .25, 4.));
             sol::object l = t["loop"];
             if (l.is<bool>()) loop = l.as<bool>();
             const double raw_priority =
@@ -271,7 +273,7 @@ void register_audio_api(sol::state& lua, HostContext& host) {
             priority =
                 static_cast<int>(std::clamp(raw_priority, 0.0, static_cast<double>(kPriorityMax)));
         }
-        host.audio->play_sample(handle, volume, loop, priority);
+        host.audio->play_sample(handle, volume, loop, priority, AudioBus::sfx, pan, pitch);
     };
     audio["stop_sample"] = [&host](int handle) {
         if (host.audio) host.audio->stop_sample(handle);
