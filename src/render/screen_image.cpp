@@ -203,6 +203,28 @@ std::optional<ScreenImage> render_screen_image(const Screen& screen,
         for (const Layer* layer : layers->ordered()) {
             if (!layer->visible) continue;
             const Screen& src = layer->cells;
+            if (layer->has_pixels) {
+                const auto& image = layer->pixels;
+                const int w = src.width() * cell_w, h = src.height() * cell_h;
+                // 按目标像素中心取最近邻，匹配 GL_NEAREST。图层文字随后叠上。
+                for (int j = 0; j < h; ++j) {
+                    const int y = origin_y * cell_h + j;
+                    if (y < 0 || y >= canvas.height) continue;
+                    const int sy = (2 * j + 1) * image.height / (2 * h);
+                    for (int i = 0; i < w; ++i) {
+                        const int x = origin_x * cell_w + i;
+                        if (x < 0 || x >= canvas.width) continue;
+                        const auto p = image.at((2 * i + 1) * image.width / (2 * w), sy);
+                        if (!p.a) continue;
+                        auto* dst = canvas.at(x, y);
+                        Pixel result{dst[0], dst[1], dst[2], 255};
+                        result.over(p);
+                        dst[0] = result.r;
+                        dst[1] = result.g;
+                        dst[2] = result.b;
+                    }
+                }
+            }
             for (int cy = 0; cy < src.height(); ++cy) {
                 for (int cx = 0; cx < src.width(); ++cx) {
                     const Cell& cell = src.at(cx, cy);

@@ -44,7 +44,7 @@ void register_layer_api(sol::state& lua, HostContext& host) {
                       }),
         // 清成透明：上层每帧"从空开始"的写法（下层的画面因此自然透出来）
         "clear", [](LayerHandle& self) {
-            if (Layer* layer = resolve(self)) layer->cells.clear_transparent();
+            if (Layer* layer = resolve(self)) layer->clear();
         });
 
     sol::table phos = lua["phos"];

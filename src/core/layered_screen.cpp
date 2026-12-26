@@ -72,7 +72,7 @@ void LayeredScreen::reset(int w, int h) {
 }
 
 void LayeredScreen::clear_all() {
-    for (Layer& layer : layers_) layer.cells.clear_transparent();
+    for (Layer& layer : layers_) layer.clear();
 }
 
 Layer* LayeredScreen::find(const std::string& name) {

@@ -2,6 +2,7 @@
 
 #include "core/defaults.hpp"
 #include "core/screen.hpp"
+#include "core/raster.hpp"
 
 #include <string>
 #include <vector>
@@ -18,6 +19,12 @@ struct Layer {
     int z = 0;          // 越大越靠上
     bool visible = true;
     Screen cells;
+    RasterImage pixels;
+    bool has_pixels = false;
+    void clear() {
+        cells.clear_transparent();
+        has_pixels = false; // 留住容量供下一帧复用
+    }
 };
 
 /// 图层栈：合成规则与宽字符归一的唯一实现处。

@@ -16,6 +16,7 @@ namespace phos {
 
 class FontChain;
 struct FrameView;
+struct RasterImage;
 
 /// 网格渲染器：Screen → 字体图集 → OpenGL。
 /// 后处理参数：扫描线与色调由 palette 内容包覆盖，辉光/孔径格栅由 CRT 档位给出。
@@ -116,11 +117,12 @@ private:
     /// win_w/win_h 是窗口像素尺寸（图层缓冲比它小，NCD 换算得用它）；
     /// layer 决定走"笔画透明"的着色分支；clear_first **整帧只能有一次** ——
     /// 逐层叠画时每个铺底趟都要画在已经画好的画面上，谁再清一次就把底抹掉了
-    void submit(float win_w_px, float win_h_px, bool layer, bool clear_first);
+    void submit(float win_w_px, float win_h_px, bool layer, bool clear_first, bool pixels = false);
+    void draw_pixels(const RasterImage& image, int ox, int oy, int w, int h);
 
     Shader shader_;
     unsigned vao_ = 0, vbo_ = 0;
-    unsigned font_tex_ = 0;
+    unsigned font_tex_ = 0, pixel_tex_ = 0;
 
     int cell_w_ = 16, cell_h_ = 16;
     float font_ascent_ = 0.0f;   // 主字体基线（kFontPixels 尺度）

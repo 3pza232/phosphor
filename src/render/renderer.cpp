@@ -55,6 +55,7 @@ in vec3 v_fg;
 in vec3 v_bg;
 
 uniform sampler2D u_font;
+uniform bool u_pixels;
 uniform vec2 u_texel;    // 字体图集纹素尺寸（辉光采样步长）
 uniform float u_period;  // 扫描线周期（像素）
 uniform float u_maskperiod;  // 孔径格栅周期（像素，= RGB 子像素列数）
@@ -69,14 +70,7 @@ uniform float u_layer;   // 1 = 这一趟画的是图层（笔画为实、笔画
 out vec4 frag_color;
 
 void main() {
-    float core = texture(u_font, v_uv).r;
-    float halo = (texture(u_font, v_uv + vec2(u_texel.x, 0.0)).r +
-                  texture(u_font, v_uv - vec2(u_texel.x, 0.0)).r +
-                  texture(u_font, v_uv + vec2(0.0, u_texel.y)).r +
-                  texture(u_font, v_uv - vec2(0.0, u_texel.y)).r) * 0.25;
-    float alpha = max(core, halo * u_glow);
-    vec3 color = mix(v_bg, v_fg, alpha);
-
+    vec4 sample_color = texture(u_font, v_uv);
     // 细扫描线：每周期末尾一小段为暗线，其余保持全亮
     float phase = fract(gl_FragCoord.y / u_period);
     float dark_line = smoothstep(u_darkline.x, u_darkline.y, phase);
@@ -88,6 +82,18 @@ void main() {
     if (sub < 1.0) mask.r = 1.0;
     else if (sub < 2.0) mask.g = 1.0;
     else mask.b = 1.0;
+
+    if (u_pixels) {
+        frag_color = vec4(sample_color.rgb * scanline * mask * u_comp * u_tint, sample_color.a);
+        return;
+    }
+    float core = sample_color.r;
+    float halo = (texture(u_font, v_uv + vec2(u_texel.x, 0.0)).r +
+                  texture(u_font, v_uv - vec2(u_texel.x, 0.0)).r +
+                  texture(u_font, v_uv + vec2(0.0, u_texel.y)).r +
+                  texture(u_font, v_uv - vec2(0.0, u_texel.y)).r) * 0.25;
+    float alpha = max(core, halo * u_glow);
+    vec3 color = mix(v_bg, v_fg, alpha);
 
     vec3 lit = color * scanline * mask * u_comp * u_tint;
     // 图层趟：只输出**字形笔画**，alpha 用覆盖率 —— 笔画之外是透明的，
@@ -109,10 +115,11 @@ Renderer::Renderer() = default;
 Renderer::~Renderer() { destroy(); }
 
 void Renderer::destroy() {
+    if (pixel_tex_) glDeleteTextures(1, &pixel_tex_);
     if (vbo_) glDeleteBuffers(1, &vbo_);
     if (vao_) glDeleteVertexArrays(1, &vao_);
     if (font_tex_) glDeleteTextures(1, &font_tex_);
-    vbo_ = vao_ = font_tex_ = 0;
+    vbo_ = vao_ = font_tex_ = pixel_tex_ = 0;
     fonts_.reset();
     extra_glyphs_.clear();
     pen_x_ = pen_y_ = pen_row_h_ = 0;
@@ -435,7 +442,7 @@ void Renderer::emit_glyphs(const Screen& screen, int ox, int oy, bool layer, Gly
     }
 }
 
-void Renderer::submit(float win_w, float win_h, bool layer, bool clear_first) {
+void Renderer::submit(float win_w, float win_h, bool layer, bool clear_first, bool pixels) {
     // 视口用**帧缓冲**尺寸（高 DPI 下大于逻辑尺寸）：NDC 仍按逻辑尺寸算（u_resolution），
     // 于是逻辑画面被拉伸铺满整个 framebuffer，而不是只占左下角一块
     const int vw = fb_w_ > 0 ? fb_w_ : static_cast<int>(win_w);
@@ -458,6 +465,7 @@ void Renderer::submit(float win_w, float win_h, bool layer, bool clear_first) {
     shader_.use();
     shader_.set_vec2("u_resolution", win_w, win_h);
     shader_.set_int("u_font", 0);
+    shader_.set_int("u_pixels", pixels ? 1 : 0);
     // 辉光邻域取图集里 ±1 纹素（字形缩放进格后约半屏像素）：出厂就有的弱字符辉光。
     // 步长**不随字号放大**——放大会在字形周围浮出细线小点
     shader_.set_vec2("u_texel", 1.0f / kAtlasSize, 1.0f / kAtlasSize);
@@ -479,7 +487,7 @@ void Renderer::submit(float win_w, float win_h, bool layer, bool clear_first) {
     glUniform3f(glGetUniformLocation(shader_.id(), "u_tint"),
                 crt_.tint.r / 255.0f, crt_.tint.g / 255.0f, crt_.tint.b / 255.0f);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, font_tex_);
+    glBindTexture(GL_TEXTURE_2D, pixels ? pixel_tex_ : font_tex_);
 
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);
@@ -526,9 +534,41 @@ void Renderer::draw_overlay(const Screen& overlay, int origin_x, int origin_y) {
     if (!vertices_.empty()) submit(win_w_px_, win_h_px_, true, false);
 }
 
+void Renderer::draw_pixels(const RasterImage& image, int ox, int oy, int w, int h) {
+    glActiveTexture(GL_TEXTURE0);
+    if (!pixel_tex_) {
+        glGenTextures(1, &pixel_tex_);
+        glBindTexture(GL_TEXTURE_2D, pixel_tex_);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        // 混用不同分辨率的层时只更新有效区域，不反复重建纹理。
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, Raster::kMaxWidth, Raster::kMaxHeight,
+                     0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    } else {
+        glBindTexture(GL_TEXTURE_2D, pixel_tex_);
+    }
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, image.width, image.height, GL_RGBA,
+                    GL_UNSIGNED_BYTE, image.data.data());
+    vertices_.clear();
+    auto vertex = [&](float u, float v) {
+        vertices_.insert(vertices_.end(), {(ox + u * w) * cell_w_, (oy + v * h) * cell_h_,
+                                          u * image.width / Raster::kMaxWidth,
+                                          v * image.height / Raster::kMaxHeight,
+                                          0, 0, 0, 0, 0, 0});
+    };
+    vertex(0, 0); vertex(1, 0); vertex(1, 1);
+    vertex(0, 0); vertex(1, 1); vertex(0, 1);
+    submit(win_w_px_, win_h_px_, true, false, true);
+    glBindTexture(GL_TEXTURE_2D, font_tex_);
+}
+
 void Renderer::draw_layers(const LayeredScreen& layers, int origin_x, int origin_y) {
     for (const Layer* layer : layers.ordered()) {
         if (!layer->visible) continue;
+        if (layer->has_pixels)
+            draw_pixels(layer->pixels, origin_x, origin_y, layer->cells.width(), layer->cells.height());
 
         // ① 铺这层的底：只有它**真的给了底色**的格才铺（铺了就盖住下面）
         vertices_.clear();
