@@ -29,8 +29,8 @@ struct Vertex {
 // 离屏画布跨帧保留。深度缓冲只在第一次绘制三角形时分配，不参与图层快照。
 class Raster {
 public:
-    static constexpr int kMaxWidth = 640;
-    static constexpr int kMaxHeight = 360;
+    static constexpr int kMaxWidth = 960;
+    static constexpr int kMaxHeight = 540;
     Raster(int width, int height);
     int width() const { return image_.width; }
     int height() const { return image_.height; }

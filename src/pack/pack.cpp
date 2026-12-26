@@ -221,6 +221,17 @@ bool load_skin(const std::string& dir, Skin& out, std::string& err,
     if (!bottom.empty()) out.bottom = std::move(bottom);
     out.left = read_str("left", out.left);
     out.right = read_str("right", out.right);
+    out.cabinet = read_str("cabinet", "");
+    out.glass = t.get_or("glass", true);
+    out.enamel = api::read_color(t["enamel"], out.enamel);
+    if (!out.cabinet.empty()) {
+        out.screen_x = out.screen_y = 0;
+        out.top.clear();
+        out.bottom.clear();
+        out.lamps.clear();
+        out.left.clear();
+        out.right.clear();
+    }
     const auto scene = read_str("landscape", "wires");
     if (scene == "peaks") out.landscape = Landscape::peaks;
     else if (scene == "orbit") out.landscape = Landscape::orbit;

@@ -124,6 +124,9 @@ Config load_config(const std::string& path) {
             log::warn("config: duplicate key '" + key + "' in theme of " + path +
                       " (the last one is used)");
     cfg.skin = pick(theme, "skin", cfg.skin);
+    const std::string bezel = pick(theme, "bezel", "auto");
+    for (size_t i = 0; i < kBezelNames.size(); ++i)
+        if (bezel == kBezelNames[i]) cfg.bezel = static_cast<Bezel>(i);
     cfg.boot = pick(theme, "boot", cfg.boot);
     cfg.sound = pick(theme, "sound", cfg.sound);
     cfg.font = pick(theme, "font", cfg.font);
@@ -190,6 +193,7 @@ void save_config(const std::string& path, const Config& cfg) {
     text += "{\n";
     text += "  \"theme\": {\n";
     text += "    \"skin\": " + json::quote(cfg.skin) + ",\n";
+    text += "    \"bezel\": " + json::quote(kBezelNames[static_cast<size_t>(cfg.bezel)]) + ",\n";
     text += "    \"boot\": " + json::quote(cfg.boot) + ",\n";
     text += "    \"sound\": " + json::quote(cfg.sound) + ",\n";
     text += "    \"font\": " + json::quote(cfg.font) + ",\n";

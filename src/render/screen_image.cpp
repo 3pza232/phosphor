@@ -268,6 +268,26 @@ std::optional<ScreenImage> render_screen_image(const Screen& screen,
     }
 
     post_process(canvas, options.crt);
+    if (const auto* art = options.cabinet.art) {
+        const auto frame = options.cabinet.bounds(image.width, image.height);
+        ScreenImage output{frame.w, frame.h, {}};
+        output.rgba.resize(size_t(frame.w) * frame.h * 4);
+        for (int y = 0; y < frame.h; ++y) {
+            const int sy = (2 * y + 1) * art->height / (2 * frame.h);
+            auto* row = output.rgba.data() + y * frame.w * 4;
+            for (int x = 0; x < frame.w; ++x) {
+                if (y >= frame.y && y < frame.y + image.height && x == frame.x) {
+                    std::copy_n(image.rgba.data() + (y - frame.y) * image.width * 4,
+                                image.width * 4, row + x * 4);
+                    x += image.width - 1;
+                    continue;
+                }
+                const auto p = art->at((2 * x + 1) * art->width / (2 * frame.w), sy);
+                row[4*x] = p.r; row[4*x+1] = p.g; row[4*x+2] = p.b; row[4*x+3] = 255;
+            }
+        }
+        return output;
+    }
     return image;
 }
 

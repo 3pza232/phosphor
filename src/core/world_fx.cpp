@@ -9,7 +9,7 @@ namespace phos {
 
 Light::Light(std::shared_ptr<const geometry::Grid> walls, int tile, int radius)
     : walls_(std::move(walls)), tile_(tile), radius_(radius) {
-    if (!walls_ || tile < 1 || tile > Raster::kMaxWidth || radius < 1 || radius > 192)
+    if (!walls_ || tile < 1 || tile > 640 || radius < 1 || radius > 192)
         throw std::invalid_argument("light expects grid, tile 1..640 and radius 1..192");
 }
 

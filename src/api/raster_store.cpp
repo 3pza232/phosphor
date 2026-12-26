@@ -13,7 +13,7 @@ namespace phos::api {
 
 std::shared_ptr<Raster> RasterStore::create(int w, int h) {
     if (w <= 0 || h <= 0 || w > Raster::kMaxWidth || h > Raster::kMaxHeight)
-        throw std::invalid_argument("canvas dimensions must be within 1..640 x 1..360");
+        throw std::invalid_argument("canvas dimensions must be within 1..960 x 1..540");
     const auto count = static_cast<size_t>(w) * h;
     if (*used_ + count > limit) throw std::runtime_error("canvas pixel budget exceeded");
     auto* raster = new Raster(w, h);

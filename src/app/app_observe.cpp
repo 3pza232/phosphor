@@ -125,18 +125,41 @@ void App::maybe_dump(const CliOptions& opts, long frame) const {
 }
 
 
+void App::merge_menu(const LayeredScreen& layers) {
+    if (!layers.active()) return;
+    menu_layers_ = &layers;
+    auto& display = display_state_.display();
+    display.base = display.screen;
+    layers.merge_over(display.screen, host_.content_x, host_.content_y);
+}
+
+FrameView App::frame_view() const {
+    auto view = compose_frame(display_state_.display(), host_.layers, content_rect(),
+                              playing(), host_.panel_w > 0);
+    if (menu_layers_ && !playing()) {
+        view.base = &display_state_.display().base;
+        view.layers = menu_layers_;
+        view.layered = true;
+        if (shell_.mode() == ShellMode::shelf) {
+            view.chrome = shell_.shelf_overlay();
+            view.overlay = view.chrome != nullptr;
+        }
+    }
+    view.cabinet = cabinet_.frame();
+    return view;
+}
+
 bool App::write_screenshot(const std::string& path, int& width, int& height,
                            std::string& error) const {
     ScreenImageOptions options;
     options.cell_w = font_px_;  // 字号 = 格边长：截图与窗口同一份
     options.cell_h = font_px_;
-    options.crt = display_state_.crt();
+    options.crt = frame_crt();
     // 截图必须与窗口所见一致：底 + 逐层叠画（像素级合成），
     // 而不是合成后的文本网格 —— 那条路一格只有一个字形，会把下层"顶掉"。
     // 组成与窗口 present 共用 compose_frame；CPU 路径的 chrome 叠加规则见 frame_cpu_overlay
-    const ui::Rect content{host_.content_x, host_.content_y, host_.content_w, host_.content_h};
-    const FrameView view = compose_frame(display_state_.display(), host_.layers, content, playing(),
-                                         host_.panel_w > 0);
+    const FrameView view = frame_view();
+    options.cabinet = view.cabinet;
     const auto image = render_screen_image(*view.base, fonts_.files(), options, error,
                                            view.layers, view.content.x, view.content.y,
                                            frame_cpu_overlay(view));

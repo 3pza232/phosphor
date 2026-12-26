@@ -49,11 +49,11 @@ void bind_surface_api(sol::table& t, HostContext& host, bool is_panel) {
         s.print(x, y, text, api::parse_fg(fg, default_fg(host)),
                 api::parse_bg(bg, default_bg(host), true), api::read_scale(scale));
     };
-    // fill / clear：省略底色 = 本面的默认底色（screen=色板 black；panel=主题面板色）。
+    // fill / clear：省略底色 = 本面的默认底色（screen=色板 black；panel=卡带面板色）。
     // 清屏若按"保留背景"来就变成什么都不做
     t["fill"] = [&host, is_panel](int x, int y, int w, int h, const sol::object& ch,
                                   sol::object fg, sol::object bg) {
-        // 默认底色必须**调用时**取：panel_bg 跟着主题热更新，注册时缓存会画错色
+        // 默认底色必须**调用时**取：panel_bg 由宿主设置，注册时缓存会画错色
         const Color fallback_bg = is_panel ? host.panel_bg : default_bg(host);
         surface_for(host, is_panel)
             .fill(x, y, w, h, api::parse_ch(ch, U' '), api::parse_fg(fg, default_fg(host)),
@@ -112,7 +112,7 @@ void register_display_api(sol::state& lua, HostContext& host) {
         return rgb_clamped(api::read_channel(r), api::read_channel(g), api::read_channel(b));
     };
     color["mix"] = &mix;
-    if (host.palette) apply_palette_to(lua, *host.palette);
+    if (host.colors()) apply_palette_to(lua, *host.colors());
 
     // --- phos.screen（局部坐标：内容区左上角为 (0,0)） ---
     sol::table screen = phos.create_named("screen");
@@ -188,8 +188,7 @@ void register_display_api(sol::state& lua, HostContext& host) {
         host.panel_w = clamp_panel_w(w);
         return host.panel_w;
     };
-    // 绘制方法与 screen 同一套；panel 的默认底色 = 主题面板色（skin.panel，由 App 写入）：
-    // 右栏不属于游戏画面，底色随主题，而不是透出游戏、也不是砸一块写死的黑
+    // 面板与屏幕共享绘制方法，缺省底色由插卡时的色板派生。
     bind_surface_api(panel, host, /*is_panel=*/true);
 }
 

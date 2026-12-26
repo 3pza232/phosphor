@@ -118,7 +118,7 @@ std::vector<const Layer*> LayeredScreen::ordered() const {
     return out;
 }
 
-bool LayeredScreen::merge_over(Screen& target, int origin_x, int origin_y) {
+bool LayeredScreen::merge_over(Screen& target, int origin_x, int origin_y) const {
     if (layers_.empty()) return false;
     if (std::none_of(layers_.begin(), layers_.end(), [](const Layer& l) { return l.visible; }))
         return false;

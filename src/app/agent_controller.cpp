@@ -205,6 +205,9 @@ std::string AgentController::state_json(const AgentState& state,
         << ",\"playing\":" << (state.playing ? "true" : "false")
         << ",\"stepping\":" << (session.stepping ? "true" : "false")
         << ",\"pending_steps\":" << session.pending_steps
+        << ",\"viewport\":{\"x\":" << state.window.x << ",\"y\":" << state.window.y
+        << ",\"w\":" << screen.width() * state.font_px << ",\"h\":" << screen.height() * state.font_px
+        << ",\"width\":" << state.window.w << ",\"height\":" << state.window.h << "}"
         << ",\"grid_w\":" << screen.width() << ",\"grid_h\":" << screen.height()
         << ",\"content_w\":" << kContentW << ",\"content_h\":" << kContentH
         << ",\"panel_w\":" << host.panel_w << ",\"seed\":" << state.seed
@@ -227,7 +230,7 @@ std::string AgentController::state_json(const AgentState& state,
     out << ",\"shelf\":[" << shelf << "]"
         << ",\"crt_level\":" << state.crt_level << ",\"fps\":" << state.fps
         << ",\"render_fps\":" << host.fps << ",\"merge_ms\":" << state.merge_ms
-        << ",\"layers\":" << layers_json(host.layers)
+        << ",\"layers\":" << layers_json(state.menu_layers ? *state.menu_layers : host.layers)
         << ",\"scenes\":" << scenes_json(host)
         << ",\"ui\":"
         << (state.playing && !host.cart_ui_json.empty() ? host.cart_ui_json : "null");

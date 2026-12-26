@@ -17,7 +17,7 @@ namespace api {
 // 每个 Lua 状态独占一个仓库。缓存只弱引用只读图集，不能把调用者可写的画布共享出去。
 class RasterStore {
 public:
-    static constexpr size_t limit = 8 * Raster::kMaxWidth * Raster::kMaxHeight;
+    static constexpr size_t limit = 8 * 640 * 360;
     std::shared_ptr<Raster> create(int w, int h);
     std::shared_ptr<Raster> decode(HostContext& host, const std::string& path);
     std::shared_ptr<const Raster> sheet(HostContext& host, const std::string& path);

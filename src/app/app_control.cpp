@@ -12,7 +12,7 @@ namespace phos {
 void App::init_agent_services() {
     agent_services_.state_json = [this] { return control_state_json(); };
     agent_services_.screen = [this] { return host_.screen; };
-    agent_services_.layers = [this] { return &host_.layers; };
+    agent_services_.layers = [this] { return menu_layers_ ? menu_layers_ : &host_.layers; };
     agent_services_.frame = [this] { return frame_count_; };
     agent_services_.headless = [this] { return headless_; };
     agent_services_.screenshot = [this](const std::string& path, int& width, int& height,
@@ -63,6 +63,8 @@ AgentState App::capture_agent_state() const {
     state.fps = config_.fps;
     state.music_volume = config_.music_volume;
     state.sfx_volume = config_.sfx_volume;
+    state.menu_layers = menu_layers_;
+    state.window = window_bounds();
     state.skin_id = packs_.skin().id;
     state.palette_id = active_palette_.id;
     if (!packs_.boots.empty())

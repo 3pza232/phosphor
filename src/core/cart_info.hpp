@@ -1,9 +1,10 @@
 #pragma once
 
-#include "core/color.hpp"
+#include "core/palette.hpp"
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,7 @@ struct CartInfo {
     std::string entry;     // 入口脚本（缺省 main.lua）——解析一次，装配与打包共用
     int sidebar_w = 0;     // 右侧栏面板宽度（0 = 无侧栏）
     bool wants_save = false;
+    std::optional<Palette> palette;  // 游戏自带颜色，独立于主机外观
 
     // 像素图标：逐行字符画 + 每字符颜色（'.' 与空格为透明）
     std::vector<std::string> icon_rows;

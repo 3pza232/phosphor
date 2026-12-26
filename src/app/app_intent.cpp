@@ -86,6 +86,10 @@ void App::handle_intent(const Shell::Intent& intent, Renderer* renderer, Window*
         save_config_now();
         log::info(std::string("setting language=") + config_.language);
     }
+    if (intent.bezel_changed) {
+        config_.bezel = intent.bezel;
+        apply_skin(packs_.skin_index, window, renderer);
+    }
     if (intent.skin_changed) {
         apply_skin(intent.skin_index, window, renderer);
         log::info("setting skin=" + packs_.skin().id);

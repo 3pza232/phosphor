@@ -84,7 +84,7 @@ Color read_background(const sol::object& object) {
 }
 
 Color slot_color(const HostContext& host, PaletteSlot slot, Color fallback) {
-    return host.palette ? host.palette->slots[static_cast<size_t>(slot)] : fallback;
+    return host.colors() ? host.colors()->slots[static_cast<size_t>(slot)] : fallback;
 }
 
 Color default_fg(const HostContext& host) { return slot_color(host, PaletteSlot::white, Color::white); }

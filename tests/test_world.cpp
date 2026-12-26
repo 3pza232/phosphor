@@ -1,5 +1,6 @@
 #include "harness.hpp"
 
+#include "core/cabinet.hpp"
 #include "core/sprites.hpp"
 #include "core/world_fx.hpp"
 
@@ -9,6 +10,25 @@
 #include <stdexcept>
 
 using namespace phos;
+
+TEST(cabinet_aperture_is_in_art_pixels_and_cannot_expand_without_bound) {
+    RasterImage art{718, 459, {}};
+    CabinetFrame frame{&art, {39, 35, 640, 360}};
+    CHECK(frame.opening.fits(art));
+    const auto bounds = frame.bounds(1280, 720);
+    CHECK_EQ(bounds.w, 1436);
+    CHECK_EQ(bounds.h, 918);
+    CHECK_EQ(bounds.x, 78);
+    CHECK_EQ(bounds.y, 70);
+    for (auto invalid : {Aperture{-1, 4, 640, 360}, {39, 100, 640, 360}, {0, 0, 640, 359},
+                          {0, 0, 16, 9}, {INT_MAX, 0, 640, 360}, {0, 0, INT_MAX, 0}})
+        CHECK(!invalid.fits(art));
+    const auto bare = CabinetFrame{}.bounds(1360, 765);
+    CHECK_EQ(bare.w, 1360);
+    CHECK_EQ(bare.h, 765);
+    CHECK_EQ(bare.x, 0);
+    CHECK_EQ(bare.y, 0);
+}
 
 namespace {
 

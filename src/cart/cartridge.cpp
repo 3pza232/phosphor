@@ -75,6 +75,19 @@ CartInfo parse_manifest(const std::string& manifest_text, const std::string& car
                          std::to_string(kPhosApiVersion) + ")";
     }
 
+    info.palette = builtin_palette();
+    info.palette->id = info.id;
+    sol::object colors = t["colors"];
+    if (colors.is<sol::table>()) {
+        auto slots = colors.as<sol::table>();
+        for (size_t i = 0; i < kPaletteSlots; ++i) {
+            auto& slot = info.palette->slots[i];
+            slot = api::read_color(slots[kPaletteSlotNames[i]], slot);
+        }
+    } else if (colors.valid()) {
+        info.error = "manifest colors must be a table";
+    }
+
     sol::object sidebar = t["sidebar"];
     if (sidebar.is<sol::table>()) {
         sol::object w = sidebar.as<sol::table>()["w"];
@@ -136,6 +149,8 @@ bool Cartridge::load(const std::string& cart_path, HostContext& host) {
     // phos.panel.size() 或 phos.ui.region(..., { surface = "panel" }) 排版，
     // 那时若还是 0，卡带量到的面板尺寸就是错的——宽度是随包走的布局事实
     host.panel_w = info_.sidebar_w;
+    const auto& slots = info_.palette->slots;
+    host.panel_bg = mix(slots[size_t(PaletteSlot::black)], slots[size_t(PaletteSlot::white)], .08f);
     return assemble(info_.entry, host);
 }
 
@@ -182,6 +197,8 @@ bool Cartridge::shelf_draw(const ShelfDrawContext& c) {
         int index = 1;
         for (const CartInfo& cart : *c.carts) {
             sol::table entry = lua_.create_table();
+            entry["id"] = cart.id;
+            entry["version"] = cart.version;
             entry["name"] = cart.name.get(c.english);
             entry["desc"] = cart.desc.get(c.english);
             sol::table rows = lua_.create_table();
@@ -412,6 +429,25 @@ std::string Cartridge::global_json(const std::string& path) {
         begin = dot + 1;
     }
     return lua_value_to_json(current, 2);
+}
+
+bool Cartridge::load_cabinet(const std::string& dir, HostContext& host, Color enamel, bool glass) {
+    lua_["cabinet"] = lua_.create_table_with("r", int(enamel.r), "g", int(enamel.g),
+                                             "b", int(enamel.b), "glass", glass);
+    if (!load_entry(dir, "cabinet.lua", host) || !draw()) return false;
+    const auto* layer = host.layers.find("case");
+    if (!layer || !layer->has_pixels || !layer->visible || !aperture().fits(layer->pixels)) {
+        error_ = "expected visible case layer and 16:9 aperture within its bounds";
+        return false;
+    }
+    return true;
+}
+
+Aperture Cartridge::aperture() {
+    sol::object obj = lua_["aperture"];
+    if (!obj.is<sol::table>()) return {};
+    auto a = obj.as<sol::table>();
+    return {a.get_or("x", -1), a.get_or("y", -1), a.get_or("w", 0), a.get_or("h", 0)};
 }
 
 float Cartridge::declared_seconds(float fallback) {

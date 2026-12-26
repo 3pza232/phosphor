@@ -32,6 +32,7 @@ enum class Msg {
     section_audio,
     section_system,
     row_theme,
+    row_bezel,
     row_font,
     row_scanlines,
     row_fps,

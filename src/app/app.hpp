@@ -2,6 +2,8 @@
 
 #include "app/agent_controller.hpp"
 #include "app/boot_sequence.hpp"
+#include "app/cabinet_playback.hpp"
+#include "core/composition.hpp"
 #include "app/display_state.hpp"
 #include "app/font_state.hpp"
 #include "app/shelf_playback.hpp"
@@ -113,6 +115,7 @@ private:
     /// 当前卡带不重载；选中的包在新扫描里缺失/不可用时保留旧对象并记日志。
     void reload_content_packs(class Renderer* renderer, class Window* window);
     void apply_crt(int level, class Renderer* renderer);
+    CrtParams frame_crt() const;
     void start_boot_animation();
     void save_config_now();
 
@@ -211,6 +214,11 @@ private:
     ContentLibrary packs_;
     /// 当前生效的色板副本：由主题的 skin.palette 解析而来，host_.palette 指向它
     Palette active_palette_;
+    CabinetPlayback cabinet_;
+    const LayeredScreen* menu_layers_ = nullptr;
+    FrameView frame_view() const;
+    Aperture window_bounds() const;
+    void merge_menu(const LayeredScreen& layers);
 
     Audio audio_;
     /// 主机事件音与采样缓存（音效包索引仍在 packs_，配置持久化仍归 App）

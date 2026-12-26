@@ -25,6 +25,7 @@ struct Row {
 constexpr Row kRows[] = {
     {true,  Msg::section_machine, SettingId::count},
     {false, Msg::count,           SettingId::theme},
+    {false, Msg::count,           SettingId::bezel},
     {false, Msg::count,           SettingId::font},
     {false, Msg::count,           SettingId::font_size},
     {false, Msg::count,           SettingId::scanlines},
@@ -69,6 +70,13 @@ std::string row_text(SettingId id, const SettingsContext& ctx) {
         case SettingId::theme:
             return label(lang, Msg::row_theme) + "< " +
                    pick(ctx.skins, ctx.skin_index, tr(lang, Msg::value_default)) + " >";
+        case SettingId::bezel: {
+            constexpr const char* names[] = {"跟随主题", "凸面玻璃", "平面玻璃", "无边框"};
+            constexpr const char* english[] = {"AUTO", "CURVED", "FLAT", "BORDERLESS"};
+            const auto idx = static_cast<size_t>(ctx.bezel);
+            return label(lang, Msg::row_bezel) + "< " +
+                   (lang == Lang::en ? english[idx] : names[idx]) + " >";
+        }
         case SettingId::font:
             return label(lang, Msg::row_font) + "< " +
                    pick(ctx.fonts, ctx.font_index, tr(lang, Msg::value_default)) + " >";
@@ -127,6 +135,7 @@ std::string row_text(SettingId id, const SettingsContext& ctx) {
 Msg row_label_msg(SettingId id) {
     switch (id) {
         case SettingId::theme: return Msg::row_theme;
+        case SettingId::bezel: return Msg::row_bezel;
         case SettingId::font: return Msg::row_font;
         case SettingId::font_size: return Msg::row_font_size;
         case SettingId::scanlines: return Msg::row_scanlines;
@@ -158,6 +167,7 @@ std::string row_search_text(SettingId id) {
     out += ' ';
     switch (id) {
         case SettingId::theme: out += "skin 主题 皮肤"; break;
+        case SettingId::bezel: out += "cabinet glass flat borderless 外壳 玻璃 无边框"; break;
         case SettingId::font: out += "typeface 字体"; break;
         case SettingId::font_size: out += "size 字号 大小"; break;
         case SettingId::scanlines: out += "crt scanline 扫描线"; break;
@@ -312,6 +322,7 @@ void add_theme_sample(ui::Node& root, const SettingsContext& ctx, int width) {
 const char* setting_key(SettingId id) {
     switch (id) {
         case SettingId::theme: return "theme";
+        case SettingId::bezel: return "bezel";
         case SettingId::font: return "font";
         case SettingId::font_size: return "font_size";
         case SettingId::scanlines: return "scanlines";
@@ -334,7 +345,7 @@ SettingId setting_from_row(std::string_view id) {
 
 SettingId setting_from_key(std::string_view key) {
     static constexpr SettingId kAll[] = {
-        SettingId::theme,      SettingId::font,     SettingId::font_size,
+        SettingId::theme,      SettingId::bezel,       SettingId::font,     SettingId::font_size,
         SettingId::scanlines,  SettingId::fps,      SettingId::sound_pack,
         SettingId::music_volume, SettingId::sfx_volume, SettingId::boot,
         SettingId::shelf_view, SettingId::language, SettingId::back,

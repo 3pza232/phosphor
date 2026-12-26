@@ -3,6 +3,7 @@
 #include "core/text.hpp"
 
 #include "core/crt.hpp"
+#include "core/cabinet.hpp"
 #include "core/layered_screen.hpp"
 #include "core/screen.hpp"
 #include "render/shader.hpp"
@@ -128,6 +129,8 @@ private:
     float font_ascent_ = 0.0f;   // 主字体基线（kFontPixels 尺度）
     float em32_ = 0.0f;          // 主字体 em 高度（kFontPixels 尺度），缩放换算基准
     CrtParams crt_{};
+    Aperture viewport_;
+    bool painting_case_ = false;
 
     // ASCII 32..126 的字形信息（静态区：一次打包，跨帧复用）
     Glyph glyphs_[95]{};

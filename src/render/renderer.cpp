@@ -56,6 +56,7 @@ in vec3 v_bg;
 
 uniform sampler2D u_font;
 uniform bool u_pixels;
+uniform vec2 u_origin;
 uniform vec2 u_texel;    // 字体图集纹素尺寸（辉光采样步长）
 uniform float u_period;  // 扫描线周期（像素）
 uniform float u_maskperiod;  // 孔径格栅周期（像素，= RGB 子像素列数）
@@ -72,12 +73,12 @@ out vec4 frag_color;
 void main() {
     vec4 sample_color = texture(u_font, v_uv);
     // 细扫描线：每周期末尾一小段为暗线，其余保持全亮
-    float phase = fract(gl_FragCoord.y / u_period);
+    float phase = fract((gl_FragCoord.y - u_origin.y) / u_period);
     float dark_line = smoothstep(u_darkline.x, u_darkline.y, phase);
     float scanline = 1.0 - u_scan * dark_line;
 
     // 孔径格栅：RGB 子像素垂直条纹
-    float sub = mod(gl_FragCoord.x, u_maskperiod);
+    float sub = mod(gl_FragCoord.x - u_origin.x, u_maskperiod);
     vec3 mask = vec3(1.0 - u_mask);
     if (sub < 1.0) mask.r = 1.0;
     else if (sub < 2.0) mask.g = 1.0;
@@ -447,15 +448,16 @@ void Renderer::submit(float win_w, float win_h, bool layer, bool clear_first, bo
     // 于是逻辑画面被拉伸铺满整个 framebuffer，而不是只占左下角一块
     const int vw = fb_w_ > 0 ? fb_w_ : static_cast<int>(win_w);
     const int vh = fb_h_ > 0 ? fb_h_ : static_cast<int>(win_h);
-    glViewport(0, 0, vw, vh);
+    glViewport(viewport_.x, viewport_.y, viewport_.w ? viewport_.w : vw,
+               viewport_.h ? viewport_.h : vh);
     // 清屏**整帧只能有一次**（画底那一趟）。逐层叠画时每层也要铺底，但那是画在
     // 已经画好的画面上：谁再清一次，底就被抹掉，画面只剩各层的字形
-    if (clear_first) {
+    if (clear_first && !viewport_.w) {
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
     }
     // 图层趟按覆盖率混合：底趟全是 alpha = 1，开关对它没有影响
-    if (layer) {
+    if (layer && !painting_case_) {
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     } else {
@@ -464,6 +466,7 @@ void Renderer::submit(float win_w, float win_h, bool layer, bool clear_first, bo
 
     shader_.use();
     shader_.set_vec2("u_resolution", win_w, win_h);
+    shader_.set_vec2("u_origin", viewport_.x, viewport_.y);
     shader_.set_int("u_font", 0);
     shader_.set_int("u_pixels", pixels ? 1 : 0);
     // 辉光邻域取图集里 ±1 纹素（字形缩放进格后约半屏像素）：出厂就有的弱字符辉光。

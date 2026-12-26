@@ -50,8 +50,10 @@ struct Skin {
     std::string id = "default";
     std::string name = "PHOSPHOR P-1";
 
-    /// 本主题使用的**内容色板**名（`theme/palette/<名>/`）：卡带与开机动画的 `phos.color.*`
-    /// 取自它。于是"换主题"会连同卡带的配色一起变——色板不再是单独的设置项
+    bool glass = true;
+    Color enamel{72, 72, 62};
+    std::string cabinet;  // 空为旧式字符外壳，none 为全屏内容
+    /// 系统菜单、开机动画和外壳共用的色板
     std::string palette = "default";
     Landscape landscape = Landscape::wires;
 
@@ -64,7 +66,7 @@ struct Skin {
     std::string left = "||";    // 左侧装饰字符（按行轮换使用）
     std::string right = "||";
 
-    // 机身界面配色（卡带配色来自本主题声明的 palette）
+    // 机身界面配色（卡带配色来自各自 manifest）
     Color frame{60, 80, 60};
     Color accent{80, 255, 120};
     Color ui_fg{230, 255, 230};

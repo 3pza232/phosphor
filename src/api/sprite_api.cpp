@@ -107,8 +107,8 @@ void register_sprite_api(sol::state& lua, HostContext& host,
     sol::table color = lua["phos"]["color"];
     color["key"] = [&host]() {
         std::string key;
-        if (host.palette) {
-            for (const Color& c : host.palette->slots) {
+        if (host.colors()) {
+            for (const Color& c : host.colors()->slots) {
                 key.push_back(static_cast<char>(c.r));
                 key.push_back(static_cast<char>(c.g));
                 key.push_back(static_cast<char>(c.b));

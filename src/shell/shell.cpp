@@ -316,6 +316,8 @@ void Shell::draw_bezel(Screen& screen) const {
     const ui::Rect content = content_rect();
     screen.fill(0, 0, screen.width(), screen.height(), U' ', style_.fg, style_.bg);
 
+    if (!skin_.cabinet.empty()) return;  // 像素机壳在显示内容外单独呈现
+
     auto pad_to_grid = [&screen](std::string row) {
         row.resize(static_cast<size_t>(screen.width()), ' ');
         return row;

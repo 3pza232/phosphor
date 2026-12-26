@@ -70,6 +70,8 @@ public:
         int font_index = -1;
         bool font_size_changed = false;
         int font_size = 0;  // 0 = 跟随字体方案；否则为用户选定的字号
+        bool bezel_changed = false;
+        Bezel bezel = Bezel::automatic;
         bool skin_changed = false;
         int skin_index = -1;
         bool boot_changed = false;
@@ -111,6 +113,7 @@ public:
     void set_font_size(int px, int min_px, int max_px);
     int font_px() const { return font_px_; }
     /// 告知可选皮肤名与当前项
+    void set_bezel(Bezel b) { bezel_ = b; }
     void set_skins(std::vector<std::string> names, int active);
     /// 告知可选启动动画名与当前项
     void set_boots(std::vector<std::string> names, int active);
@@ -155,6 +158,10 @@ public:
     void set_mods(std::vector<ModOption> mods);
     /// 设置卡带架内容区的绘制回调。非空 = 内容区由内容包接管（ShelfView 标记 external）；
     /// 清空即回退内置样式 —— 包加载失败时 App 就是这样兜底的
+    void set_shelf_layered(bool layered) { shelf_layered_ = layered; }
+    const Screen* shelf_overlay() const {
+        return shelf_layered_ && shelf_search_.visible() ? &shelf_overlay_ : nullptr;
+    }
     void set_shelf_painter(shelf::Painter painter) { shelf_painter_ = std::move(painter); }
     /// 当前菜单光标位置（-1 = 当前模式没有"可选项列表"）。供 agent 驱动界面时读回，
     /// 免得靠"按几下"去猜——菜单项一增减，猜的次数就全错。
@@ -318,6 +325,8 @@ private:
     }
     /// 内容区绘制回调（内容包接管时非空；见 shelf::Painter）
     shelf::Painter shelf_painter_;
+    bool shelf_layered_ = false;
+    Screen shelf_overlay_;
     ShelfSearch shelf_search_;
     std::vector<int> shelf_order_;  // 展示位置 → 原卡带下标
     std::vector<int> shelf_positions_;  // 原卡带下标 → 展示位置，未命中为 -1
@@ -336,6 +345,7 @@ private:
     std::vector<std::string> mods_enabled_snapshot_;  // 打开时的有效启用集（比较用）
 
     std::vector<std::string> skin_names_;
+    Bezel bezel_ = Bezel::automatic;
     int skin_index_ = 0;
     std::vector<std::string> boot_names_;
     int boot_index_ = 0;

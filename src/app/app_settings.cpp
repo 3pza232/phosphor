@@ -14,6 +14,11 @@ void App::save_config_now() {
 }
 
 
+Aperture App::window_bounds() const {
+    const auto& skin = packs_.skin();
+    return cabinet_.frame().bounds(skin.grid_w() * font_px_, skin.grid_h() * font_px_);
+}
+
 void App::apply_skin(int index, Window* window, Renderer* renderer) {
     if (index < 0 || index >= static_cast<int>(packs_.skins.size())) return;
     packs_.skin_index = index;
@@ -30,15 +35,22 @@ void App::apply_skin(int index, Window* window, Renderer* renderer) {
     host_.content_h = kContentH;
 
     shell_.set_skin(skin);
-    if (window) window->resize(skin.grid_w() * font_px_, skin.grid_h() * font_px_);
 
-    // 主题自带色板：按皮肤声明的 palette 名解析出激活色板——卡带配色与 CRT 参数随主题一起变。
-    // 色板随主题（skin.palette），设置里无独立项
+    // 换肤只更新主机脚本。卡带的颜色和面板在插卡时确定。
     packs_.resolve_palette();
     active_palette_ = packs_.palette();
-    host_.panel_bg = skin.panel;  // 侧栏默认底色随主题（卡带 init 里就会读到）
+    shell_.set_bezel(config_.bezel);
+    Skin housing = skin;
+    switch (config_.bezel) {
+        case Bezel::none: housing.cabinet = "none"; break;
+        case Bezel::flat: housing.glass = false; break;
+        case Bezel::glass: housing.glass = true; break;
+        case Bezel::automatic: break;
+    }
+    cabinet_.load(housing, active_palette_);
+    if (window) window->resize(window_bounds().w, window_bounds().h);
+    if (!cart()) host_.panel_bg = skin.panel;
     apply_crt(config_.crt_level, renderer);
-    if (cart()) cart()->apply_palette(active_palette_);
     shelf_playback_.apply_palette(active_palette_);
     if (boot_script_) boot_script_->apply_palette(active_palette_);
 
@@ -51,8 +63,7 @@ void App::apply_font_px(Renderer* renderer, Window* window) {
     font_px_ = fonts_.effective_px(config_.font_size);
     host_.cell_px = font_px_;                       // ink_box 的兜底宽度随格边长
     if (renderer) renderer->set_cell_px(font_px_);  // 字形随格缩放
-    const Skin& skin = packs_.skin();
-    if (window) window->resize(skin.grid_w() * font_px_, skin.grid_h() * font_px_);
+    if (window) window->resize(window_bounds().w, window_bounds().h);
     // 设置行显示与实际生效保持同步；巡回范围也交给界面（方案声明的 min~max）
     shell_.set_font_size(font_px_, fonts_.min_px(), fonts_.max_px());
 }
@@ -104,6 +115,11 @@ void App::init_audio() {
 }
 
 
+CrtParams App::frame_crt() const {
+    if (playing() && host_.colors()) return crt_params_for_level(config_.crt_level, *host_.colors());
+    return display_state_.crt();
+}
+
 void App::apply_crt(int level, Renderer* renderer) {
     display_state_.apply_crt(level, active_palette_);
     if (renderer) renderer->set_crt(display_state_.crt());
@@ -138,10 +154,11 @@ void App::apply_shelf(int select) {
 
     if (select == 0) {
         config_.shelf_style = "list";
-    } else if (select == 1) {
-        config_.shelf_style = "window";
     } else {
-        const ShelfPack& pack = packs_.shelves[static_cast<size_t>(select - 2)];
+        ShelfPack window;
+        window.id = "window";
+        window.dir = "theme/shelf/window";
+        const auto& pack = select == 1 ? window : packs_.shelves[static_cast<size_t>(select - 2)];
         std::string error;
         if (shelf_playback_.load(pack.dir, host_, error)) {
             config_.shelf_style = pack.id;
@@ -177,13 +194,17 @@ void App::apply_shelf(int select) {
 
 void App::draw_shelf_content(Screen& screen, const ui::Rect& content, const ShelfView& view,
                              const ui::Style& style) {
-    if (!shelf_playback_.active()) {  // 脚本已在别处卸下：本帧直接回退内置样式
+    if (!shelf_playback_.active()) {
         shelf::draw_builtin(screen, content, view, style);
         return;
     }
 
     std::string error;
-    if (shelf_playback_.draw(screen, content, view, style, packs_.skin().panel, error)) return;
+    if (shelf_playback_.draw(screen, content, view, style, packs_.skin().panel, error)) {
+        merge_menu(shelf_playback_.layers());
+        shell_.set_shelf_layered(shelf_playback_.layers().active());
+        return;
+    }
 
     // 本帧报错：收回脚本、清画家，并**当帧**回退内置样式（不留半张脸）
     log::warn("shelf script draw failed, falling back to built-in: " + error);

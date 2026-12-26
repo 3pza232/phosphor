@@ -89,7 +89,7 @@ void Raster::disc(int x, int y, int radius, Pixel color, bool falloff) {
 
 void Raster::light(const geometry::Grid& walls, int tile, int x, int y, int radius, Pixel color) {
     if (tile < 1 || x < 0 || x >= width() || y < 0 || y >= height() ||
-        radius < 1 || radius > kMaxWidth)
+        radius < 1 || radius > 640)
         throw std::invalid_argument("light expects a positive tile size, visible center and radius 1..640");
     if (walls.blocked(x / tile, y / tile)) return;
     const geometry::Point origin{(x + .5) / tile, (y + .5) / tile};

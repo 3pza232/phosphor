@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 
 namespace phos {
@@ -13,6 +14,8 @@ enum class DebugKind { number, integer, boolean };
 /// 避免同一语义在多处重复（这是"不硬编码"的落点）。
 inline constexpr int kContentW = 80;    // 卡带内容区宽（字符格）
 inline constexpr int kContentH = 45;    // 卡带内容区高
+enum class Bezel { automatic, glass, flat, none };
+inline constexpr std::array<const char*, 4> kBezelNames{"auto", "glass", "flat", "none"};
 inline constexpr int kPanelMaxW = 32;   // 侧栏面板最大宽度
 inline constexpr int kMaxPadCols = 4096;  // phos.text.pad/pad_left 的列数上限：坏值不该撑爆内存
 /// 单个内容文件（卡带素材 / 音效包采样）的读取上限：整读进内存的素材不该无上限

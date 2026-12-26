@@ -4,6 +4,8 @@
 #include "core/log.hpp"
 #include "pack/builtin.hpp"
 
+#include <algorithm>
+
 namespace phos {
 
 namespace {
@@ -67,6 +69,9 @@ void ContentLibrary::scan(const Config& config) {
     // 指定的包不存在（被删 / 名字写错）→ index 保持 -1，主机按内置 window 渲染并留痕
     shelves = scan_shelves(kUserShelfDir);
     merge_packs(shelves, scan_shelves(kFactoryShelfDir));
+    // window 占固定的第二个位置，包缺失时由内置绘制器接管。
+    shelves.erase(std::remove_if(shelves.begin(), shelves.end(),
+        [](const ShelfPack& p) { return p.id == "window"; }), shelves.end());
     shelf_index = -1;
     if (config.shelf_style != "list" && config.shelf_style != "window") {
         shelf_index = find_index(shelves, config.shelf_style, [](const ShelfPack& s) { return s.id; });

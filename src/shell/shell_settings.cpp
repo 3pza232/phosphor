@@ -333,6 +333,12 @@ Shell::Intent Shell::update_settings(const Input& input) {
         };
 
         switch (id) {
+            case SettingId::bezel:
+                bezel_ = static_cast<Bezel>(cycle(static_cast<int>(bezel_),
+                                                   static_cast<int>(kBezelNames.size()), step));
+                intent.bezel_changed = true;
+                intent.bezel = bezel_;
+                break;
             case SettingId::theme:
                 if (pick_next(skin_names_, skin_index_)) {
                     intent.skin_changed = true;
@@ -432,6 +438,7 @@ ui::Rect Shell::settings_area() const {
 
 SettingsContext Shell::make_settings_context() const {
     SettingsContext ctx;
+    ctx.bezel = bezel_;
     ctx.skins = skin_names_;
     ctx.fonts = font_names_;
     ctx.boots = boot_names_;

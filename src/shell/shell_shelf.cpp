@@ -12,8 +12,8 @@ namespace phos {
 namespace {
 constexpr const char* kShelfScreen = "shell.shelf";
 constexpr const char* kShelfSearchField = "shelf/search";
-constexpr int kShelfSearchMaxW = 46;  // 搜索浮窗宽度上限（窄屏按可用宽度收缩）
-/// 搜索框：压在标题栏区域的居中浮窗（盖住标题与计数是**有意的**——搜索时它才是注意力中心）
+constexpr int kShelfSearchMaxW = 38;  // 搜索浮窗宽度上限（窄屏按可用宽度收缩）
+/// 搜索框：居中覆盖标题栏，保留两侧的藏带室标题和计数
 ui::Rect search_box(const ui::Rect& content) {
     const int room = content.w - 4;
     const int w = std::min(room, kShelfSearchMaxW);
@@ -108,7 +108,7 @@ Shell::Intent Shell::update_shelf(const Input& input) {
             shelf_cursor_ = shelf_order_[at];
         };
 
-        const bool external = shelf_index_ >= 2;  // 内容包接管时的二维导航
+        const bool external = bool(shelf_painter_);  // 内容包接管时的二维导航
         const int cols = shelf_cols();            // 0 = 包未声明列数
         if (input.pressed(Key::left))  move(-1);
         if (input.pressed(Key::right)) move(1);
@@ -153,8 +153,10 @@ void Shell::draw_shelf(Screen& screen) {
     draw_chrome(screen, tr(lang_, Msg::shelf_title), counter);
 
     const ui::Rect content = content_rect();
+    shelf_layered_ = false;
     shelf::draw(screen, content, shelf_view(shown, cursor), style_, shelf_painter_);
 
+    if (shelf_layered_ && !shelf_search_.visible()) return;
     if (shelf_search_.visible()) {
         // 浮窗外框仍用绘制原语：它的标题是**这道浮层**的一部分，这里保持逐字节不变
         const ui::Rect box = search_box(content);
@@ -185,6 +187,20 @@ void Shell::draw_shelf(Screen& screen) {
         draw_footer(screen, tr(lang_, Msg::shelf_search_empty));
     else
         draw_footer(screen, tr(lang_, Msg::shelf_search_hint));
+
+    // 输入框与提示始终位于外部脚本图层之上，文字视图和窗口复用同一次排版。
+    if (shelf_layered_) {
+        if (shelf_overlay_.width() != content.w || shelf_overlay_.height() != content.h)
+            shelf_overlay_.resize(content.w, content.h);
+        shelf_overlay_.clear_transparent();
+        auto copy = [&](ui::Rect rect) {
+            for (int y = rect.y; y < rect.y + rect.h; ++y)
+                for (int x = rect.x; x < rect.x + rect.w; ++x)
+                    shelf_overlay_.set(x - content.x, y - content.y, screen.at(x, y));
+        };
+        copy(search_box(content));
+        copy({content.x, content.bottom() - ShellLayout::kFooterGap, content.w, 3});
+    }
 }
 
 } // namespace phos

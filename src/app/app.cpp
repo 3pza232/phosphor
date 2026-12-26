@@ -177,6 +177,11 @@ void App::advance(float dt, Renderer* renderer, Window* window) {
 
 void App::step_frame(const CliOptions& opts, Renderer* renderer, Window* window,
                      bool consumes_step) {
+    // 开机的最后一帧仍需提交。到下一帧再释放开机图层。
+    if (menu_layers_ == &host_.layers && !in_boot() && !playing())
+        host_.layers.reset(host_.content_w, host_.content_h);
+    menu_layers_ = nullptr;
+    cabinet_.tick(kLogicStep);
     advance(kLogicStep, renderer, window);
     ++frame_count_;
     release_expired_inputs();
@@ -194,7 +199,7 @@ void App::end_boot() {
     boot_script_.reset();     // 再销毁开机脚本
     shell_.set_external_boot(false);
     shell_.to_shelf();
-    if (!shelf_playback_.active()) sound_state_.play_shelf(audio_);
+    if (!shelf_playback_.active() || config_.shelf_style == "window") sound_state_.play_shelf(audio_);
 }
 
 void App::tick_playing(float dt) {
@@ -218,8 +223,11 @@ void App::tick_playing(float dt) {
     // 主机 chrome（侧栏分隔线）每帧重画：它由渲染器画在**所有图层之上**——
     // 画在底层会被卡带的世界图层盖住（这正是"窗口里看不到分隔线"的原因）
     display_state_.display().chrome.clear_transparent();
-    // 主题面板色交给卡带 API：`panel.clear()` 不带色时用它当底色 —— 右栏随主题，不透出游戏
-    host_.panel_bg = shell_.skin().panel;
+    const auto& colors = *host_.colors();
+    const auto& slots = colors.slots;
+    const auto area = content_rect();
+    display_state_.display().screen.fill(area.x, area.y, area.w, area.h, U' ',
+        slots[size_t(PaletteSlot::white)], slots[size_t(PaletteSlot::black)]);
 
     // 层与底层同一心智：每帧从透明开始。没建层的卡带这一步只是一次判断
     if (host_.layers.active()) host_.layers.clear_all();
@@ -246,8 +254,8 @@ void App::tick_playing(float dt) {
     if (insert_flash_ > 0.0f) {
         insert_flash_ -= dt;
         // 插卡闪屏是主机外壳的瞬时效果，用主题色
-        effects::draw_insert_flash(display_state_.display().screen, content_rect(), shell_.skin().accent,
-                                   shell_.skin().frame, frame_count_);
+        effects::draw_insert_flash(display_state_.display().screen, content_rect(), slots[size_t(PaletteSlot::yellow)],
+                                   slots[size_t(PaletteSlot::dark_gray)], frame_count_);
     }
 
     // 图层：只在这一帧真的画过、且卡带建过层时发生。
@@ -265,7 +273,7 @@ void App::tick_playing(float dt) {
 
     // toast：画在图层合成之后（压在世界与场景之上），但只在内容区底边，不接管输入
     if (!toasts_.empty()) {
-        const ui::Theme toast_theme = ui::theme_from_palette(active_palette_);
+        const ui::Theme toast_theme = ui::theme_from_palette(colors);
         toasts_.paint(display_state_.display().screen, toast_theme, content_rect());
     }
 
@@ -292,7 +300,7 @@ void App::tick_playing(float dt) {
     // 这里若改读 manifest 的值，分隔线就会与面板实际宽度对不上
     if (host_.panel_w > 0) {
         const int dx = host_.panel_origin_x() - 1;   // 分隔线贴着面板左缘
-        const Color divider = shell_.skin().frame;   // 分隔线取主题边框色（不随内容色板走）
+        const Color divider = slots[size_t(PaletteSlot::dark_gray)];
         const int lx = dx - host_.content_x;         // chrome 是内容区局部坐标
         for (int y = host_.content_y; y < host_.content_y + host_.content_h; ++y) {
             display_state_.display().screen.put(dx, y, U'|', divider);  // 文本视图（agent 读 screen）
@@ -306,6 +314,7 @@ void App::tick_boot(float dt) {
     host_.time += dt;
     boot_sequence_.tick(dt);
     shell_.advance_boot(dt);   // Shell::update 在开机期间不被调用，自检的时钟由这里推进
+    if (boot_script_) host_.layers.clear_all();
     if (boot_script_ && (!boot_script_->update(dt) || !boot_script_->draw())) {
         // 动画脚本出错：回退内置自检，不中断开机流程。
         // 必须留痕——静默回退会让作者以为自己的脚本生效了，排查时无从下手
@@ -315,6 +324,7 @@ void App::tick_boot(float dt) {
         boot_script_.reset();     // 再销毁出错的脚本
         shell_.set_external_boot(false);
     }
+    if (boot_script_) merge_menu(host_.layers);
     input_.next_frame();
 }
 
@@ -393,6 +403,7 @@ void App::start_boot_animation() {
         boot_script_ = std::make_unique<Cartridge>();
         // 开机脚本不交给绑定持有（它与卡带会话不完全重叠）；绑定在这里只承担 HostContext 清理
         arm_script_binding(nullptr);
+        host_.layers.reset(host_.content_w, host_.content_h);
         if (!boot_script_->load_entry(packs_.boots[static_cast<size_t>(packs_.boot_index)].dir,
                                       "main.lua", host_)) {
             script_binding_.reset();  // 先清 HostContext

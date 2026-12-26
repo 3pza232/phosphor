@@ -55,6 +55,10 @@ void HostCartBinding::install_host_entries() {
     host_.scenes = &cart_->scenes();
 }
 
+const Palette* HostContext::colors() const {
+    return cart_info && cart_info->palette ? &*cart_info->palette : palette;
+}
+
 void HostContext::reset_script() {
     cart = nullptr;
     cart_info = nullptr;

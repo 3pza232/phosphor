@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/crt.hpp"
+#include "core/cabinet.hpp"
 #include "core/screen.hpp"
 
 #include <optional>
@@ -16,6 +17,7 @@ namespace phos {
 struct ScreenImageOptions {
     int cell_w = 16;  // 单元格像素边长（= 字号）
     int cell_h = 16;
+    CabinetFrame cabinet;
     CrtParams crt{};  // 后处理参数（色调 / 扫描线 / 孔径格栅 / 辉光 / 亮度补偿）
 };
 

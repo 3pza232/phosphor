@@ -171,8 +171,8 @@ void App::present_window(Renderer& renderer, Window& window) {
     // 窗口尺寸可能刚被"改字号 / 换主题"改过（handle_intent 在 advance 之后才 resize）：
     // present 前重新对齐帧缓冲尺寸，否则这一帧的视口仍是旧尺寸，画面会露出一条黑边
     renderer.set_framebuffer_size(window.framebuffer_width(), window.framebuffer_height());
-    renderer.present(compose_frame(display_state_.display(), host_.layers, content_rect(), playing(),
-                                   host_.panel_w > 0));
+    renderer.set_crt(frame_crt());
+    renderer.present(frame_view());
     // frame.read 的读回点：本帧已画完、尚未 swap。放在调试台之前，
     // 读回的是卡带画面本身，不含仪表盘
     complete_frame_read(&renderer);
@@ -203,7 +203,6 @@ void App::present_window(Renderer& renderer, Window& window) {
 
 int App::run_windowed(const CliOptions& opts) {
     std::string error;
-    const Skin& skin = packs_.skin();
     const WindowHandlers handlers{&input_,
                                   &escape_flag_,
                                   &settings_flag_,
@@ -216,7 +215,7 @@ int App::run_windowed(const CliOptions& opts) {
                                   &input_bindings_,
                                   &capture_next_key_,
                                   &captured_physical_key_};
-    Window window = Window::create(skin.grid_w() * font_px_, skin.grid_h() * font_px_,
+    Window window = Window::create(window_bounds().w, window_bounds().h,
                                    kProductName, handlers, error);
     if (!window.valid()) {
         std::fprintf(stderr, "ERROR: %s\n", error.c_str());

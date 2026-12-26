@@ -18,7 +18,7 @@
 namespace phos {
 
 ui::Style cart_style(const HostContext& host) {
-    return host.palette ? ui::style_from_palette(*host.palette) : ui::Style{};
+    return host.colors() ? ui::style_from_palette(*host.colors()) : ui::Style{};
 }
 
 namespace {

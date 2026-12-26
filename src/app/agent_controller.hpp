@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/cabinet.hpp"
+
 #include "core/input.hpp"
 
 #include <cstddef>
@@ -46,6 +48,8 @@ struct AgentState {
     int fps = 0;
     int music_volume = 0;
     int sfx_volume = 0;
+    const LayeredScreen* menu_layers = nullptr;
+    Aperture window;
     std::string skin_id;
     std::string palette_id;
     std::string boot_id;

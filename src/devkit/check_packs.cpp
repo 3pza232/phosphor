@@ -72,6 +72,10 @@ void check_skin(PackReport& report, const fs::path& root, const std::string& dir
     }
     for (const std::string& warning : warnings) add(report, PackSeverity::warning, warning);
 
+    if (!skin.cabinet.empty() && skin.cabinet != "none" &&
+        (!is_valid_cart_id(skin.cabinet) ||
+         !fs::is_regular_file(root / "theme" / "cabinet" / skin.cabinet / "cabinet.lua")))
+        add(report, PackSeverity::error, "无效的机壳引用: " + skin.cabinet);
     if (!skin.palette.empty()) {
         const fs::path palette_lua = root / "theme" / "palette" / skin.palette / "palette.lua";
         std::error_code ec;
@@ -244,7 +248,7 @@ PackCheckResult check_packs(const std::string& root) {
     // theme/ 下的目录名拼错（如 theme/skins）会让整类内容"静默消失"：明确点出来
     // icon 是窗口图标资源目录，不属于内容包类型；其余拼错目录才提示
     const std::set<std::string> known_types = {"boot",  "font", "palette", "shelf",
-                                               "skin",  "sound", "icon"};
+                                               "skin",  "sound", "icon", "cabinet"};
     for (const std::string& dir : list_pack_dirs(theme)) {
         const std::string name = fs::path(dir).filename().string();
         if (known_types.count(name)) continue;
@@ -253,8 +257,19 @@ PackCheckResult check_packs(const std::string& root) {
         unknown.id = name;
         unknown.dir = rel(fs::path(dir));
         add(unknown, PackSeverity::warning,
-            "未知的 theme 子目录（可用类型：skin/palette/boot/sound/shelf/font）");
+            "未知的 theme 子目录（可用类型：skin/palette/boot/sound/shelf/font/cabinet）");
         result.packs.push_back(std::move(unknown));
+    }
+
+    for (const auto& dir : list_pack_dirs(theme / "cabinet")) {
+        auto report = report_for("cabinet", dir);
+        CheckHost host;
+        Cartridge script;
+        if (!is_valid_cart_id(report.id))
+            add(report, PackSeverity::error, "invalid cabinet id");
+        else if (!script.load_cabinet(dir, host.host, Skin{}.enamel, true))
+            add(report, PackSeverity::error, script.error());
+        result.packs.push_back(std::move(report));
     }
 
     const std::set<std::string> skin_ids = system_ids("skin");

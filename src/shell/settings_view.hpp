@@ -13,7 +13,8 @@ namespace phos {
 
 /// 设置项的标识：顺序即为界面顺序（分区标题穿插其中，不参与选中）
 enum class SettingId {
-    theme,         // 游戏机主题（连内容色板一起）
+    theme,         // 主机主题
+    bezel,         // 机壳与玻璃
     font,          // 字体方案
     font_size,     // 字号（= 单元格像素边长）
     scanlines,     // 扫描线档位
@@ -31,6 +32,7 @@ enum class SettingId {
 /// 设置界面构建所需的只读状态
 struct SettingsContext {
     std::vector<std::string> skins, fonts, boots, sounds;
+    Bezel bezel = Bezel::automatic;
     int skin_index = 0, font_index = 0, boot_index = 0, sound_index = 0;
     int crt_level = kDefaultCrtLevel;
     int fps = kDefaultFps;

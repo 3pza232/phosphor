@@ -70,6 +70,7 @@ bool ShelfPlayback::draw(Screen& screen, const ui::Rect& content, const ShelfVie
     ctx.panel = panel;
     ctx.time = context_.time;
 
+    context_.layers.clear_all();
     if (script_->shelf_draw(ctx)) return true;
     error = script_->error();
     return false;

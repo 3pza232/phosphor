@@ -35,7 +35,8 @@ struct CartInfo;
 struct HostContext {
     Screen* screen = nullptr;
     Input* input = nullptr;
-    const Palette* palette = nullptr;   // 当前主题声明的色板（phos.color 常量的来源）
+    const Palette* palette = nullptr;   // 主机脚本色板
+    const Palette* colors() const;      // 游戏优先使用 manifest 色板
     SaveStore* save = nullptr;          // 卡带存档（未声明 save 时为 nullptr）
     Audio* audio = nullptr;             // 音频子系统（可能为静音降级态）
     Net* net = nullptr;                 // 局域网联机（未接时为 nullptr，phos.net 安全空壳）
@@ -83,8 +84,7 @@ struct HostContext {
 
     // 侧栏面板：宽度 0 表示无面板（在其宿主坐标系内位于内容区右侧）
     int panel_w = 0;
-    /// 侧栏面板的**默认底色**（取自当前主题的 skin.panel）：卡带 `panel.clear()` 不带色时
-    /// 用它，于是右栏底色随主题、而不是透出游戏画面。由 App 每帧从主题写入
+    /// 侧栏缺省底色在插卡时由游戏色板派生。
     Color panel_bg{0, 0, 0};
 
     /// 卡带场景栈（`phos.scene`）：由 Cartridge 持有并在此挂指针；无卡带/主机动画时为 nullptr。

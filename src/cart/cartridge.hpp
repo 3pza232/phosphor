@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/cabinet.hpp"
+
 #include "cart/cart_files.hpp"
 #include "core/cart_info.hpp"
 #include "cart/save_store.hpp"
@@ -98,6 +100,8 @@ public:
     /// 开机动画可声明自己的时长（秒）：脚本顶层写 `duration = <数>` 或 `function duration() ... end`。
     /// 未声明 / 非法时返回 fallback。用来让"开机播多久"由动画自己决定
     float declared_seconds(float fallback);
+    Aperture aperture();
+    bool load_cabinet(const std::string& dir, HostContext& host, Color enamel, bool glass);
 
     /// 卡带注册的一个可实时调参数（`phos.debug.*`）：get 读当前值、set 写回。
     /// name / group 是**可本地化**的（字符串，或 { zh =, en = } 表）——界面语言切换时篮子文案跟着变。

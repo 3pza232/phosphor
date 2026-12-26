@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/display.hpp"
+#include "core/cabinet.hpp"
 #include "core/ui.hpp"
 
 namespace phos {
@@ -8,6 +9,7 @@ namespace phos {
 /// 一帧的组成（**纯数据**，不依赖 Renderer）：哪块当底、是否叠图层、是否叠主机 chrome、
 /// 内容区几何。present / CPU 截图都从这里取参数，不再各自拼 layered/overlay。
 struct FrameView {
+    CabinetFrame cabinet;  // 不参与显像管后处理
     const Screen* base = nullptr;          // 底：有层用 Display::base，无层用 Display::screen
     const LayeredScreen* layers = nullptr;  // 有层合成时指向层集；否则 nullptr
     const Screen* chrome = nullptr;         // 主机 chrome（present 叠层用；始终指向 Display::chrome）

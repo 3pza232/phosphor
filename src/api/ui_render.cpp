@@ -378,11 +378,11 @@ struct Builder {
         out.opaque = bool_field(t, "opaque", out.opaque);
         if (has_field(t, "bg")) {
             out.has_bg = true;
-            out.bg = api::parse_color(t["bg"], out.bg, host.palette);
+            out.bg = api::parse_color(t["bg"], out.bg, host.colors());
         }
         if (has_field(t, "fg")) {
             out.has_fg = true;
-            out.fg = api::parse_color(t["fg"], out.fg, host.palette);
+            out.fg = api::parse_color(t["fg"], out.fg, host.colors());
         }
         out.border = border_from_name(str_field(t, "border"));
         out.title = str_field(t, "title");
@@ -526,7 +526,7 @@ void register_cart_ui_api(sol::state& lua, HostContext& host) {
             }
         }
 
-        const ui::Theme theme = host.palette ? ui::theme_from_palette(*host.palette) : ui::Theme{};
+        const ui::Theme theme = host.colors() ? ui::theme_from_palette(*host.colors()) : ui::Theme{};
         // 一帧只让"负责输入"的那次 render 消费按键：同一帧多次 render（世界 UI + 侧栏 +
         // 浮窗）时，后面的用 input=false 只画，否则同一次按键会被多个界面各处理一遍
         const bool consume_input = bool_field(spec, "input", true);

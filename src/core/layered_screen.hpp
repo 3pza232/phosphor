@@ -55,7 +55,7 @@ public:
 
     /// 把可见层按 z 升序叠到目标网格的内容区（原点 origin_x / origin_y）。
     /// 无层或全部隐藏时什么都不做并返回 false
-    bool merge_over(Screen& target, int origin_x, int origin_y);
+    bool merge_over(Screen& target, int origin_x, int origin_y) const;
 
 private:
     std::vector<Layer> layers_;   // 注册顺序；合并时按 z 稳定排序
