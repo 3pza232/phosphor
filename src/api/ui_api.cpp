@@ -27,22 +27,6 @@ namespace {
 /// 真正的越界裁剪由 ui::line / outline / circle 自己做。
 constexpr long long kGridCoordLimit = 1 << 20;
 
-/// sprite 的 colors 表 → ui::SpriteColors。键按 UTF-8 首码点读取：
-/// 旧 ["#"] 与新 ["中"]/["→"] 都能命中；坏键/坏值保持旧行为（跳过）。
-ui::SpriteColors read_sprite_colors(const sol::object& object) {
-    ui::SpriteColors colors;
-    if (!object.is<sol::table>()) return colors;
-    const sol::table table = object.as<sol::table>();
-    for (auto& entry : table) {
-        if (!entry.first.is<std::string>()) continue;
-        const std::string key = entry.first.as<std::string>();
-        if (key.empty()) continue;
-        if (!entry.second.is<Color>() && !entry.second.is<sol::table>()) continue;
-        colors.set(std::string_view(key), api::read_color(entry.second, Color::white));
-    }
-    return colors;
-}
-
 } // namespace
 
 void register_ui_api(sol::state& lua, HostContext& host) {
@@ -161,7 +145,7 @@ void register_ui_api(sol::state& lua, HostContext& host) {
                                     sol::optional<bool> solid) {
         ui::Style style = cart_style(host);
         std::vector<std::string> art = api::read_rows(rows);
-        ui::SpriteColors palette = read_sprite_colors(colors);
+        ui::SpriteColors palette = api::read_sprite_colors(colors);
         const int h = static_cast<int>(art.size());
         // 宽度按**显示宽度**算（一行"中"是 2 列、3 字节）：与 icon 的度量一致，
         // 按字节算会让多字节字符画偏宽，居中点也跟着算错
@@ -273,7 +257,7 @@ void register_ui_api(sol::state& lua, HostContext& host) {
         [](DrawRegion& r, int x, int y, sol::object rows, sol::object colors,
            sol::optional<int> step, sol::optional<float> brightness,
            sol::optional<bool> solid) {
-            r.sprite(x, y, api::read_rows(rows), read_sprite_colors(colors),
+            r.sprite(x, y, api::read_rows(rows), api::read_sprite_colors(colors),
                      api::parse_step(step), api::parse_brightness(brightness),
                      solid.value_or(false));
         });

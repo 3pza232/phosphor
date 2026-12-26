@@ -16,6 +16,7 @@
 #include "core/layered_screen.hpp"
 #include "core/palette.hpp"
 #include "core/screen_draw.hpp"
+#include "core/pixel_batch.hpp"
 #include "pack/pack.hpp"
 #include "core/screen_store.hpp"
 #include "core/screen_text.hpp"
@@ -878,6 +879,57 @@ TEST(config_roundtrip) {
 }
 
 // ---------------------------------------------------------------- screen / surface
+
+TEST(pixel_batch_coverage_and_reuse) {
+    Screen screen(6, 3);
+    Surface surface(screen, 1, 1, 4, 2);
+    surface.clear(Color::white, Color::blue);
+    PixelBatch pixels;
+    pixels.plot(-1, 0, Color::white);
+    pixels.plot(0, 0, Color::red);
+    pixels.plot(0, 0, Color::yellow);
+    pixels.plot(1, 1, Color::yellow);
+    pixels.plot(1, 0, Color::green);
+    CHECK_EQ(pixels.flush(surface), 0);
+    CHECK_EQ(screen.at(1, 1).bg.b, Color::blue.b);
+    CHECK_EQ(screen.at(1, 1).ch, Screen::quadrant_glyph(2));
+    CHECK_EQ(screen.inks(1, 1).size(), size_t(1));
+    CHECK_EQ(screen.inks(1, 1).front().ch, Screen::quadrant_glyph(9));
+    CHECK_EQ(screen.inks(1, 1).front().fg.g, Color::yellow.g);
+    surface.clear(Color::white, Color::black);
+    pixels.plot(0, 0, Color::red);
+    pixels.clear();
+    CHECK_EQ(pixels.flush(surface), 0);
+    CHECK_EQ(screen.at(1, 1).ch, U' ');
+    pixels.plot(0, 0, Color::red);
+    pixels.plot(1, 0, Color::blue);
+    pixels.plot(0, 1, Color::yellow);
+    pixels.plot(1, 1, Color::green);
+    CHECK_EQ(pixels.flush(surface), 0);
+    CHECK_EQ(screen.at(1, 1).bg.r, Color::red.r);
+    CHECK_EQ(screen.inks(1, 1).size(), size_t(2));
+    CHECK_EQ(screen.at(1, 1).ch, Screen::quadrant_glyph(8));
+}
+
+TEST(pixel_batch_sprite_clips_and_tints) {
+    Screen screen(6, 3);
+    Surface surface(screen, 0, 0, 6, 3);
+    PixelBatch pixels;
+    ui::SpriteColors colors;
+    colors.set(U'星', Color::yellow);
+    pixels.sprite(-2, 0, {"星."}, colors, 2, true, &Color::blue);
+    pixels.sprite(std::numeric_limits<int>::max(), 1, {"星"}, colors, 8);
+    pixels.sprite(4, 1, {".星"}, colors);
+    CHECK_EQ(pixels.flush(surface), 0);
+    CHECK_EQ(screen.at(0, 0).ch, Screen::quadrant_glyph(15));
+    CHECK_EQ(screen.at(0, 0).fg.b, Color::blue.b);
+    CHECK_EQ(screen.at(2, 0).ch, Screen::quadrant_glyph(8));
+    CHECK_EQ(screen.at(2, 0).fg.r, Color::yellow.r);
+    screen.put(0, 1, U'中');
+    pixels.plot(2, 2, Color::white);
+    CHECK_EQ(pixels.flush(surface), 1);
+    CHECK_EQ(pixels.flush(surface), 0);
+}
 
 TEST(screen_quadrant_bit_order) {
     CHECK_EQ(Screen::quadrant_glyph(0), U' ');

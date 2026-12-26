@@ -149,6 +149,16 @@ function phos.screen.back_rect(x, y, w, h, bg) end
 ---@param fg phos.Color|nil
 function phos.screen.plot(x, y, fg) end
 
+---API 9。创建可跨帧复用的透明半格画布，坐标原点为内容区左上角。
+---@return phos.PixelBatch
+function phos.screen.pixels() end
+
+---@class phos.PixelBatch
+---@field plot fun(self: phos.PixelBatch, u: integer, v: integer, color: phos.Color)
+---@field sprite fun(self: phos.PixelBatch, u: integer, v: integer, rows: string[], colors: table, scale?: integer, flip?: boolean, tint?: phos.Color) 未映射的码点透明。放大 1..8 倍，可逐行水平翻转、统一染色。
+---@field clear fun(self: phos.PixelBatch) 丢弃待画内容。
+---@field flush fun(self: phos.PixelBatch): integer 叠到当前屏幕后清空，返回被拒绝的笔数。
+
 ---位掩码 → 象限字形（1 左上 / 2 右上 / 4 左下 / 8 右下，0 = 空格、15 = 整格）。
 ---给"已经算好四个子位"的绘制用（地形、地图）：`put` 一次画完一格，比逐子位 plot 省。
 ---**位序与字形表只有引擎这一份** —— 卡带自己抄一张，迟早把左上与右上写反

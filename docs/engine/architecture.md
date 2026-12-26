@@ -68,10 +68,10 @@ Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 plat
 
 ### app —— 组装层
 
-`app/` 是**组装层**：`app/app.hpp` 与 6 个 TU（`app.cpp` / `app_cart` / `app_control` /
-`app_intent` / `app_observe` / `app_settings`），职责是应用生命周期、固定逻辑帧主循环，
-以及内容库 / 渲染 / 音频 / 联机 / 控制通道 / 外壳的实例化与接线。它是**唯一**允许知道
-全部层的模块（门禁第 1 条）；`core` 及其它下层模块不得反向 include `app/`。
+`app.cpp` 负责启动、状态分派和逻辑帧。`app_loop.cpp` 管理无头与窗口循环、命令行插卡、
+事件轮询和画面呈现。窗口会话结束时先解除剪贴板和字形度量回调，再销毁渲染器与窗口。
+卡带、控制通道、意图、观测和设置分别由 `app_cart`、`app_control`、`app_intent`、
+`app_observe` 和 `app_settings` 接入。下层模块不得反向引用 `app/`。
 
 #### App 的分解（进行中）
 
@@ -150,7 +150,9 @@ Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 plat
 |------|------|
 | `ui/element.*` | 元素种类（column / row / box / text / divider / spacer / list / stat / option / checkbox / field / bar / button / hint）、`Props`（盒模型 / 外观 / 文本 / 控件 / 定位）、`Node`（每帧重建，只描述） |
 | `ui/layout.*` | 测量与排布：盒模型、grow 分配剩余空间、对齐、绝对定位；按视觉顺序收集可聚焦项 |
-| `ui/frame.*` | 一帧 = `run()`（测量 → 排布 → 焦点 → 输入 → 事件）+ `paint()`（写 `Screen`）；跨帧状态 `State`（按 screen id 存焦点 / 滚动 / 勾选 / 文本域） |
+| `ui/frame.cpp` | 框架状态、按键和控件访问 |
+| `ui/frame_input.cpp` | 排布、滚动定位、输入处理和焦点事件 |
+| `ui/frame_paint.cpp` | 将排布后的节点绘制到屏幕 |
 | `ui/theme.*` | 主题 token：颜色角色 + 边框 / 光标字形集 + 度量；两条派生：`theme_from_skin`（外壳）、`theme_from_palette`（卡带，与 `phos.color` 同源） |
 
 **与旧 `core/ui` 原语的关系**：`core/ui.*` 的 9 个无状态绘制函数（`frame` / `menu` /
@@ -168,9 +170,13 @@ Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 plat
 
 ### api —— Lua 桥
 
-将 core/audio 的能力封装为 `phos.*` API 暴露给 Lua。职责包括：
-沙箱环境构造（卡带 Lua 无法访问 os/io 的危险面）、API 注册表
-（表结构开放注册，为主机插件预留扩展口）、卡带错误的捕获与上报。
+`api/host_api.cpp` 负责模块注册和脚本会话的装配、释放。`host_modules.hpp` 声明基础绑定。
+显示与调色板在 `display_api.cpp`，按键、动作和输入框在 `input_api.cpp`，
+文本度量、格式化与本地化在 `text_api.cpp`，系统信息、调试参数和观测在 `runtime_api.cpp`。
+存档、音频、网络、图层和场景等能力各有自己的注册入口。
+
+`core/pixel_batch.cpp` 只处理半格数据与合成。批绘对象由 Lua 持有，
+提交时从当前会话取绘制面，不能跨帧缓存屏幕指针。图案色表与 `ui.sprite` 共用参数解析。
 
 ### cart —— 卡带系统
 
@@ -258,7 +264,9 @@ App 在激活内容包时挂上回调、页面模式下每帧跑包的 Lua（组
 
 | 文件 | 职责 |
 |------|------|
-| `shell.cpp` | 外壳状态、各模式的输入意图、机身与公共装饰（标题栏 / 页脚） |
+| `shell/shell.cpp` | 外壳模式切换、暂停菜单、机身与公共装饰 |
+| `shell/shell_shelf.cpp` | 卡带架输入、搜索和展示。换卡带列表或改查询时重建索引，导航与绘制使用同一映射 |
+| `shell/shell_settings.cpp` | 设置页输入与意图，配置按键、存档管理和关于页的交互 |
 | `shell/mods_dialog.cpp` | 模组勾选快照、滚动窗口、焦点与确认后的配置差异 |
 | `shell/layout.hpp` | 全机统一的外壳布局常量（`ShellLayout`）：各模块共用一套边距，谁也不另写一份 |
 | `shell/shelf_view.cpp` | 卡带架两种内置样式的渲染（列表 / 视窗轮播）；也可把内容区交给画家回调 |

@@ -67,7 +67,7 @@ API 世代"，语义与卡带 `manifest.lua` 的 `phos_api` 相同。
 - `shelf.lua`：与 `name` / `cols` 一样写**顶层变量**（该脚本的声明是全局，不返回表）。
 - `boot/main.lua`：**当前不读取**（启动脚本在完整宿主里执行，包扫描只做结构检查）；
   boot 包暂不支持该字段，需要版本门槛的开机动画请等后续。
-- 缺省 = 不限制（兼容旧包）。`1`..当前主机世代（`kPhosApiVersion`，当前 8）可用；
+- 缺省 = 不限制（兼容旧包）。`1`..当前主机世代（`kPhosApiVersion`，当前 9）可用；
   **高于主机** → 主机跳过该包并 log warning（附带 requires / 主机版本），`--check-packs`
   报 error；**非法类型或 <1** → 忽略声明并 warning（`--check-packs` 报 warning，
   包仍按"未声明"加载）。

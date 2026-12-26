@@ -3,7 +3,7 @@
 namespace phos {
 
 /// 发行工具从此处提取版本。变更记录见 CHANGELOG.md。
-inline constexpr const char* kVersion = "1.2.0";
+inline constexpr const char* kVersion = "1.3.0";
 inline constexpr const char* kProductName = "PHOSPHOR";
 
 /// 卡带声明更高世代时，加载前拒绝。各代能力向下兼容。
@@ -19,6 +19,7 @@ inline constexpr const char* kProductName = "PHOSPHOR";
 ///       布局、焦点、滚动、勾选、文本域由引擎负责，卡带只声明元素树；
 ///       以及场景栈（`phos.scene`）：压栈的界面层可冻结世界、暂停音频、接管更新与绘制
 ///   8 = 语义色与 phos.color.mix
-inline constexpr int kPhosApiVersion = 8;
+///   9 = phos.screen.pixels 透明多色半格批绘
+inline constexpr int kPhosApiVersion = 9;
 
 } // namespace phos

@@ -3,11 +3,28 @@
 #include "api/host_api.hpp"
 #include "api/lua_value.hpp"
 #include "core/palette.hpp"
+#include "core/ui.hpp"
 
 #include <algorithm>
 #include <cmath>
 
 namespace phos::api {
+
+/// sprite 的 colors 表 → ui::SpriteColors。键按 UTF-8 首码点读取：
+/// 旧 ["#"] 与新 ["中"]/["→"] 都能命中；坏键/坏值保持旧行为（跳过）。
+ui::SpriteColors read_sprite_colors(const sol::object& object) {
+    ui::SpriteColors colors;
+    if (!object.is<sol::table>()) return colors;
+    const sol::table table = object.as<sol::table>();
+    for (auto& entry : table) {
+        if (!entry.first.is<std::string>()) continue;
+        const std::string key = entry.first.as<std::string>();
+        if (key.empty()) continue;
+        if (!entry.second.is<Color>() && !entry.second.is<sol::table>()) continue;
+        colors.set(std::string_view(key), api::read_color(entry.second, Color::white));
+    }
+    return colors;
+}
 
 char32_t parse_ch(const sol::object& object, char32_t fallback) {
     return read_char(object, fallback);

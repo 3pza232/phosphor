@@ -132,6 +132,32 @@ ch, fg, bg = phos.screen.get(x, y)
 - **文本通道是有损的**：`screen.read` 与 `--dump-screen` 一格只导出一个字形
   （最前面那一笔），所以"同格两笔"只有画面与 `screenshot` 看得全
 
+### 透明多色半格画布（API 9）
+
+使用 `phos.screen.pixels()` 创建一个可复用的画布。原点是内容区左上角，
+坐标单位为半格，范围为 `0 .. 2 * screen.width - 1` 和 `0 .. 2 * screen.height - 1`。
+侧栏占用的空间请通过 `phos.screen.playfield()` 扣除。
+
+```lua
+local pixels = phos.screen.pixels()
+local bird = { "a.w.a", ".aaa." }
+
+function draw()
+  local C = phos.color
+  phos.screen.clear(C.text, C.background)
+  pixels:sprite(8, 12, bird, { a = C.accent, w = C.text }, 2)
+  pixels:plot(13, 16, C.warning)
+  pixels:flush()
+end
+```
+
+- `plot(u, v, color)` 写一个子位。批内重复写同一子位时最后一次生效，越界忽略。
+- `sprite(u, v, rows, colors, scale?, flip?, tint?)` 从左上角绘制。每个 UTF-8 码点占一个子位，
+  未映射的码点透明。放大倍数限制为 1 到 8，`flip` 水平翻转每一行，`tint` 替换所有已映射色。
+- `flush()` 叠到此刻的屏幕或活动图层并清空画布，返回拒绝的笔数。四种颜色占满一格时，
+  第一色写入底色。未填满的格子保留底色并受原有叠画上限约束。宽字与缩放块占用的格子跳过。
+- `clear()` 只清空待提交的内容。画布可跨帧复用，换主题时重新从 `phos.color` 取色。
+
 ## phos.color
 
 ```lua

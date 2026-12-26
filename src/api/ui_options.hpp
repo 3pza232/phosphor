@@ -8,7 +8,11 @@ namespace phos {
 struct HostContext;
 struct Palette;
 
+namespace ui { class SpriteColors; }
+
 namespace api {
+
+ui::SpriteColors read_sprite_colors(const sol::object& object);
 
 /// UI 绑定层共用的参数解析：顶层 phos.ui.*、phos.Region / phos.screen / phos.panel 绑定
 /// 与声明式界面（ui_render）都从这里取同一套规则。
