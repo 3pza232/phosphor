@@ -15,7 +15,7 @@ endif()
 # --- 运行时自检（排查内存问题时用） ---
 # 让越界访问在**现场**停下并报位置，而不是过一会儿表现为"堆已损坏"（分配器才发现）。
 # 慢，不用于发行；默认关：
-#   cmake -B build-sanity -DPHOSPHOR_SANITY=ON
+#   cmake --preset sanity
 # 这两个开关属于 libstdc++ 与编译器本身，只对 GCC/Clang 有意义
 option(PHOSPHOR_SANITY "启用容器边界断言与栈保护（排查内存问题）" OFF)
 if(PHOSPHOR_SANITY AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -125,7 +125,7 @@ endif()
 # **默认关闭**：build/ 同时充当发行目录，不该混进测试产物（做卡带也用它不上下面的东西）。
 # 改 src/ 要跑单元门禁（run_checks 的 unit 项）时显式打开：
 #   cmake -DPHOSPHOR_BUILD_TESTS=ON ..
-option(PHOSPHOR_BUILD_TESTS "构建纯逻辑单元测试（默认关：build/ 当发行目录用）" OFF)
+option(PHOSPHOR_BUILD_TESTS "构建纯逻辑单元测试（手动配置默认关，预设开启）" OFF)
 if(PHOSPHOR_BUILD_TESTS)
     add_executable(phosphor_tests
         tests/main.cpp

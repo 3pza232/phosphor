@@ -98,7 +98,7 @@ def check_inks(report) -> None:
         _enter_cart(host)
         row_at, base_col, grid = _locate_marker(host)
 
-        shot_path = Path("tests-out/gl_inks.png").resolve()
+        shot_path = Path("tests-out/gl/inks.png").resolve()
         shot_path.parent.mkdir(parents=True, exist_ok=True)
         reply = host.send("frame.read", path=str(shot_path))
         size = (reply.get("width", 0), reply.get("height", 0))
@@ -146,7 +146,7 @@ def check_layers(report) -> None:
         _enter_cart(host)
 
         def read_frame(name: str) -> tuple[dict, Path]:
-            path = Path(f"tests-out/{name}.png").resolve()
+            path = Path(f"tests-out/gl/{name}.png").resolve()
             path.parent.mkdir(parents=True, exist_ok=True)
             host.step(2)
             return host.send("frame.read", path=str(path)), path

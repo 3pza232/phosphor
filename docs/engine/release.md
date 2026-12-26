@@ -1,7 +1,9 @@
 # 发布检查
 
 > 开发门禁是 `tools/run_checks.py`（每次提交跑）；这里是**发布前**的硬检查与人工项。
-> 在仓库根执行 `cmake --preset dev`、`cmake --build --preset dev`，再执行 `python tools/release_check.py --build build-dev`。验收后用 `python tools/package_release.py --build build-dev` 打包同一份可执行文件。
+> 在仓库根执行 `cmake --preset dev`、`cmake --build --preset dev`，再执行 `python tools/release_check.py`。验收后用 `python tools/package_release.py` 打包同一份可执行文件。
+
+打包时只收录源码清单中的内容文件。运行副本若缺失或内容有差异，打包会停止并报告路径。
 
 ## 自动检查（release_check.py）
 
@@ -15,15 +17,15 @@
 
 | 配置 | 命令 | 说明 |
 |---|---|---|
-| Release（发行） | `cmake --preset release && cmake --build --preset release` | 产物在 `build/`，供本地运行，无测试目标 |
-| Dev（测试） | `cmake --preset dev` | 开测试目标、带调试信息 |
+| Release（发行） | `cmake --preset release && cmake --build --preset release` | 产物在 `build/`，供本地运行，只构建运行目标 |
+| Dev（测试） | `cmake --preset dev` | Release，含单测 |
 | Sanity（容器断言） | `cmake --preset sanity` | Release + PHOSPHOR_SANITY：容器边界断言/栈保护，慢 |
-| 干净重建 | 用 `cmake --preset dev -B build-clean` 在新目录构建 | 验证内容同步（carts/docs/theme/devkit/mods） |
-| Debug（断言） | `cmake --preset debug && cmake --build --preset debug` | `build-debug/`：NDEBUG 关掉、assert 生效，跑一遍单测/门禁 |
+| 干净重建 | 用 `cmake --preset dev -B .cache/build/clean` 在新目录构建 | 验证内容同步（carts/docs/theme/devkit/mods） |
+| Debug（断言） | `cmake --preset debug && cmake --build --preset debug` | `.cache/build/debug/`：NDEBUG 关掉、assert 生效，跑一遍单测/门禁 |
 
 发布目录必须包含：`phosphor.exe`、`carts/ theme/ devkit/ mods/ docs/`、`lib*.dll`（如有）；打包见下节。
 仓库根的 `LICENSE` / `CHANGELOG.md` / `README.md` 由 `tools/package_release.py` 一并放进发行 zip。
-CI 额外跑 `--gui` 门禁（gl/window），release_check 只跑无头（跨机稳定）。
+CI 和 release_check 使用无头门禁。本地可在 build/ 执行 `python ../tools/run_checks.py --gui` 补测窗口。
 
 ## 打包（发行 zip）
 
@@ -31,7 +33,6 @@ CI 额外跑 `--gui` 门禁（gl/window），release_check 只跑无头（跨机
 
     python tools/package_release.py                           # dist/phosphor-<version>-win64.zip
     python tools/package_release.py --out dist/x.zip --force  # 换输出路径 / 覆盖同名 zip
-    python tools/package_release.py --build build-dev         # 换构建目录
 
 - 收：`phosphor.exe`、构建目录根的 `*.dll`（如有）、`carts/ theme/ devkit/ mods/ docs/`。
 - 不收：`tests/`、`saves/`、`config.json`、`recent.txt`、日志/临时物、`*.a`、CMake 产物、开发脚本——白名单收集天然排除，写完 zip 还会再核对一遍。

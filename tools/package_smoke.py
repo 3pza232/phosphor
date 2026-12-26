@@ -1,0 +1,59 @@
+"""验证内容同步、运行副本保护与发行清单。所有写操作均在临时目录内。"""
+
+import subprocess
+import tempfile
+from pathlib import Path
+
+import package_release as release
+
+
+def main():
+    script = Path(__file__).with_name("sync_package.cmake").resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        src, build = root / "package", root / "build"
+        for name in release.CONTENT_DIRS:
+            parent = root if name == "docs" else src
+            (parent / name).mkdir(parents=True)
+            (parent / name / "sample").write_bytes(b"original")
+
+        def sync():
+            subprocess.run(
+                ["cmake", f"-DSRC={src}", f"-DDOCS={root / 'docs'}", f"-DDEST={build}", "-P", str(script)],
+                check=True, capture_output=True,
+            )
+
+        sync()
+        source, local = src / "carts/sample", build / "carts/sample"
+        assert local.read_bytes() == b"original"
+        source.write_bytes(b"revision")
+        sync()
+        assert local.read_bytes() == b"revision"
+        local.write_bytes(b"player edit")
+        source.write_bytes(b"new version")
+        sync()
+        sync()
+        assert local.read_bytes() == b"player edit"
+
+        (build / "phosphor.exe").touch()
+        (build / "carts/obsolete").touch()
+        old = release.REPO
+        try:
+            release.REPO = root
+            try:
+                release.collect(build)
+            except release.PackageError as exc:
+                assert "carts/sample" in str(exc)
+            else:
+                raise AssertionError("未拦截与源码不一致的运行副本")
+            local.unlink()
+            sync()
+            assert local.read_bytes() == b"new version"
+            assert "carts/obsolete" not in dict(release.collect(build)).values()
+        finally:
+            release.REPO = old
+    print("package sync OK")
+
+
+if __name__ == "__main__":
+    main()

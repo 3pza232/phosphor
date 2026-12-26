@@ -18,7 +18,7 @@
     python ../tools/cart_smoke.py --frames 3000  # 拉长时间轴：抓"跑久了才露头"的问题
     python ../tools/cart_smoke.py --cart worms   # 只跑一张（可重复给）
 
-失败时两遍的产物都留在 `tests-out/`，可以直接比对。
+失败时两遍的产物都留在 `tests-out/cart-smoke/`，可以直接比对。
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ SOAK_KEYS = ("right", "left", "up", "down", "space", "x", "b", "m", "k")
 START_MARKERS = ("开始", "START")
 
 EXE = "./phosphor.exe"
-SCRATCH_DIR = Path("tests-out")
+SCRATCH_DIR = Path("tests-out/cart-smoke")
 
 
 def scan_carts() -> tuple[list[str], list[str]]:
@@ -128,6 +128,7 @@ def run_once(cart_id: str, seed: int, frames: int, tag: str) -> tuple[int, str, 
         result = subprocess.run(
             [EXE, "--cart", f"carts/{cart_id}", "--headless", "--seed", str(seed),
              "--frames", str(frames), "--dump-screen", "--screenshot", str(png),
+             "--config", str(SCRATCH_DIR / "config.json"), "--recent", str(SCRATCH_DIR / "recent.txt"),
              "--save-dir", str(saves)],
             capture_output=True, text=True, timeout=RUN_TIMEOUT)
     except subprocess.TimeoutExpired:

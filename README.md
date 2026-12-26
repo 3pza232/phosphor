@@ -49,34 +49,29 @@ phosphor --check-packs                          # 只读校验 theme/ 下的内�
 ## 从源码构建
 
 ```bash
-cmake --preset release          # 直接生成 build/（发行形态；不产出测试目标）
-cmake --build --preset release
-# 等价的手动写法：mkdir build && cd build && cmake -G Ninja -DCMAKE_BUILD_TYPE=Release .. && ninja
-```
-
-依赖已随仓库放在 `extern/`（glfw / lua / miniz / sol2 / imgui / stb / miniaudio），
-不需要额外安装。构建后可以从 `build/` 直接运行。分发请使用 `tools/package_release.py` 生成的 ZIP，避免混入本机存档和配置。
-
-构建**默认不产出** `phosphor_tests`（纯逻辑单元测试）——该目录用于本地运行，
-不该混进测试产物。要跑单元门禁就用 `dev` preset（产出独立目录 `build-dev/` 与测试目标）：
-
-```bash
-cmake --preset dev              # build-dev/：Release + phosphor_tests
+cmake --preset dev
 cmake --build --preset dev
-cd build-dev && python ../tools/unit_smoke.py   # 或 cd build-dev && ./phosphor_tests
+cd build
+./phosphor.exe
+python ../tools/run_checks.py
 ```
+
+日常运行入口是 `build/phosphor.exe`，测试输出统一在 `build/tests-out/`。
+`dev` 和 `ci` 构建 Release 及单元测试，`release` 复用同一目录，只构建运行所需目标。
+第三方依赖随仓库放在 `extern/`。分发时从仓库根执行 `python tools/package_release.py`，
+主机 ZIP 在 `dist/`，独立卡带在 `dist/carts/`。旧版本和临时构建归入 `.cache/`。
 
 **内容改哪里**：改卡带/主题/文档改 `package/` 与 `docs/` 下的源文件，构建时同步进 `build/`。
 改完内容包可跑 `phosphor --check-packs` 提前看坏包原因（只读，不初始化窗口/音频、不写配置/存档）。
-若运行目录里的同一份文件在上次同步之后被就地改过，构建会**跳过它并告警**（不会静默覆盖）——
-要么把它拷回 `package/`，要么直接改 `package/` 再构建。
+若运行副本与上次同步记录的内容不同，构建会保留它并告警。先比对源码，合并需要的改动，
+或移走已备份的副本后重新构建。打包时会校验源码与运行副本的一致性。
 
 **排查内存类问题时**用自检构建：容器边界断言与栈保护让越界访问在**现场**停下并打印位置，
 而不是过一会儿以"堆已损坏"的形式暴露在离元凶很远的地方。
 
 ```bash
-cmake --preset sanity           # build-sanity/：自检构建，慢，只用于排查
-cmake --preset debug            # build-debug/：Debug + 测试目标（assert 生效）
+cmake --preset sanity           # .cache/build/sanity/：自检构建，慢，只用于排查
+cmake --preset debug            # .cache/build/debug/：Debug + 测试目标（assert 生效）
 ```
 
 **开发脚本**（`tools/`；除注明外都在含 `phosphor.exe` 的构建目录里跑）：
@@ -87,7 +82,7 @@ cmake --preset debug            # build-debug/：Debug + 测试目标（assert �
 | `check_includes.py` | 依赖铁律门禁：核查 `src/` 的 include 方向（对照 `docs/engine/architecture.md` 第一节）；纯源码检查，不需要构建目录，任意目录可跑 | `python tools/check_includes.py` |
 | `perf_budget.py` | 性能预算报告（非门禁）：逐张出厂卡带采样 update/draw/merge 的 p50/p95/max，按 p95 update 排序并提示超预算的一半；`--json` 输出报告，`--baseline <json>` 对比上一次并标出 p95 update 回归 | `python ../tools/perf_budget.py [--json] [--baseline old.json]` |
 | `run_checks.py` | **一键跑全部门禁并汇总**：默认执行无头检查，具体清单见 `tools/run_checks.py`，`--gui` 再加开窗门禁（gl/window）。测试逻辑仍在各自脚本里，它只管调度与汇总 | `python ../tools/run_checks.py [--gui] [--json checks.json]` |
-| `unit_smoke.py` | 纯逻辑单元测试：跑 `phosphor_tests`（C++，源码在 `tests/`，当前 **141 个用例 / 1626 条断言**），覆盖颜色/文本/配置/色板/主题/存档/UI 布局与焦点等不依赖 GL·Lua 的核心——无窗口无显卡即可跑（需构建时 `-DPHOSPHOR_BUILD_TESTS=ON`，或 `cmake --preset dev`）。单跑时未启用则**跳过**；但 `run_checks.py` 的 `unit` 门禁会检查产物，**缺失即判失败**（跳过不算通过，免得掩盖红灯） | `python ../tools/unit_smoke.py` |
+| `unit_smoke.py` | 纯逻辑单元测试：跑 `phosphor_tests`（C++，源码在 `tests/`），覆盖颜色/文本/配置/色板/主题/存档/UI 布局与焦点等不依赖 GL·Lua 的核心——无窗口无显卡即可跑（需构建时 `-DPHOSPHOR_BUILD_TESTS=ON`，或 `cmake --preset dev`）。单跑时未启用则**跳过**；但 `run_checks.py` 的 `unit` 门禁会检查产物，**缺失即判失败**（跳过不算通过，免得掩盖红灯） | `python ../tools/unit_smoke.py` |
 | `control_test.py` | 控制通道契约：握手 / 单步精确 / 读屏 / 注入 / 热重载 / 退出 | `python ../tools/control_test.py` |
 | `window_smoke.py` | 窗口路径冒烟：菜单→开局→按键→单步 →**实时浸泡**→干净退出（确定性部分全走单步，只有最后几秒实时；需要图形环境） | `python ../tools/window_smoke.py [--seconds 3] [--cart carts/x]` |
 | `cart_smoke.py` | 卡带冒烟：出厂卡带各跑一段，断言跑得完 / 不出错 / 有画面 / **同种子跑两遍逐字节一致**；不比对像素——画面本来就该随内容变 | `python ../tools/cart_smoke.py [--frames 3000] [--cart worms]` |
@@ -106,7 +101,7 @@ cmake --preset debug            # build-debug/：Debug + 测试目标（assert �
 | `net_smoke.py` | 联机契约：同机起两个 `phosphor` 进程，一个开房一个加入（走 `phos.net` 与局域网发现），核对连接、对端列表、消息互通、断开事件（headless 即可，无需图形环境） | `python ../tools/net_smoke.py` |
 | `agent_play.py` | 通用 agent 玩家：开真窗口、在卡带架上挑一张卡带、按卡带自报的 `debug_state()` 操控它玩（策略用 `--policy` 接自己的文件，流速用 `--speed` 设，默认实机流速） | `python ../tools/agent_play.py [--shelf-cart bricks] [--cart carts/x] [--steps 40] [--speed 1]` |
 | `agent_shell_demo.py` | 端到端操控系统界面：设置 / 插拔卡 / 暂停 / 磁带码 | `python ../tools/agent_shell_demo.py` |
-| `clean.py` | 清运行目录里的临时物（日志 / 截图 / 演示存档区 / 纯测试产物 `phosphor_tests`），不碰设置、存档与运行主机所需的构建产物 | `python ../tools/clean.py` |
+| `clean.py` | 只清理当前构建目录的 `tests-out/`，保留玩家截图、设置、存档和测试程序 | `python ../tools/clean.py` |
 | `make_icon.py` | 由 `theme/icon/phos_icon.jpg` 生成 exe 用的多尺寸 `.ico`（换 exe 图标时跑一次并把 `.ico` 提交；窗口图标不受影响）。路径按脚本位置解析，任意目录可跑，需 Pillow | `python tools/make_icon.py` |
 | `phos.py` | 上面几个脚本共用的控制通道客户端库，不单独运行 | — |
 | `sync_package.cmake` | 构建期把 `package/` 与 `docs/` 同步进构建目录（由 `assemble_package` 目标调用，规则与告警见文件头） | 随构建自动执行 |

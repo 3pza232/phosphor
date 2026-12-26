@@ -51,15 +51,20 @@ jobs:
         shell: msys2 {0}
         run: cmake --build --preset ci
 
+      - name: 内容同步与发行清单
+        run: python tools/package_smoke.py
+
       - name: 纯逻辑单元测试
         shell: msys2 {0}
-        working-directory: build-ci
+        working-directory: build
         run: ./phosphor_tests.exe
 
       - name: 无头门禁
         id: checks
-        working-directory: build-ci
-        run: python ../tools/run_checks.py --json checks.json
+        working-directory: build
+        run: |
+          mkdir -p tests-out/logs
+          python ../tools/run_checks.py --json tests-out/logs/checks.json
 
       - name: 门禁摘要
         if: always() && steps.checks.outcome != 'skipped'
@@ -69,7 +74,7 @@ jobs:
           import sys
           from pathlib import Path
           sys.stdout.reconfigure(encoding="utf-8")
-          p = Path("build-ci/checks.json")
+          p = Path("build/tests-out/logs/checks.json")
           if not p.exists():
               print("## 门禁\n\n未生成 checks.json（构建/运行可能提前失败）")
               raise SystemExit
@@ -86,24 +91,24 @@ jobs:
       # 性能预算不是门禁（共享 runner 的绝对值会抖）：跑一份报告附到 job summary 并留档，
       # 方便事后对比某个 PR 是否让某张卡带突然变慢
       - name: 性能预算报告（非门禁）
-        working-directory: build-ci
+        working-directory: build
         continue-on-error: true
         run: |
-          python ../tools/perf_budget.py > perf-budget.txt
-          { echo '## 性能预算（p95 total）'; echo '```'; cat perf-budget.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python ../tools/perf_budget.py > tests-out/logs/perf-budget.txt
+          { echo '## 性能预算（p95 total）'; echo '```'; cat tests-out/logs/perf-budget.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 上传性能预算报告
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: perf-budget
-          path: build-ci/perf-budget.txt
+          path: build/tests-out/logs/perf-budget.txt
           if-no-files-found: ignore
 
       # 像素基线同样是"非门禁"：字体光栅化/驱动在不同 runner 上可能有细微差异。
       # 失败时把实际截图与指标带进日志，人工判断是真回归还是环境差异
       - name: 像素基线（非门禁）
-        working-directory: build-ci
+        working-directory: build
         continue-on-error: true
         run: python ../tools/pixel_golden.py
 
@@ -112,5 +117,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pixel-golden-shots
-          path: build-ci/tests-out/pixel-golden
+          path: build/tests-out/pixel-golden
           if-no-files-found: ignore

@@ -5,14 +5,22 @@
 
 ## 新建与运行
 
-以下命令从仓库根运行。示例用已有的 `build-release`，可换成自己的构建目录。
-首次构建可用 `cmake --preset dev -B build-release` 和 `cmake --build build-release`。
+日常开发、运行和验收使用唯一的 `build/`。从仓库根执行
+`cmake --preset dev` 和 `cmake --build --preset dev`，启动 `build/phosphor.exe`。
+发行只用 `python tools/package_release.py`，不要复制整个运行目录。
+
+- `dist/` 只保留当前发行 ZIP 和 `carts/<id>.phos`。旧发行包和临时构建归档到 `.cache/`。
+- 截图、日志和临时验证脚本放 `build/tests-out/<专项>/`，玩家存档用 `build/saves/`。
+  测试通过 `--save-dir` 和 `--recent` 隔离，避免污染玩家数据。
+- `.cache/` 中的历史副本不参与构建和搜索。不要将它们当作源码或运行入口。
+  回归基线仅在核实预期变化后更新。
+
 新卡带用未占用的英文小写 id，已有卡带跳过生成步骤。
 
 ```powershell
-./build-release/phosphor.exe --new package/carts/mygame
-cmake --build build-release
-Set-Location build-release
+./build/phosphor.exe --new package/carts/mygame
+cmake --build build
+Set-Location build
 ./phosphor.exe --cart carts/mygame
 ./phosphor.exe --check-cart carts/mygame
 python ../tools/cart_smoke.py --cart mygame

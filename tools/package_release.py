@@ -18,7 +18,7 @@
 用法（仓库根或 tools/ 下均可）::
 
     python tools/package_release.py                              # dist/phosphor-<version>-win64.zip
-    python tools/package_release.py --build build-dev            # 换构建目录
+    python tools/package_release.py --build .cache/build/clean            # 换构建目录
     python tools/package_release.py --out dist/x.zip --force     # 覆盖同名 zip
 """
 
@@ -120,9 +120,22 @@ def collect(build: Path) -> list[tuple[Path, str]]:
         root = build / name
         if not root.is_dir():
             raise PackageError(f"构建目录缺少 {name}/：{display(build)}（assemble_package 会同步内容）")
-        for path in sorted(root.rglob("*")):
-            if path.is_file():
-                items.append((path, f"{name}/{path.relative_to(root).as_posix()}"))
+        # 从源码枚举交付清单，未登记的运行副本（旧卡带、本地实验等）不进入发行包。
+        source_root = REPO / name if name == "docs" else REPO / "package" / name
+        if not source_root.is_dir():
+            raise PackageError(f"缺少源码目录 {display(source_root)}")
+        for source in source_root.rglob("*"):
+            if not source.is_file():
+                continue
+            rel = source.relative_to(source_root)
+            if name == "docs" and rel.parts[0] == "engine":
+                continue
+            if name == "carts" and "dev" in rel.parts[:-1]:
+                continue
+            path = root / rel
+            if not path.is_file() or sha256_of(path) != sha256_of(source):
+                raise PackageError(f"运行副本缺失或与源码不同：{display(path)}。请比对改动并重建。")
+            items.append((path, f"{name}/{rel.as_posix()}"))
     return sorted(items, key=lambda item: item[1])
 
 
@@ -163,7 +176,7 @@ def readme_text(version: str, count: int, total: int) -> str:
         "  校验：MANIFEST.txt 逐文件给出字节数与 SHA-256，可用它核对解压结果。",
         "",
         "不含",
-        "  tests/、saves/、config.json、recent.txt、日志与开发脚本——首次运行自动生成。",
+        "  测试程序、开发脚本、个人存档和设置。首次运行时自动建立所需目录。",
         "",
     ])
 

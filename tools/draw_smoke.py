@@ -86,7 +86,7 @@ def run() -> int:
         report.check(not wrong, "文本视图取的是最前面那一笔"
                                 + ("：" + "；".join(wrong) if wrong else ""))
 
-        shot_path = Path("tests-out/draw.png").resolve()
+        shot_path = Path("tests-out/draw/draw.png").resolve()
         shot_path.parent.mkdir(parents=True, exist_ok=True)
         shot = host.send("screenshot", path=str(shot_path))
         shot_size = (shot.get("width", 0), shot.get("height", 0))

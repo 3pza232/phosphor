@@ -81,16 +81,18 @@ class Host:
         if not os.path.exists(exe):
             raise HostError(f"{exe} 不存在——请在含 phosphor.exe 的构建目录里运行")
         self.timeout = timeout
-        self.log_path = log_path or "host_stderr.log"
+        if log_path is None:
+            os.makedirs("tests-out/logs", exist_ok=True)
+            log_path = "tests-out/logs/host_stderr.log"
+        self.log_path = log_path
         self.headless = headless
         self.port = free_port()
+        # 显式传入的路径归调用者管理。其余状态随宿主会话一起清理。
+        os.makedirs("tests-out/hosts", exist_ok=True)
+        self._scratch = tempfile.TemporaryDirectory(dir="tests-out/hosts")
+        scratch = self._scratch.name
         if config is None:
-            # 未指定：写一份确定的默认配置到运行目录下的 tests-out/，与用户的 config.json 隔离。
-            # 用运行目录而不是系统临时目录：宿主对配置的写盘是原子的（tmp+rename），
-            # 某些受限环境只允许在运行目录内创建文件，放系统临时目录会让每次保存都告警。
-            scratch = os.path.join("tests-out")
-            os.makedirs(scratch, exist_ok=True)
-            config = os.path.join(scratch, f"host-config-{self.port}.json")
+            config = os.path.join(scratch, "config.json")
             with open(config, "w", encoding="utf-8") as handle:
                 json.dump(DEFAULT_CONFIG, handle, ensure_ascii=False)
         args = [exe]
@@ -101,6 +103,9 @@ class Host:
             args.append("--headless")  # 要"开窗给人看"的脚本必须能关掉它
         args += ["--config", config]
         args += list(extra)
+        for flag, name in (("--recent", "recent.txt"), ("--save-dir", "saves")):
+            if flag not in args:
+                args += [flag, os.path.join(scratch, name)]
 
         self._log = open(self.log_path, "wb")
         self._proc = subprocess.Popen(
@@ -110,7 +115,11 @@ class Host:
         self._reader = None
         self._next_id = 1
         self.exited_cleanly = False  # close() 里回填：quit 是否让它自己退了
-        self._connect()
+        try:
+            self._connect()
+        except Exception:
+            self.close()
+            raise
 
     # ---------------------------------------------------------------- 连接
 
@@ -303,6 +312,7 @@ class Host:
             self._proc.wait(timeout=5)
             self.exited_cleanly = False
         self._log.close()
+        self._scratch.cleanup()
 
     def __enter__(self) -> "Host":
         return self

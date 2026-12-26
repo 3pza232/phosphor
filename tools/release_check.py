@@ -31,16 +31,12 @@ def run(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProc
 def find_build(explicit: str | None) -> Path:
     if explicit:
         return Path(explicit).resolve()
-    for name in ("build-dev", "build-ci", "build", "build-release"):
-        candidate = REPO / name
-        if all((candidate / f).is_file() for f in ("phosphor.exe", "phosphor_tests.exe")):
-            return candidate
     return REPO / "build"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="PHOSPHOR 发布前检查")
-    parser.add_argument("--build", help="构建目录（默认优先查找 build-dev/ 和 build-ci/ 的完整测试构建）")
+    parser.add_argument("--build", help="构建目录（默认使用仓库下的 build/）")
     parser.add_argument("--allow-dirty", action="store_true", help="允许工作树有未提交改动")
     args = parser.parse_args()
 
@@ -83,8 +79,12 @@ def main() -> int:
     ]
     for name, command in checks:
         proc = run(command, cwd=build)
-        tail = (proc.stdout.strip().splitlines() or [""])[-1]
-        step(name, proc.returncode == 0, tail[-120:])
+        lines = (proc.stdout + "\n" + proc.stderr).strip().splitlines()
+        detail = (proc.stdout.strip().splitlines() or [""])[-1]
+        if proc.returncode:
+            failures_seen = [line.strip() for line in lines if "FAIL" in line]
+            detail = " / ".join(failures_seen[:3]) or (lines or [""])[-1]
+        step(name, proc.returncode == 0, detail[-160:])
 
     perf = run([sys.executable, str(HERE / "perf_budget.py")], cwd=build)
     perf_ok = perf.returncode == 0

@@ -7,33 +7,32 @@
   },
   "configurePresets": [
     {
-      "name": "release",
-      "displayName": "release — build/（发行）",
-      "description": "Release；不产出测试目标：build/ 同时就是可直接分发的运行包目录",
+      "name": "dev",
+      "displayName": "日常开发与测试",
+      "description": "Release + phosphor_tests",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "PHOSPHOR_BUILD_TESTS": "OFF"
-      }
-    },
-    {
-      "name": "dev",
-      "displayName": "dev — build-dev/（开发）",
-      "description": "Release；产出 phosphor_tests，供 run_checks 的 unit 门禁",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-dev",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "PHOSPHOR_BUILD_TESTS": "ON"
       }
     },
     {
+      "name": "release",
+      "inherits": "dev",
+      "displayName": "发行构建（复用 build）"
+    },
+    {
+      "name": "ci",
+      "inherits": "dev",
+      "displayName": "CI（与本地相同）"
+    },
+    {
       "name": "sanity",
-      "displayName": "sanity — build-sanity/（排查内存问题）",
+      "displayName": "sanity",
       "description": "Release + PHOSPHOR_SANITY：容器边界断言与栈保护，慢，只用于排查",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-sanity",
+      "binaryDir": "${sourceDir}/.cache/build/sanity",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "PHOSPHOR_SANITY": "ON",
@@ -41,23 +40,11 @@
       }
     },
     {
-      "name": "ci",
-      "displayName": "ci — build-ci/（CI）",
-      "description": "Release + 单元测试；.github/workflows/ci.yml 用它",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-ci",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "PHOSPHOR_BUILD_TESTS": "ON"
-      }
-    }
-,
-    {
       "name": "debug",
-      "displayName": "debug — build-debug/（断言/调试）",
+      "displayName": "debug",
       "description": "Debug + 单元测试；用 assert 与调试符号排查 Release 里被 NDEBUG 掉的问题",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-debug",
+      "binaryDir": "${sourceDir}/.cache/build/debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "PHOSPHOR_BUILD_TESTS": "ON"
@@ -65,10 +52,28 @@
     }
   ],
   "buildPresets": [
-    { "name": "release", "configurePreset": "release" },
-    { "name": "dev", "configurePreset": "dev" },
-    { "name": "sanity", "configurePreset": "sanity" },
-    { "name": "debug", "configurePreset": "debug" },
-    { "name": "ci", "configurePreset": "ci" }
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "targets": [
+        "assemble_package"
+      ]
+    },
+    {
+      "name": "dev",
+      "configurePreset": "dev"
+    },
+    {
+      "name": "sanity",
+      "configurePreset": "sanity"
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "ci",
+      "configurePreset": "ci"
+    }
   ]
 }
