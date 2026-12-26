@@ -71,4 +71,4 @@ main.lua（输入、事件和观测）入手。view.lua 绘制世界，panel.lua
   docs/agent-interface.md    命令行与控制通道协议
   docs/devkit.md             上手流程、模板文件、踩坑清单
   carts/snake/               一个多文件的完整例子（6 个文件）
-  devkit/examples/           示例目录，含 prism（API 10 像素、投影与光照）
+  devkit/examples/           示例目录，含 prism（API 10 投影）和 relay（API 11 卷轴、动画与光效）

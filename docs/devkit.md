@@ -288,11 +288,15 @@ local Panel = require("ui.panel")  -- ui/panel.lua
 | 字形、叠画、半格 | `devkit/examples/inks` |
 | 角色、HUD 和浮窗分层 | `devkit/examples/layers` |
 | 320 × 180 像素世界、投影、深度与遮挡光 | `devkit/examples/prism` |
+| 横向卷轴、图集、动画事件、手电和火花 | `devkit/examples/relay` |
 | 暂停、恢复和场景切换 | `devkit/examples/scene` |
 | 排行榜、词表、格式化、存档槽 | `devkit/examples/toolkit` |
 | 表单、列表、布局与侧栏 | `devkit/examples/ui` |
 | 完整回合制规则与输入 | `carts/tidepost` |
 | 剧情、声明式 UI 与场景栈 | `carts/beyond-horizon` |
+
+API 11 的余晖中继站用 `./phosphor.exe --cart devkit/examples/relay` 启动。左右移动，A 检修或重开，B 切换手电。
+规则、预绘制美术和逐帧调度分别见 `game.lua`、`art.lua` 和 `main.lua`。
 
 在运行目录执行 `./phosphor.exe --cart devkit/examples/prism`。方向键左右旋转，A 暂停自动旋转，B 切换光源。
 独立画布应在初始化时创建并复用。用 `phos.observe` 暴露世界状态，像素效果用截图核验。

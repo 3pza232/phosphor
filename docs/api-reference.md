@@ -225,6 +225,42 @@ scene:blit(sheet, 40, 30, { x = (frame-1)*16, y = 0, w = 16, h = 24, flip = faci
 `phos.gfx.camera(w,h)` 创建二维摄像机。可写世界中心 `x,y` 和正缩放倍数 `zoom`，默认 0、0、1。
 `cam:screen(x,y)` 从世界转到视口，`cam:world(x,y)` 反向转换，返回浮点坐标。绘制前自行取整。
 
+### API 11 场景绘制
+
+```lua
+local gfx = phos.gfx
+local sheet = gfx.atlas("tiles.png", 8, 8)
+local map = gfx.tilemap(sheet, {"....", "..##"}, {["."]=0, ["#"]=1})
+local lamp = gfx.light(map:collision({1}), 8, 24)
+local function paint(dst, left)
+    map:draw(dst, left, 0)
+    lamp:draw(dst, 8, 4, phos.color.warning, {view_x=left, angle=0, arc=1.6})
+end
+```
+
+- `atlas(source,w,h)` 的源为包内 PNG 路径或画布，尺寸须整除。PNG 缺失会报错。
+  同路径只读图集共享像素，最后一份引用释放后可回收。传入画布会跟随其改动，`gfx.png` 始终返回独立副本。
+  `resources()` 的 `pixels/limit` 是画布与图集的像素用量/上限，`cached/hits` 是存活缓存数/累计命中数。
+  `phos.color.key()` 返回色板的二进制比较键，可用于判断预绘制缓存是否过期。
+- 图集按行从 1 编号，`width/height/count` 是单帧宽高与总帧数。`:draw(dst,frame,x,y,pose?)`
+  以原尺寸的 `anchor_x/anchor_y` 定锚（默认左上，水平镜像 `flip` 不移动锚点），`scale` 为 1..16 的整数。
+  所有绘制选项的 `opacity` 范围 0..1，默认 1。
+- `tilemap(atlas,rows,legend)` 接收等宽 ASCII 行和字符到帧号的映射，0 表示空格。
+  `width/height` 最多 512 × 512 格。`:get(col,row)` 和 `:set(col,row,frame)` 从 0 起算。
+  `:draw(dst,view_x?,view_y?)` 只绘制视口内的非空格并返回数量。视口参数均为左上世界像素，默认 (0,0)。
+  `:collision({1,3})` 将帧 1、3 标为实心，返回独立网格。改动墙体后须重建网格及依赖它的光源。
+- `animation({{frame=1,time=.08,event="step"},{frame=2,time=.12}},loop?)` 接受 1..512 帧，
+  每帧 1/240..3600 秒。默认循环。`:update(dt)` 推进 0..10 秒，按顺序返回离开的各帧事件（可选，每条最多 128 字节）。
+  读 `frame/finished`，写 `paused`。非循环动画停在末帧，`:reset()` 回到首帧并解除暂停。
+- `light(grid,tile,radius)` 每格 1..640 像素，半径 1..192。`:draw(dst,x,y,color,opts?)`
+  缓存上次世界坐标处的遮挡，转向、换色、移动视口都可复用。支持 `view_x/view_y/opacity/angle/arc`。
+  角度均为弧度，向右为 0，顺时针为正。光锥全角 `arc` 默认 0（全向）。
+- `particles(capacity,seed?)` 容量 1..4096，省略种子时从宿主随机源取一次。
+  `:emit(x,y,count,color,opts?)` 返回实际发射数。默认 `angle=0, spread=2π, speed=20, life=.6, gravity=0, radius=0, trail=0, opacity=1`。
+  初速为设定值的 50%..100%，寿命为 70%..100%。速度上限 10000 像素/秒，重力绝对值上限 10000 像素/秒²，
+  寿命大于 0 且最多 60 秒，半径 0..8 像素，拖尾 0..1 秒。`:update(dt)` 推进 0..60 秒。
+  `:draw(dst,view_x?,view_y?)` 不推进模拟。`count` 是存活数，`:clear()` 清空。
+
 ## phos.math
 
 - `clamp(x,lo,hi)` 限幅，`lerp(a,b,t)` 线性插值（允许外推），`smoothstep(lo,hi,x)` 平滑过渡，要求 lo < hi。
