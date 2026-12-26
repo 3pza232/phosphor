@@ -1,11 +1,21 @@
 # 做一张卡带
 
-这篇是**卡带作者手册**（人类和 agent 都适用）：从建骨架到打包发布的全过程，
-以及几条常见出错点。全部工具随发行包分发在 `devkit/` 下，装主机就能用。
+发行包自带模板、示例、接口注解和建卡命令。仓库还提供 Python 验证工具。
 
-想先跑起来看一眼：见 [从零做一张卡带](#从零做一张卡带)。
+## 在源码仓库开发
 
----
+从仓库根目录执行以下命令。使用已有卡带时跳过建卡。
+
+```powershell
+cmake --preset dev
+cmake --build --preset dev
+./build/phosphor.exe --new package/carts/mygame
+python tools/cart_verify.py --cart mygame --keys right a --expect play
+```
+
+验证器直接读取源码。它会检查卡带、生成临时单文件包，再分别用默认中文和 Inkstone 英文试玩，
+截图与日志放在 `build/tests-out/cart-verify/<id>/`。按键和 `debug.mode` 断言按玩法选填。
+保存源码后重新构建可同步到卡带架。发行包用户可直接使用下面的命令。
 
 ## 一分钟版
 
@@ -16,9 +26,7 @@ phosphor --pack carts/mygame                       # 产出 dist/mygame.phos
 phosphor --check-cart carts/mygame                 # 不运行它，先静态检查一遍
 ```
 
-要改的东西在 `manifest.lua`（身份）与 `main.lua`（入口，标了「填」）。
-规则写成模块放 `game.lua`，右栏内容放 `panel.lua`（用 `phos.ui.render` 声明）。
-世界画面仍用 `phos.screen` 原语逐格画；菜单 / 浮窗 / 侧栏用声明式界面。
+新卡带内置接收信号的短局范例。右移一次再按 A 可接到第一枚信号。Start 暂停，结束后按 A 重开。
 
 ## 从零做一张卡带
 
@@ -34,18 +42,13 @@ phosphor --new carts/mygame --id mygame --name "My Game" --author "你"
 
 **2. 起名与身份**——全在 `manifest.lua`：`id` / `name` / `desc`（后两者均可双语）/ `version`、
 是否要右栏（`sidebar = { w = 18 }`）、是否要存档（`save = true`）、
-目标接口世代 `phos_api`。使用语义色或混色时填 `8`，其余接口按
+目标接口世代 `phos_api`。使用语义色或混色需 `8`，透明半格画布需 `9`。其他接口按
 [版本兼容](cart-format.md) 选择所需的最低世代。
 
-**3. 写玩法**——模板已经把缝摆好：
-规则长在 `game.lua`（不读键盘、不画东西、不发声音），
-输入与画法留在 `main.lua`。需要更多模块就 `require("music")` 这样加文件。
+**3. 写玩法**
 
-界面不用手排坐标：侧栏与浮窗用 `phos.ui.render` 声明元素树，布局 / 焦点 / 滚动 / 勾选 /
-文本域由引擎负责（见 [api-reference.md](api-reference.md) 的「声明式界面」）。
-
-排行榜、观测、暂停浮窗、共享词表、存档槽位这些"每张卡带都写一遍"的东西不用自己写——
-引擎已经提供，见下节「少写重复：引擎已经提供的工具」。
+先定义 `game.lua` 的状态与胜负条件，再接入输入和画面。
+可以用 `phos.observe` 暴露模式、目标、进度等可断言字段。
 
 **4. 一边写一边跑**
 
@@ -54,8 +57,7 @@ phosphor --cart carts/mygame                                    # 开窗口试�
 phosphor --cart carts/mygame --headless --frames 300 --dump-screen   # 无头看一眼画面文本
 ```
 
-**改卡带不需要"构建"**：卡带是 Lua 脚本，主机不编译它——直接在 `carts/` 里改，存盘再跑就是新的。
-（在开发仓库里，主题 / 模板 / 文档这类内容目录由构建时同步到运行目录；发行包里直接改即可。）
+发行包直接运行 `carts/` 下的 Lua 文件。源码仓库中的长期改动写入 `package/carts/`。
 
 **5. 打包分发**
 
@@ -70,19 +72,16 @@ phosphor --pack carts/mygame --json         # 机器可读结果
 （同样输入产生同样输出）。目录卡带与 `.phos` 单文件由读取层统一处理，
 所以**打包不改行为**：先跑目录、再跑单文件，画面一致。
 
-## 模板填空表
+## 模板文件
 
-`--new` 生成的就是这个模板。它刻意保持"空"——不演示任何玩法，只把骨架摆好，
-并把需要你改的地方标了「填」。五个文件加一个可选资源目录，各管一件事：
-
-| 文件 | 你要改什么 |
-|------|-----------|
-| `manifest.lua` | 身份：`id` / `name` / `desc`（均可双语）/ `version`；`sidebar = { w = 18 }` 决定右栏宽度（删掉这行 = 无右栏，也可运行时 `phos.panel.resize(w)`）；`save = true` 才有 `phos.save.*`；`entry` 指向入口；`phos_api` 见 [版本兼容](cart-format.md) |
-| `main.lua` | 入口三件事：装配模块、把输入翻成"意图"、把状态画出来。「填」集中在文案表 `Text`、`init`、`update`、`draw`、`debug_state`；世界画面仍用 `phos.screen` / `phos.panel` 原语逐格绘制 |
-| `game.lua` | 玩法规则。不读键盘、不画东西、不发声音；要出声就 `return` 一张事件表 |
-| `panel.lua` | 右栏内容，用 `phos.ui.render{ surface = "panel", input = false }` 声明（只显示，输入归主画面）；面板宽度运行时可变，每次 draw 重新声明即可 |
-| `README.txt` | 该改哪里的速查（随卡带走，给接手的人看） |
-| `assets/` | 可选：分语言文本示例（`motd.zh.txt` / `motd.en.txt`，取不到回落 `motd.txt`） |
+| 文件 | 职责 |
+|---|---|
+| `manifest.lua` | 身份、接口世代、侧栏和存档声明 |
+| `game.lua` | 确定性规则、胜负条件和事件。随机函数由入口传入 |
+| `main.lua` | 输入、场景栈、音效和观测。重开时替换规则状态 |
+| `view.lua` | 可玩区布局、随主题取色的透明半格精灵和暂停画面 |
+| `panel.lua` | 声明式侧栏，键名从当前绑定读取 |
+| `dev/` | 本地设计说明，打包时排除 |
 
 ## 少写重复：引擎已经提供的工具
 
@@ -113,8 +112,7 @@ phosphor --check-cart carts/mygame          # 人读
 phosphor --check-cart carts/mygame --json   # 机器可读
 ```
 
-它查的是**高置信度**问题：manifest / 入口脚本是否有效、顶层隐式全局（会跨卡带与
-热重载泄漏）、用 `phos.screen.size()` 当可玩宽（会被侧栏挡掉一截）、把阻塞的
+它校验 manifest、入口和运行目录内所有 Lua 模块的语法。还会提示顶层隐式全局、用 `phos.screen.size()` 当可玩宽（会被侧栏挡掉一截）、把阻塞的
 `phos.net.discover()` / `join()` 放进 `update()`（会撞 100ms 看门狗；改用
 `discover_async` / `join_async`）、`require` 指向不存在的模块、
 以及既没有 `debug_state()` 也没有 `phos.observe`（agent 看不到玩法状态）。
@@ -376,45 +374,15 @@ phosphor --cart carts/mygame --headless --frames 120 --screenshot shots/f120.png
 文本画面 `screen.read` / `--dump-screen` 是零误差的，
 PNG 用于"给人看"与像素级回归。
 
-## 工程习惯：卡带自带自己的工具与痕迹
+## 开发文件与测试输出
 
-运行目录（`build/`）就是**发行包的形态**。写卡带时的开发产物——测试脚本、
-日志、截图、报告、临时存档——放在这张卡带自己的文件夹里（`carts/mygame/dev/`）：
+卡带内的 `dev/` 留给设计说明和本地工具。建卡时保留此目录，运行内容同步、
+静态检查和 `--pack` 均跳过它。入口及运行时需要加载的模块、资源不要放进 `dev/`。
+打包会跳过嵌套的 `.phos` 文件。
 
-    carts/mygame/
-    ├── manifest.lua  main.lua  game.lua  panel.lua …    # 卡带本体
-    └── dev/                                             # 开发产物（不随卡带分发）
-        ├── DESIGN.md    # 设计规格：数值与规则的唯一来源
-        ├── play.py      # 控制通道测试脚本
-        ├── run.log      # 运行日志
-        └── shots/       # 截图
-
-- **设计规格 `DESIGN.md` 也放这里**（不放在卡带根）：它是给作者看的规则与数值来源，
-  不是玩家内容，自然归于"不随卡带分发"的 `dev/`。
-- 主机运行时**只认 `.lua`**（`manifest.lua` + `entry` 与它们 `require` 的模块），
-  `dev/` 之类的额外文件被忽略，不影响加载与运行。
-- 但 **`--pack` 会把卡带目录整个打进 `.phos`**（只跳过嵌套的 `.phos`），`dev/` 也在其中，
-  除非打包前移走或删掉。
-- 测试通过 `--save-dir` / `--config` 指到 `dev/` 下的临时目录，即可不写入运行目录的
-  `saves/` 与 `config.json`。
-
-一句话：**一张卡带 = 一个自洽的文件夹**——代码、工具、痕迹都在里面；运行目录里只有卡带与
-出厂内容。
-
-### 两种目录，两种身份
-
-同一个 `dev/` 概念，在两个场景下落到不同地方——**别混**：
-
-| 场景 | 卡带本体 | `dev/` | 为什么这样 |
-|---|---|---|---|
-| **引擎开发仓库**（改 `src/`、跑 `cmake`） | `package/carts/<id>/`（真源） | `package/carts/<id>/dev/` | 构建只把**非 `dev`** 的内容同步进 `build/`，`build/` 永远保持"干净发行态" |
-| **发行包**（只有 `phosphor.exe` 与 `build/`） | `build/carts/<id>/`（就地） | `build/carts/<id>/dev/` | 没有源码树，一切都在运行目录里；`--new` 生成的骨架就自带一个 `dev/` |
-
-**运行模式**的内容根按这个顺序找：`--root <目录>` 显式指定 → 当前工作目录本身（开发/工具目录）
-→ **exe 所在目录**。所以从桌面、快捷方式或任意目录启动，都能找到 `carts/`、`theme/`；
-发行目录完全自给自足。**开发命令**（`--new` / `--scan` / `--pack` / `--check-*`）仍相对当前工作
-目录解析（模板/注解在 CWD 找不到时回退 exe 目录），于是引擎开发时 `build/carts/*/` 里看不到
-`dev/`（那份留在 `package/`），而用户在发行目录里建的卡带，`dev/` 就在 `build/carts/*/` 里。
+仓库的自动测试将截图、日志、临时存档和试包写到 `build/tests-out/<专项>/`。
+发行包内单独开发时，手动测试也可指定 `--save-dir`、`--recent` 和 `--config`，
+与日常游戏数据隔离。
 
 ## 保持注解不漂移
 

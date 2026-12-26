@@ -4,7 +4,10 @@
 #include "core/cart_info.hpp"
 #include "cart/cartridge.hpp"
 
+#include <sol/sol.hpp>
+
 #include <algorithm>
+#include <charconv>
 #include <cctype>
 #include <string_view>
 
@@ -23,6 +26,26 @@ bool is_identifier_char(char c) {
 void add(LintReport& report, LintSeverity severity, const std::string& where, int line,
          std::string message) {
     report.issues.push_back(LintIssue{severity, where, line, std::move(message)});
+}
+
+// 只编译文本块，不执行模块。固定块名可让语法错误稳定地映射为文件和行号。
+bool check_syntax(sol::state& parser, LintReport& report, const std::string& path,
+                  const std::string& source) {
+    lua_State* lua = parser.lua_state();
+    const int code = luaL_loadbufferx(lua, source.data(), source.size(), "@cart", "t");
+    if (code != LUA_OK) {
+        std::string message = lua_tostring(lua, -1);
+        int line = 0;
+        if (message.rfind("cart:", 0) == 0) {
+            const char* end = message.data() + message.size();
+            const auto parsed = std::from_chars(message.data() + 5, end, line);
+            if (parsed.ec == std::errc{} && parsed.ptr < end && *parsed.ptr == ':')
+                message.erase(0, static_cast<size_t>(parsed.ptr - message.data()) + 1);
+        }
+        add(report, LintSeverity::error, path, line, std::move(message));
+    }
+    lua_pop(lua, 1);
+    return code == LUA_OK;
 }
 
 /// 行首无缩进、标识符后接 `=`（排除 == / ~=）的赋值：这是"隐式全局"的典型写法。
@@ -141,11 +164,17 @@ LintReport lint_cart(const std::string& cart_dir) {
     else if (!files.exists(info.entry))
         add(report, LintSeverity::error, info.entry, 0, "entry script not found");
 
+    sol::state parser;
     bool exposes_state = false;
     for (const std::string& entry : files.entries("")) {
         if (entry.size() < 5 || entry.compare(entry.size() - 4, 4, ".lua") != 0) continue;
+        if (entry.rfind("dev/", 0) == 0 || entry.find("/dev/") != std::string::npos) continue;
         const auto source = files.read(entry);
-        if (!source) continue;
+        if (!source) {
+            add(report, LintSeverity::error, entry, 0, "source not readable");
+            continue;
+        }
+        if (!check_syntax(parser, report, entry, *source)) continue;
         std::vector<std::string> declared_locals;
         int line_number = 0;
         size_t begin = 0;
@@ -161,7 +190,7 @@ LintReport lint_cart(const std::string& cart_dir) {
                 if (!global.empty() && !contains(declared_locals, global))
                     add(report, LintSeverity::warning, entry, line_number,
                         "top-level implicit global '" + global +
-                            "' (use local; globals leak between carts and reloads)");
+                            "' (use local for module state)");
                 if (line.find("phos.screen.size()") != std::string::npos)
                     add(report, LintSeverity::warning, entry, line_number,
                         "phos.screen.size() includes the sidebar; use phos.screen.playfield()");

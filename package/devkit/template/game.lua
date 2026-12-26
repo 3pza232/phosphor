@@ -1,33 +1,49 @@
--- game.lua —— 玩法规则。三条纪律，越早守住越省事：
---   1) 不读键盘：输入由 main.lua 翻成 move/act 这类"意图"再调用这里
---   2) 不画东西：画法归 main.lua，规则只认"格/秒"这类与屏幕无关的单位
---   3) 不发声音：要出声就 return 一张事件表，由 main.lua 决定怎么响
--- 这样规则可以脱离画面单独推演，长起来也方便再拆文件（panel / music / scores…）。
-
-local Game = {}
-Game.__index = Game
+-- 规则只依赖动作、经过时间和注入的随机源。第一枚信号等待玩家主动接收。
+local Game = { lanes = 7, goal = 5, lives = 3, interval = 3 }
 
 function Game.new()
-  local self = setmetatable({}, Game)
-  self.score = 0
-  -- 「填」这里放你的局面：位置、速度、计时器……单位一律用格和秒
-  return self
+  local mid = (Game.lanes + 1) // 2
+  return {
+    mode = "ready",
+    pos = mid,
+    target = mid + 1,
+    score = 0,
+    lives = Game.lives,
+    time = Game.interval,
+  }
 end
 
--- 「填」输入意图：由 main.lua 在玩家按键时调用；能不能这么做由这里判定
--- （例如"撞墙就不动""冷却没到就忽略"——这类判断属于规则，不属于输入）
-function Game:move(dx, dy) end
-function Game:act() end
+function Game.step(g, dt, move, receive, random)
+  if g.mode == "won" or g.mode == "lost" then
+    return
+  end
+  g.pos = math.max(1, math.min(Game.lanes, g.pos + move))
+  if g.mode == "ready" and not receive then
+    return
+  end
 
--- 「填」推进一帧。dt 为秒；返回值是事件表，main.lua 据此决定音效/存档等副作用
-function Game:update(dt)
-  local events = {}
-  return events
-end
+  g.mode = "play"
+  g.time = math.max(0, g.time - dt)
+  if not receive and g.time > 0 then
+    return
+  end
+  local hit = receive and g.pos == g.target and g.time > 0
+  if hit then
+    g.score = g.score + 1
+  else
+    g.lives = g.lives - 1
+  end
 
--- 「填」供 agent 观察的玩法状态（由 main.lua 的 debug_state 转出去）
-function Game:status()
-  return { score = self.score }
+  if g.score == Game.goal then
+    g.mode = "won"
+  elseif g.lives == 0 then
+    g.mode = "lost"
+  else
+    -- 从其他轨道等概率选一个，避免连续按确认键原地得分。
+    g.target = (g.pos - 1 + random(1, Game.lanes - 1)) % Game.lanes + 1
+    g.time = Game.interval
+  end
+  return hit and "hit" or "miss"
 end
 
 return Game

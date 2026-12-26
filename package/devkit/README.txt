@@ -6,7 +6,7 @@ PHOSPHOR 开发套件
 
 1. 模板 —— devkit/template/
 --------------------------------
-一份最小、带注释的卡带骨架。可以直接用命令行生成（给个目录名就够了）：
+用命令生成可玩的信号接收范例。右移一次再按 A 接收，Start 暂停。
 
     phosphor.exe --new carts/mygame
 
@@ -14,7 +14,7 @@ id 与标题默认取这个名字，其余字段（author / desc / icon / sideba
 manifest.lua 里改 —— 改完立刻生效。
 
 接着从 game.lua（你的规则：不碰输入、绘制、音频、存档）与
-main.lua（读按键 → 调规则 → 绘制）入手。直接跑：
+main.lua（输入、事件和观测）入手。view.lua 绘制世界，panel.lua 绘制侧栏。
 
     phosphor.exe --cart carts/mygame
 
@@ -69,6 +69,6 @@ main.lua（读按键 → 调规则 → 绘制）入手。直接跑：
   docs/api-reference.md      每个 phos.* 调用（含 phos.ui.render / scene / score / observe 等新栈）
   docs/cart-format.md        manifest 字段、生命周期、沙箱
   docs/agent-interface.md    命令行与控制通道协议
-  docs/devkit.md             上手流程、模板填空表、踩坑清单
+  docs/devkit.md             上手流程、模板文件、踩坑清单
   carts/snake/               一个多文件的完整例子（6 个文件）
   devkit/examples/           五个可跑样板：inks / layers / scene / toolkit / ui

@@ -89,6 +89,8 @@ HEADLESS_GATES = [
     ("tidepost", "潮汐邮差：全海图领航、撤销与跳关存档", partial(run_script, "tidepost_smoke.py")),
     ("ashbound", "烬海行者：战斗、锻造、覆盖与清档", partial(run_script, "ashbound_smoke.py")),
     ("flagship", "五张重点卡带的救援结局、战术和续玩", partial(run_script, "flagship_smoke.py")),
+    ("template", "新建卡带、试玩、暂停、重开与打包",
+     partial(run_command, [sys.executable, str(HERE / "cart_verify.py"), "--template"], "cart_verify.py")),
     ("toolkit", "卡带工具层（排行榜/共享词表/数值格式化）", partial(run_script, "toolkit_smoke.py")),
     ("lint", "卡带静态检查（manifest/入口/隐式全局/可玩区/阻塞调用）", partial(run_script, "cart_lint.py")),
     ("packs", "内容包清单校验（--check-packs：出厂 0 error + 坏包退出 2）", partial(run_script, "check_packs_smoke.py")),

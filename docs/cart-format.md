@@ -36,7 +36,8 @@ phosphor --new <dir> [--id <id>] [--name <标题>] [--author <你>]
                                               # 其余身份字段（作者/简介/图标/侧栏/存档）都在 manifest.lua 里改
 ```
 
-打包器与运行时共用同一套校验逻辑，且目录/单文件两种形态行为一致（见 devkit.md）。
+打包器与运行时共用清单解析逻辑。包内排除 `dev/` 和嵌套的 `.phos` 文件。
+用 `--check-cart` 检查运行模块的语法，再用 `--cart` 试玩生成的包。
 
 ## 二、manifest.lua
 
@@ -58,7 +59,7 @@ return {
   desc     = { zh = "在终端里觅食的蛇。", en = "A snake hunting in the terminal." },
   sidebar  = { w = 16 },         -- 右侧栏面板宽度（0~32，缺省无侧栏）
   save     = true,               -- 是否需要存档空间（声明后 phos.save 可用）
-  phos_api = 1,                  -- 目标 API 版本（当前世代 1~8，见「九、版本兼容」）
+  phos_api = 1,                  -- 目标 API 版本（当前世代 1~9，见「九、版本兼容」）
 
   -- 像素图标（卡带架展示；'.' 与空格为透明）
   icon = {
@@ -268,7 +269,7 @@ end
   6 = 同屏多字号（`put` / `print` 的可选末参 `scale`）；
   7 = 声明式界面（`phos.ui.render` 与 `focus` / `checked` / `set_checked` /
   `field_text` / `reset`）——布局、焦点、滚动、勾选、文本域由引擎负责，卡带只声明元素树。
-  8 = 主题语义色与 `phos.color.mix`**。
+  8 = 主题语义色与 `phos.color.mix`。9 = 多色半格画布 `phos.screen.pixels()`**。
   声明到所用接口的那一代：声明更高会在卡带架上被明确拒绝，更低则在运行到那一行时才失败。
   不用新接口的卡带声明 `1` 时，兼容的主机版本范围更大
 

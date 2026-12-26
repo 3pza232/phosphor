@@ -12,7 +12,7 @@ struct PackResult {
     std::string error;
 };
 
-/// 将卡带目录打包为 .phos（zip 容器）。
+/// 将卡带目录打包为 .phos，排除 dev/ 和嵌套的 .phos。
 /// 打包前校验 manifest.lua 与入口脚本：校验不通过则不产出文件。
 bool pack_cart(const std::string& source_dir, const std::string& output_path, PackResult& result);
 

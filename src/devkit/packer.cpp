@@ -18,23 +18,23 @@ namespace {
 
 namespace fs = std::filesystem;
 
-/// 收集目录下全部常规文件，返回相对路径（统一使用 '/' 分隔）。
-/// 跳过 `.phos`（已有的卡带包不应再被装进新包）
-std::vector<fs::path> collect_files(const fs::path& root, std::error_code& ec) {
+enum class Tree { cartridge, scaffold };
+
+std::vector<fs::path> collect_files(const fs::path& root, Tree tree, std::error_code& ec) {
     std::vector<fs::path> files;
-    // 用独立的 ec：调用方传入的 ec 可能带着上一次调用的残留状态，
-    // 循环条件里的 !ec 会让它一个文件都收不到
-    std::error_code walk_ec;
-    for (fs::recursive_directory_iterator it(root, walk_ec), end; it != end;
-         it.increment(walk_ec)) {
-        if (walk_ec) break;
-        if (!it->is_regular_file(walk_ec)) continue;
-        if (it->path().extension() == ".phos") continue;
-        const fs::path relative = fs::relative(it->path(), root, walk_ec);
-        if (walk_ec) break;
-        files.push_back(relative);
+    ec.clear();
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->is_directory(ec)) {
+            if (tree == Tree::cartridge && it->path().filename() == "dev")
+                it.disable_recursion_pending();
+            continue;
+        }
+        if (ec) break;
+        const bool regular = it->is_regular_file(ec);
+        if (ec) break;
+        if (!regular || it->path().extension() == ".phos") continue;
+        files.push_back(it->path().lexically_relative(root));
     }
-    if (walk_ec) ec = walk_ec;  // 真实错误才往外报
     // 稳定顺序：同样的输入产出同样的包，便于比对与复现
     std::sort(files.begin(), files.end());
     return files;
@@ -104,13 +104,18 @@ bool pack_cart(const std::string& source_dir, const std::string& output_path, Pa
         return false;
     }
 
-    const auto found = collect_files(source, ec);
+    const auto found = collect_files(source, Tree::cartridge, ec);
     if (ec) {
         result.error = "cannot scan source directory: " + ec.message();
         return false;
     }
     if (found.empty()) {
         result.error = "no files to pack in " + source_dir;
+        return false;
+    }
+
+    if (std::find(found.begin(), found.end(), fs::path(entry).lexically_normal()) == found.end()) {
+        result.error = "entry is excluded from the package: " + entry;
         return false;
     }
 
@@ -152,7 +157,7 @@ bool scaffold_cart(const std::string& template_dir, const std::string& target_di
     }
 
     std::error_code scan_ec;
-    const std::vector<fs::path> files = collect_files(from, scan_ec);
+    const std::vector<fs::path> files = collect_files(from, Tree::scaffold, scan_ec);
     if (scan_ec) {
         error = "cannot scan template " + template_dir + ": " + scan_ec.message();
         return false;
