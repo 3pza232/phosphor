@@ -24,10 +24,6 @@ std::string row_text(const Entry& entry) {
 
 } // namespace
 
-std::string ScreenState::row_id(int index) {
-    return "saves/row/" + std::to_string(index);
-}
-
 void ScreenState::open() {
     selected_ = 0;
     confirm_ = false;

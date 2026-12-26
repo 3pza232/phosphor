@@ -4,9 +4,9 @@
 #include "shell/messages.hpp"
 #include "shell/symbol.hpp"
 
+#include "ui/row_ids.hpp"
+
 #include <algorithm>
-#include <charconv>
-#include <string_view>
 #include <utility>
 
 namespace phos {
@@ -17,22 +17,11 @@ constexpr int kModsPad = 6;                     // 列表左右留白：'>' 光�
 constexpr const char* kModsScreen = "shell.mods";
 constexpr const char* kModsBox = "mods/box";
 constexpr const char* kModsConfirm = "mods/confirm";
-constexpr const char* kModsRowPrefix = "mods/row/";
+constexpr ui::RowIds kRows{"mods/row/"};
 // MODS 行：光标贴内容区左缘，文本从它 +3 列起；"[x] " 前缀由勾选控件自己画
 constexpr int kModsIndent = 0;
 constexpr int kModsTextGap = 3;
 constexpr int kModsRowPadY = 1;   // 浮窗上下各留一行：行区从框内第二行起（旧版面同格）
-
-std::string mods_row_id(int index) { return std::string(kModsRowPrefix) + std::to_string(index); }
-
-/// 由元素 id 反解行号；不是 mod 行返回 false
-bool mods_row_index(const std::string& id, int& index) {
-    constexpr std::string_view prefix = kModsRowPrefix;
-    if (id.rfind(prefix, 0) != 0) return false;
-    const char* end = id.data() + id.size();
-    const auto result = std::from_chars(id.data() + prefix.size(), end, index);
-    return result.ec == std::errc{} && result.ptr == end && index >= 0;
-}
 
 /// MODS 浮窗的键位：A / 空格切换勾选、激活确认行。方向键**不交给组件**——
 /// 单列光标要跨"滚动窗口"首尾循环，组件级的焦点导航在一个会重新排布的窗口里做不到
@@ -131,7 +120,7 @@ void Shell::build_mods_dialog(ui::Node& root, const ui::Rect& area) const {
             const ModOption& mod = mods_[static_cast<size_t>(index)];
             const std::string& shown = lang_ == Lang::en ? mod.en : mod.zh;
             const bool on = index < static_cast<int>(mods_checked_.size()) && mods_checked_[index];
-            ui::Node& row = dialog.add_checkbox(mods_row_id(index), shown.empty() ? mod.id : shown);
+            ui::Node& row = dialog.add_checkbox(kRows(index), shown.empty() ? mod.id : shown);
             row.props.width = row_w;
             row.props.indent = kModsIndent;
             row.props.text_gap = kModsTextGap;
@@ -148,7 +137,7 @@ void Shell::build_mods_dialog(ui::Node& root, const ui::Rect& area) const {
 
 void Shell::sync_mods_checked(ui::Frame& frame) const {
     for (size_t i = 0; i < mods_.size(); ++i)
-        frame.set_checked(mods_row_id(static_cast<int>(i)),
+        frame.set_checked(kRows(static_cast<int>(i)),
                           i < mods_checked_.size() && mods_checked_[i]);
 }
 
@@ -170,11 +159,11 @@ Shell::Intent Shell::update_mods(const Input& input) {
     sync_mods_checked(frame);
     // 焦点只决定"哪一行显示光标/高亮"：A / 空格由组件翻成 changed / activated 事件
     ui_state_.screen(kModsScreen).focus =
-        mods_cursor_ < mods ? mods_row_id(mods_cursor_) : std::string(kModsConfirm);
+        mods_cursor_ < mods ? kRows(mods_cursor_) : std::string(kModsConfirm);
 
     for (const ui::Event& event : frame.run()) {
-        int row = 0;
-        if (event.kind == ui::EventKind::changed && mods_row_index(event.id, row)) {
+        if (event.kind == ui::EventKind::changed) {
+            const int row = kRows.index(event.id);
             if (row >= 0 && row < static_cast<int>(mods_checked_.size()))
                 mods_checked_[static_cast<size_t>(row)] = event.flag;
         } else if (event.kind == ui::EventKind::activated && event.id == kModsConfirm) {

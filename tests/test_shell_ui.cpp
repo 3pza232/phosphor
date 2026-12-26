@@ -10,6 +10,7 @@
 #include "core/version.hpp"
 #include "shell/controls_view.hpp"
 #include "shell/layout.hpp"
+#include "shell/shell.hpp"
 #include "shell/settings_view.hpp"
 #include "shell/tape_view.hpp"
 #include "ui/element.hpp"
@@ -462,4 +463,52 @@ TEST(shell_tape_clipboard_result_rows) {
     result = find_node(root, "tape/result");
     CHECK(result != nullptr);
     CHECK_EQ(result->props.text, std::string(tr(Lang::zh, Msg::tape_clipboard_invalid)));
+}
+
+TEST(shelf_filtered_cursor_survives_catalog_changes) {
+    Shell shell;
+    shell.to_shelf();
+    CartInfo a, b, c;
+    a.id = "beacon";
+    b.id = "signal";
+    c.id = "signal2";
+    shell.set_carts({a, b, c});
+    auto tick = [&](const char* key, const char* text = "") {
+        Input input;
+        if (*key) input.set_key(key, true);
+        input.push_text(text);
+        return shell.update(input, 1.0f / 60);
+    };
+    tick("f");
+    tick("", "sig");
+    CHECK_EQ(shell.cursor(), 1);
+    CHECK(!tick("start").insert_cart);
+    tick("right");
+    CHECK_EQ(shell.cursor(), 2);
+    CHECK_EQ(tick("start").cart_index, 2);
+    shell.set_carts({b, a});
+    CHECK_EQ(tick("start").cart_index, 0);
+    shell.focus_cart("beacon");
+    CHECK(!shell.shelf_search().visible());
+    CHECK_EQ(tick("start").cart_index, 1);
+    tick("f");
+    tick("", "sig");
+    tick("start");
+    shell.set_carts({a});
+    CHECK(!tick("start").insert_cart);
+    shell.set_carts({});
+    CHECK(!tick("right").insert_cart);
+    shell.cancel_shelf_search();
+    shell.set_carts({a, c});
+    tick("right");
+    CHECK_EQ(tick("start").cart_index, 1);
+}
+
+TEST(row_id_round_trip_and_invalid_input) {
+    constexpr ui::RowIds ids{"row/"};
+    CHECK_EQ(ids.index(ids(21)), 21);
+    for (auto text : {"other/0", "row/", "row/0x", "row/-1", "row/99999999999"})
+        CHECK_EQ(ids.index(text), -1);
+    CHECK(setting_from_row("settings/preview/ascii") == SettingId::count);
+    CHECK(setting_from_row("settings/sound") == SettingId::sound_pack);
 }

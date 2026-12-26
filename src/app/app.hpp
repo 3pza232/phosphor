@@ -45,6 +45,11 @@ public:
 
 private:
     // 主循环
+    bool load_initial_cart(const CliOptions& opts);
+    void poll_window(class Window& window);
+    void advance_window(const CliOptions& opts, class Renderer& renderer, class Window& window,
+                        float dt, float& accumulator);
+    void present_window(class Renderer& renderer, class Window& window);
     int run_windowed(const CliOptions& opts);
     int run_headless(const CliOptions& opts);
 

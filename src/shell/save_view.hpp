@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/row_ids.hpp"
+
 #include "core/input.hpp"
 #include "core/ui.hpp"
 #include "shell/messages.hpp"
@@ -30,7 +32,8 @@ public:
     static constexpr const char* kConfirmId = "saves/confirm_delete";
     static constexpr const char* kCancelId = "saves/cancel_delete";
     /// 列表行 id 前缀："saves/row/<下标>"
-    static std::string row_id(int index);
+    static constexpr ui::RowIds rows{"saves/row/"};
+    static std::string row_id(int index) { return rows(index); }
 
     void open();  // 清确认态、光标归零
     void set_entries(std::vector<Entry> entries);

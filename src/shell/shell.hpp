@@ -214,7 +214,7 @@ public:
     /// 卡带架搜索的只读状态：架面绘制与 App 的 Esc 路由都要看它
     const ShelfSearch& shelf_search() const { return shelf_search_; }
     /// 清空查询串并收起搜索框（Esc 在输入框内的语义，见 App::handle_escape）
-    void cancel_shelf_search() { shelf_search_.cancel(); }
+    void cancel_shelf_search();
 
     std::string cart_path_at(int index) const;
     /// 卡带 id（"最近打开"记录就按它匹配；坏卡带的 id 可能为空）
@@ -288,12 +288,9 @@ private:
     void draw_chrome(Screen& screen, const std::string& title,
                      const std::string& right_text) const;
     void draw_footer(Screen& screen, const std::string& hints) const;
-    /// 搜索命中的卡带下标（查询串为空即全部）。架面绘制与光标移动共用同一份判据，
-    /// 两处各算一次就会出现"能选到但看不见"这类错位
-    std::vector<int> shelf_matches() const { return shelf_search_.match(carts_); }
-    /// 把光标收进命中集：查询串一变，原光标就可能不在结果里了。不收的后果很具体——
-    /// 画面上高亮着第一条（视图找不到光标就退回第一条），而 Enter 插进去的却是旧光标那张
-    void shelf_sync_cursor();
+    // 下标映射只在卡带列表或查询变化时重建，导航和绘制共用。
+    void refresh_shelf_results();
+    int shown_cursor() const;
     /// 卡带架视图（渲染逻辑见 shell/shelf_view.cpp）。传的是**过滤后**的那一串：
     /// 视图不必知道有搜索这回事，它只要一串卡带与一个光标
     ShelfView shelf_view(const std::vector<CartInfo>& shown, int cursor) const;
@@ -322,6 +319,9 @@ private:
     /// 内容区绘制回调（内容包接管时非空；见 shelf::Painter）
     shelf::Painter shelf_painter_;
     ShelfSearch shelf_search_;
+    std::vector<int> shelf_order_;  // 展示位置 → 原卡带下标
+    std::vector<int> shelf_positions_;  // 原卡带下标 → 展示位置，未命中为 -1
+    std::vector<CartInfo> filtered_carts_;
     int settings_cursor_ = 0;
     /// 设置搜索态：查询缓冲/过滤是 settings_view 的纯函数，Shell 只负责把输入转过去
     SettingsSearch settings_search_;

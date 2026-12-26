@@ -12,6 +12,7 @@
 namespace phos {
 
 namespace {
+constexpr std::string_view kRowPrefix = "settings/";
 
 /// 界面行：分区标题（不可选）或设置项
 struct Row {
@@ -190,7 +191,7 @@ std::vector<std::string> search_tokens(std::string_view query) {
 }
 
 void add_setting_item(ui::Node& root, SettingId id, const SettingsContext& ctx) {
-    const std::string row_id = std::string("settings/") + setting_key(id);
+    const std::string row_id = std::string(kRowPrefix) + setting_key(id);
     if (id == SettingId::back) {
         ui::Node& back = root.add(ui::Kind::button, row_id);
         back.props.text = row_text(id, ctx);
@@ -324,6 +325,11 @@ const char* setting_key(SettingId id) {
         case SettingId::back: return "back";
         default: return "";
     }
+}
+
+SettingId setting_from_row(std::string_view id) {
+    if (id.substr(0, kRowPrefix.size()) != kRowPrefix) return SettingId::count;
+    return setting_from_key(id.substr(kRowPrefix.size()));
 }
 
 SettingId setting_from_key(std::string_view key) {

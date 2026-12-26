@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/row_ids.hpp"
+
 #include "core/ui.hpp"
 #include "shell/layout.hpp"
 #include "shell/messages.hpp"
@@ -25,7 +27,8 @@ inline constexpr const char* kBackId = "controls/back";
 inline constexpr const char* kCancelId = "controls/cancel_capture";
 
 /// 动作行 id 前缀："controls/row/<下标>"
-inline std::string row_id(int index) { return "controls/row/" + std::to_string(index); }
+inline constexpr ui::RowIds rows{"controls/row/"};
+inline std::string row_id(int index) { return rows(index); }
 
 /// 某动作当前生效的**物理键**：显式映射到它的物理键；若动作同名物理键没被绑到别处，
 /// 再加默认恒等键（于是"没重绑"显示为 { left }）；全被改绑时返回空表。

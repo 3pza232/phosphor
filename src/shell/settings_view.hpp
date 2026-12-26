@@ -50,6 +50,7 @@ struct SettingsContext {
 const char* setting_key(SettingId id);
 /// 由元素 id 反解设置项；不是设置行返回 SettingId::count
 SettingId setting_from_key(std::string_view key);
+SettingId setting_from_row(std::string_view id);
 /// 可选中项在界面顺序里的下标（0 基）；不是可选项返回 -1
 int setting_item_index(SettingId id);
 
