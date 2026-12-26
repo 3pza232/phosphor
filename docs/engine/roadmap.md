@@ -438,7 +438,7 @@ phos.ui.field{ "name", label = t.name, field = field, on_submit = start_game }
 | 现文件 | 现状问题 | 迁移后 |
 |---|---|---|
 | `shell/settings_view.cpp` | 行表 + 手写列坐标 + 值格式化混在一起 | 声明 `Section`/`OptionRow`；值格式化移入 `ui` 的 row 构造器，数据仍来自 `SettingsContext` |
-| `shell/shell.cpp` `draw_mods` | 手写勾选、滚动动画、截断、光标 | `Modal` + `CheckList`；滚动动画归 `Scroll` |
+| `shell/mods_dialog.cpp` `draw_mods` | 手写勾选、滚动动画、截断、光标 | `Modal` + `CheckList`；滚动动画归 `Scroll` |
 | `shell/shell.cpp` `draw_paused` | 手写矩形与菜单偏移 | `Modal` + `List` |
 | `shell/tape_view.cpp` | 手写分页与输入区 | `Page` + `TextField`（分页 = `Paragraph` 滚动） |
 | `shell/shelf_view.cpp` | 14 个布局魔数、自算邻位动画 | `Grid/List` + 内容包 painter 接口不变 |

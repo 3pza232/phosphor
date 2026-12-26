@@ -253,13 +253,13 @@ App 在激活内容包时挂上回调、页面模式下每帧跑包的 Lua（组
 `paused` / `mods` / `tape` / `cart_error`。其中 **`mods`** 是卡带架按 `M` 打开的
 覆盖层 Mod 管理器：单列勾选、**每行显示该 Mod 在 `mod.lua` 里的显示名**（缺省文件夹名），
 确认后把禁用集合交回 App 写盘并（窗口路径）重启。
-它的输入与绘制收在 `shell.cpp`（`update_mods` / `draw_mods`），画家式内容包与它无关。
 
 为保持文件职责单一，外壳按视图拆分：
 
 | 文件 | 职责 |
 |------|------|
 | `shell.cpp` | 外壳状态、各模式的输入意图、机身与公共装饰（标题栏 / 页脚） |
+| `shell/mods_dialog.cpp` | 模组勾选快照、滚动窗口、焦点与确认后的配置差异 |
 | `shell/layout.hpp` | 全机统一的外壳布局常量（`ShellLayout`）：各模块共用一套边距，谁也不另写一份 |
 | `shell/shelf_view.cpp` | 卡带架两种内置样式的渲染（列表 / 视窗轮播）；也可把内容区交给画家回调 |
 | `shell/settings_view.cpp` | 设置项的布局、分区与取值显示 |
@@ -337,17 +337,16 @@ phosphor/
 | 类别 | 内容 | 能不能删 |
 |------|------|----------|
 | CMake 产物 | `CMakeCache.txt`、`CMakeFiles/`、`Makefile`、`cmake_install.cmake`、`compile_commands.json`、`lib*.a`、`phosphor.exe` | 删了要重新构建 |
-| 构建时同步 | `carts/`、`devkit/`、`theme/`、`mods/`、`saves/`、`docs/` —— 每次构建从 `package/` 与 `docs/` 同步而来（逐文件，规则见 `tools/sync_package.cmake`） | 可删，下次构建自动回来 |
+| 构建时同步 | `carts/`、`devkit/`、`theme/`、`mods/`、`saves/README.txt`、`docs/` —— 每次构建从 `package/` 与 `docs/` 同步而来（逐文件，规则见 `tools/sync_package.cmake`） | 可删，下次构建自动回来 |
 | 运行期生成 | `config.json`（机台设置）、`saves/*.sav`（你的存档） | **保留**（删除会丢失设置与纪录） |
-| 临时物 | `*.log`、`dist/`（打包产物）、`shots/`、`saves/demo/`、`tests-out/`（冒烟跑出来的临时画面） | 可删除，`tools/clean.py` 一键清 |
+| 测试输出 | `tests-out/<专项>/` | 退出测试后可用 `tools/clean.py` 清除 |
+| 玩家文件 | `shots/`、`recent.txt` | 清理工具保留 |
 
-两条容易出错的规则：
+修改卡带和内容包时编辑 `package/` 下的源码。同步器会跳过本地已改动的运行副本并告警，
+此时应先比对和移回所需改动，避免测试与发行使用了不同代码。
 
-- **直接改 `build/` 下的卡带与内容包不会保留**——它们与 `package/` 同名，下次构建就被覆盖。
-  要长期保留的改动改 `package/` 下的同名文件（`--new` 在 `build/carts/` 新建的目录不会被删，
-  但它不在源码里，换机器就没了）。
-- 程序在**哪个目录运行，就在哪个目录留下** `config.json` 与 `saves/`；
-  自动化跑测试或演示时用 `--save-dir` 指到临时目录，可避免改动玩家存档（`tools/` 下的脚本已经这么做）。
+`tools/phos.py` 的 Host 默认隔离设置、存档和最近记录。直接驱动程序时可分别传入
+`--config`、`--save-dir` 和 `--recent` 指定测试路径。
 
 ## 四、程序包（分发形态）结构
 
