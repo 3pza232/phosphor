@@ -36,6 +36,9 @@
 >
 > `Display` 持有三块字符网格。`core/composition` 生成 `FrameView`，
 > `Renderer::present` 在 `render/present.cpp` 中按顺序绘制。core 不依赖 render。
+> API 10 的 `core/raster` 负责 RGBA 画布和可选深度缓冲，`core/geometry` 负责碰撞与网格射线。
+> `Layer` 只保存当前提交的颜色快照，帧首复用存储并重置可见标记。窗口用最近邻纹理，
+> 截图按目标像素中心采样。字符导出只合并字符网格，像素世界的语义通过 `phos.observe` 提供。
 >
 > `ui` 只**向下**依赖 `core/`（Screen / Surface / Text / Color）；`shell` 与 `api` 是它的
 > 消费者（外壳界面与卡带的 `phos.ui.render` 共用同一实现）。

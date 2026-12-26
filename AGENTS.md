@@ -34,6 +34,8 @@ python ../tools/cart_verify.py --cart mygame --keys right a --expect play
   随机事件用宿主提供的随机源，动画按 dt 推进。
 - `cart_verify.py` 直接验证源码与临时打包版本。按键与预期模式按玩法调整，模板回归用 `--template`。
 - 多色半格精灵用 API 9 的 `phos.screen.pixels()`，创建一次，逐帧提交。
+- 独立像素层用 API 10 的 `phos.gfx.canvas()`，参考 `package/devkit/examples/prism/`。
+  在 build 下用 `python ../tools/graphics_smoke.py` 验证截图，加 `--gl` 验证窗口。
 - 用 `phos.color` 取色。语义色与混色需要 API 8。按键名从 `phos.input.key_name` 获取。
   同时检查默认主题和 inkstone、中英文长标签、失败与重开界面。
 - 用 `phos.observe` 暴露可断言的局面、目标和结果。用真实输入验证至少一次完整对局。

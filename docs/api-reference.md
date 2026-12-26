@@ -5,14 +5,17 @@
 
 > **用法**：本页按模块分节，可当字典查；想先跑起来，见 [devkit.md](devkit.md)。
 > 编辑器补全定义在 `devkit/phos.lua`，与本文件是同一份规范的两个面向——改 API
-> 时两者同步更新，`phosphor --check-api` 可核对。
+> 时两者同步更新。`phosphor --check-api` 校验公开表、函数名和已声明的表字段。对象方法、参数与行为由示例和专项回归覆盖。
 
 ---
 
 ## 总览
 
 ```lua
-phos.screen   -- 字符屏幕：一切画面表达
+phos.screen   -- 字符与半格绘制
+phos.gfx      -- RGBA 画布、PNG 图集、帧选择、摄像机
+phos.math     -- 插值、向量与透视投影
+phos.collision -- 几何碰撞和网格射线
 phos.ui       -- 界面层：声明式 render（布局/控件/焦点/主题）+ 底层绘制原语/裁剪区域
 phos.scene    -- 场景栈：压在世界之上的界面层（可冻结世界/暂停音频/接管更新与绘制）
 phos.layer    -- 可选图层：把世界 / 下落物 / 特效 / 浮窗分开画（见下节）
@@ -154,9 +157,91 @@ end
 - `plot(u, v, color)` 写一个子位。批内重复写同一子位时最后一次生效，越界忽略。
 - `sprite(u, v, rows, colors, scale?, flip?, tint?)` 从左上角绘制。每个 UTF-8 码点占一个子位，
   未映射的码点透明。放大倍数限制为 1 到 8，`flip` 水平翻转每一行，`tint` 替换所有已映射色。
-- `flush()` 叠到此刻的屏幕或活动图层并清空画布，返回拒绝的笔数。四种颜色占满一格时，
+- `flush()` 叠到主内容区并清空画布，返回拒绝的笔数。API 10 可用 `flush("fx")` 提交到已有层，
+  或 `flush(region)` 使用区域局部原点与裁剪（含侧栏）。目标层失效时报错并保留待提交内容。四种颜色占满一格时，
   第一色写入底色。未填满的格子保留底色并受原有叠画上限约束。宽字与缩放块占用的格子跳过。
 - `clear()` 只清空待提交的内容。画布可跨帧复用，换主题时重新从 `phos.color` 取色。
+
+## phos.gfx
+
+API 10。用 `phos.layer.create` 创建目标层，在初始化时分配并复用画布。可运行示例见
+`devkit/examples/prism`。文字、菜单可以继续用同层或更高层的 `phos.ui.region`。
+
+```lua
+local scene, hud
+function init()
+    phos.layer.create("world", { z = 1 })
+    scene = phos.gfx.canvas(320, 180)
+    hud = phos.ui.region(0, 0, 80, 45, { layer = "world" })
+end
+
+function draw()
+    local C = phos.color
+    scene:clear(C.background)
+    scene:glow(160, 90, 55, C.accent, .5)
+    scene:disc(160, 90, 8, C.text)
+    scene:present("world")
+    hud:print(2, 2, "ORBIT", C.text)
+end
+```
+
+- `canvas(w,h)` 返回独立的 RGBA8 画布。尺寸 1..640 × 1..360。单个 Lua 状态可同时持有
+  1,843,200 个画布像素，超过时报错。坐标从左上角 (0,0) 开始，右下为正。绘制自动裁剪。
+- `canvas:present(name)` 把快照提交到已有图层，按最近邻铺满内容区。建议 160×90、320×180
+  或 640×360。包含侧栏范围，预留侧栏时按 `screen.playfield()` 的比例布局。
+  同层最后一次提交生效。先画快照再画该层的字符，层间按 z 排序。隐藏层不显示。
+  每帧需重新提交，`layer:clear()` 同时撤掉本帧快照。画布本身保留，后续改画布不影响已提交的快照。
+- `screen.get` 和控制通道 `screen.read` 仅读字符。验收像素用 `screenshot` 或窗口 `frame.read`。
+  主题切换后用新的 `phos.color` 重绘缓存，已解码 PNG 和已有像素保留原 RGB。
+
+### Canvas 方法
+
+下表的 `c` 是 `phos.Color`。可选的不透明度 `a` 为 0..1，默认 1，按覆盖顺序混合。
+除三角形的投影位置与深度外，画布坐标和尺寸均为整数。
+
+| 方法 | 用途 |
+|---|---|
+| `clear(c?, a?)` | 重置颜色和深度，省略颜色清成透明 |
+| `get(x,y)` | 返回颜色、不透明度。越界读取报错 |
+| `plot(x,y,c,a?)`、`rect(x,y,w,h,c,a?)` | 单点、实心矩形 |
+| `line(x,y,x2,y2,c,a?)`、`disc(x,y,r,c,a?)` | 线段、实心圆 |
+| `glow(x,y,r,c,a?)` | 透明度从中心到边缘衰减的色晕 |
+| `light(grid,tile,x,y,r,c,a?)` | 带遮挡的色晕。每格 `tile` 像素，网格与画布原点相同。中心在画布内，半径 1..640，墙格不着色。按像素查询，优先用小半径 |
+| `sprite(x,y,rows,colors)` | 字符画，每个 UTF-8 码点一个像素，未映射的点透出目标 |
+| `indexed(bytes,palette)` | 一次替换整幅图并重置深度。行优先，每个像素一个字节，长度必须为宽乘高。色表用 0..255 数字键，未映射色号变透明 |
+| `blit(source,x,y,opts?)` | 从另一画布复制。源框 `x,y,w,h` 默认整图，必须在源内。可设置 `scale` 1..16、水平 `flip`、`opacity` |
+| `triangle(x1,y1,z1,x2,y2,z2,x3,y3,z3,c)` | 填充不透明三角形，屏幕坐标绝对值不超过 10⁷。z 是正的相机深度，近处优先，同深度先画优先。只有三角形参与深度测试 |
+
+`phos.gfx.png(path)` 从卡带内解码 PNG 为可复用画布，文件缺失、损坏或超出画布尺寸时返回 nil。
+`phos.gfx.frame(seconds,fps,count,loop?)` 返回从 1 开始的帧号和播放结束标记。时间从 0 开始，帧率和帧数为正。
+默认循环，传 false 时播放完停在末帧。横向图集可这样使用：
+
+```lua
+-- 在 init 中加载 sheet，在 update 中按 dt 累加 elapsed。
+local frame = phos.gfx.frame(elapsed, 8, 4)
+scene:blit(sheet, 40, 30, { x = (frame-1)*16, y = 0, w = 16, h = 24, flip = facing_left })
+```
+
+`phos.gfx.camera(w,h)` 创建二维摄像机。可写世界中心 `x,y` 和正缩放倍数 `zoom`，默认 0、0、1。
+`cam:screen(x,y)` 从世界转到视口，`cam:world(x,y)` 反向转换，返回浮点坐标。绘制前自行取整。
+
+## phos.math
+
+- `clamp(x,lo,hi)` 限幅，`lerp(a,b,t)` 线性插值（允许外推），`smoothstep(lo,hi,x)` 平滑过渡，要求 lo < hi。
+- `distance(x,y,u,v)` 求距离，`normalize(x,y)` 返回单位向量的两个分量，零向量返回 0,0。
+  `rotate(x,y,radians)` 返回旋转后的两分量，屏幕上正角顺时针。
+- `project(x,y,z,focal,cx,cy)` 将相机空间点投影为屏幕 x、y 和原深度 z。
+  正 Z 向前，焦距和深度必须为正。卡带负责变换到相机空间和近面裁剪。
+
+## phos.collision
+
+- `boxes(x,y,w,h,x2,y2,w2,h2)` 与 `circles(x,y,r,x2,y2,r2)` 返回是否接触。宽高为正，半径非负。
+- `segment_box(x,y,dx,dy,left,top,w,h)` 测试从起点沿位移的线段，返回 `hit,t,nx,ny`。
+  命中点为 `x+t*dx, y+t*dy`，t 在 0..1，起点已接触时返回零法线。
+- `grid(rows,solid?)` 创建静态网格，最多 512×512，等宽 ASCII 行，默认墙为 `#`。
+  `grid:blocked(col,row)` 以 0 为起点，越界算墙。`grid:cast(x,y,dx,dy)` 以格为单位，
+  返回 `hit,t,nx,ny,col,row`。起点须在地图内，穿过墙角时先检查 X 相邻格，再检查 Y 相邻格。
+  两种查询未命中时仅使用第一个返回值 false。
 
 ## phos.color
 
@@ -276,6 +361,9 @@ phos.audio.play_sample(hit, { volume = 0.8, loop = false })
 phos.audio.play_sample(hit, { volume = 1.0, priority = 20 })
 phos.audio.stop_sample(hit)
 ```
+
+API 10 的 `beep`、`note`、`play_sample` 可设置 `pan`（-1 左，0 居中，1 右）。居中保留原始增益。
+`play_sample` 可设 `pitch`（0.25..4，默认 1），线性插值改变播放速度和音高，循环保留小数相位。
 
 `beep` / `note` 的选项表字段（写在末尾的 `opts` 里，均可缺省）。注意 `beep(freq, dur)`
 的前两个是**位置参数、必填**，下表的默认值对 `beep` 不适用：
@@ -468,7 +556,7 @@ pending = phos.ui.render{
 | `align_h` | string | `"stretch"` | `start` / `center` / `end` / `stretch`；column/box 控制子项水平落点；row 中子项按主轴顺序排，只有 `stretch` 会占满行高（center/end 暂无横向效果） |
 | `align_v` | string | `"start"` | `start` / `center`；目前用于 text 的垂直居中（其它值按 start） |
 | `opaque` | boolean | false | 是否铺实底；**只有 true 时 `bg` 才生效**（默认透明，透出世界/下层） |
-| `bg` / `fg` | 色板名或 `{r,g,b}` | 主题角色 | 底色 / 前景色；色板名如 `"green"`、`"dark_gray"` |
+| `bg` / `fg` | 色板名或 `{r,g,b}` | 主题角色 | 底色 / 前景色；API 10 也可用语义色名，如 `"accent"`、`"warning"` |
 | `border` | string | `"none"` | `none` / `single` / `double` |
 | `title` | string | — | 边框标题（嵌在上边框，需有 border） |
 | `dim` / `accent` / `danger` | boolean | false | 用主题的次要 / 强调 / 危险色作前景（`fg` 优先） |
@@ -477,6 +565,7 @@ pending = phos.ui.render{
 | `lines` | integer | 1 | `wrap` 时的最大行数 |
 | `text` | string | — | text / option / button / stat 的正文；field 的**占位提示** |
 | `value` | string | — | stat 的右值；field 的**初始内容**（只在首次出现时写入） |
+| `bindings` | string[][] | — | API 10 的 hint 可传 `{{"a","确认"},{"space","跳跃"}}`，自动显示主键名，优先于 items。设 `overflow="wrap"` 并留出多行高度时，按键和说明整组换行 |
 | `items` | string[] | — | list 的行；hint 的 `[键, 说明]` 交替 |
 | `cols` | integer | 0 | grid 的列数（0 = 全部排一行）；单元格宽度均分可用宽度 |
 | `scroll` | integer | 0 | scroll 的内容偏移（行）；由卡带显式控制，引擎负责视口裁剪 |
@@ -830,8 +919,8 @@ end
 | 只有字形（`print` / `put` 省略 `bg`） | 字形覆盖，**底色保留下面的** → 字压在世界底上 |
 | 给了底色（`fill`、`put` 带 `bg`） | 底色覆盖；字形槽以这一层为准（写空格 = 抹掉下层字形） |
 
-- **alpha 是布尔，不是半透明**：上面这张表就是全部规则——一格的"底色存不存在"只有两态，
-  没有 0~255 的插值。真半透明留给以后的世代（字节已预留，现在不做）
+- **字符格底色的 alpha 是布尔**：上面这张表就是全部规则——一格的"底色存不存在"只有两态，
+  没有 0~255 的插值。连续透明度可用 API 10 的 RGBA 画布
 - **"压暗世界"的半透观感由抖屏给出**（字符机的惯用手法）：在 overlay 层按
   `(x + y) % 2 == 0` 铺深色格、其余留透明——远看就是压暗：
 

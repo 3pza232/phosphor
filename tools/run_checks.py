@@ -81,6 +81,7 @@ HEADLESS_GATES = [
     ("api", "API 注解与实现一致（phosphor.exe --check-api）", run_api),
     ("unit", "纯逻辑单元测试（C++；颜色/文本/配置/色板/主题；无 GL）", run_unit),
     ("control", "控制通道契约（握手/单步/读屏/注入/热重载/退出）", partial(run_script, "control_test.py")),
+    ("graphics", "像素画布、图层、PNG、网格与投影", partial(run_script, "graphics_smoke.py")),
     ("draw", "叠加/半格契约（CPU 像素；需要 Pillow）", partial(run_script, "draw_smoke.py")),
     ("layer", "图层合成契约（含不建层的零开销）", partial(run_script, "layer_smoke.py")),
     ("ui", "声明式界面契约（组件/焦点/事件/主题；卡带样板）", partial(run_script, "ui_smoke.py")),
@@ -100,6 +101,7 @@ HEADLESS_GATES = [
 ]
 #: 开窗门禁：被测的就是窗口/GL 那条路，需要图形环境
 GUI_GATES = [
+    ("graphics_gl", "窗口像素画布合成", partial(run_command, [sys.executable, str(HERE / "graphics_smoke.py"), "--gl"], "graphics_smoke.py --gl")),
     ("gl", "GL 渲染路像素契约（需要图形环境与 Pillow）", partial(run_script, "gl_smoke.py")),
     ("window", "窗口路径：菜单/按键/单步/实时浸泡/干净退出", partial(run_script, "window_smoke.py")),
 ]

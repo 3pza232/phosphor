@@ -42,7 +42,7 @@ phosphor --new carts/mygame --id mygame --name "My Game" --author "你"
 
 **2. 起名与身份**——全在 `manifest.lua`：`id` / `name` / `desc`（后两者均可双语）/ `version`、
 是否要右栏（`sidebar = { w = 18 }`）、是否要存档（`save = true`）、
-目标接口世代 `phos_api`。使用语义色或混色需 `8`，透明半格画布需 `9`。其他接口按
+目标接口世代 `phos_api`。使用语义色或混色需 `8`，透明半格画布需 `9`。独立像素画布、投影与碰撞需 `10`。其他接口按
 [版本兼容](cart-format.md) 选择所需的最低世代。
 
 **3. 写玩法**
@@ -281,19 +281,22 @@ local Panel = require("ui.panel")  -- ui/panel.lua
 同目录（含子目录）的 `.lua` 打包时会一起收进卡带。拆分不只是"文件别太长"：
 换掉 `music.lua` 就换了曲、换掉 `game.lua` 就换了玩法，互不影响——这既是可读性，
 也是覆盖层 mod 能替换单个模块的前提。想读一个真实的多文件卡带，看 `carts/snake/`；
-想读**分层**写法，看 `carts/tetris/`（井 / 下落块 / 特效 / 浮窗四层）与
-`carts/worms/`（按**类别**分六层：特效 / 瞄准线 / 角色 / 雨雪天气 / 读数 / 浮窗 ——
-一张大卡带怎么把每类东西放进各自那一层）；
-`devkit/examples/inks/`（同一格叠两笔、只写底色、子位落笔、叠画上限）、
-`devkit/examples/layers/`（图层：世界 / HUD / 浮窗各占一层、按 z 叠放）、
-`devkit/examples/scene/`（场景栈：暂停浮窗冻结世界、暂停音频、出栈恢复）、
-`devkit/examples/toolkit/`（卡带工具层：排行榜持久化 / 共享词表 / 数值格式化 / 存档槽位）、
-出厂卡带 `carts/snake/`、`carts/runner/`、`carts/bricks/`、`carts/tetris/`、`carts/life/`、`carts/chomp/`、`carts/crawl/`、`carts/ballbattle/`、`carts/xiangqi/`、`carts/worms/`、`carts/towerdef/`、`carts/beyond-horizon/`（12 张；前 11 张已迁到新栈：组件侧栏/场景栈/score/observe/存档 v2 表值；`beyond-horizon` 是声明式 UI + 场景栈 + 存档的完整剧情卡带样板）是把这些新能力用起来的参考实现：
-侧栏用 `phos.ui.render` 声明、排行榜用 `phos.score`、暂停浮窗用 `phos.scene`、
-观测用 `phos.observe`、通用词用 `phos.lang.shared`。
-`devkit/examples/ui/`（声明式界面：列表 / 表格 / 2×3 卡片墙 / 纵向滚动与 `scroll_x`
-横向裁剪 / 勾选 / 文本域 / option / 进度条 / 键位提示，以及侧栏 `input = false` 不抢按键的写法；
-声明式 `grid` 暂时用等价的两个 `row` 演示，原因见示例内注释）。
+### 按需求选示例
+
+| 目标 | 运行目录下的参考路径 |
+|---|---|
+| 字形、叠画、半格 | `devkit/examples/inks` |
+| 角色、HUD 和浮窗分层 | `devkit/examples/layers` |
+| 320 × 180 像素世界、投影、深度与遮挡光 | `devkit/examples/prism` |
+| 暂停、恢复和场景切换 | `devkit/examples/scene` |
+| 排行榜、词表、格式化、存档槽 | `devkit/examples/toolkit` |
+| 表单、列表、布局与侧栏 | `devkit/examples/ui` |
+| 完整回合制规则与输入 | `carts/tidepost` |
+| 剧情、声明式 UI 与场景栈 | `carts/beyond-horizon` |
+
+在运行目录执行 `./phosphor.exe --cart devkit/examples/prism`。方向键左右旋转，A 暂停自动旋转，B 切换光源。
+独立画布应在初始化时创建并复用。用 `phos.observe` 暴露世界状态，像素效果用截图核验。
+详见 [画布和几何接口](api-reference.md#phosgfx)。
 
 ## 编辑器补全
 
