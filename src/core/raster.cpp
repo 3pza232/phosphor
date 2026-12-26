@@ -145,8 +145,23 @@ void Raster::blit(const Raster& src, int x, int y, int scale, bool flip, uint8_t
         sx > src.width() - w || sy > src.height() - h)
         throw std::invalid_argument("blit expects another canvas, valid frame and scale 1..16");
     if (x >= width() || y >= height() || x <= -w * scale || y <= -h * scale) return;
-    for (int j = 0; j < h; ++j) {
-        for (int i = 0; i < w; ++i) {
+    // 瓦片常用原尺寸复制。先求可见区，整张图只做一次边界检查。
+    const int left = std::max(0, -x / scale), top = std::max(0, -y / scale);
+    const int right = std::min(w, (width() - x + scale - 1) / scale);
+    const int bottom = std::min(h, (height() - y + scale - 1) / scale);
+    if (scale == 1 && !flip && opacity == 255) {
+        for (int j = top; j < bottom; ++j) {
+            auto* dst = &image_.data[(y + j) * width() + x + left];
+            const auto* from = &src.image().at(sx + left, sy + j);
+            for (int n = 0; n < right - left; ++n) {
+                if (from[n].a == 255) dst[n] = from[n];
+                else if (from[n].a) dst[n].over(from[n]);
+            }
+        }
+        return;
+    }
+    for (int j = top; j < bottom; ++j) {
+        for (int i = left; i < right; ++i) {
             auto p = src.image().at(sx + (flip ? w - 1 - i : i), sy + j);
             if (!p.a) continue;
             p.a = static_cast<uint8_t>((p.a * opacity + 127) / 255);

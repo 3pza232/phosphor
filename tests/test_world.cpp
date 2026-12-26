@@ -1,0 +1,155 @@
+#include "harness.hpp"
+
+#include "core/sprites.hpp"
+#include "core/world_fx.hpp"
+
+#include <climits>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+using namespace phos;
+
+namespace {
+
+template<class F> bool rejects(F test) {
+    try { test(); }
+    catch (const std::logic_error&) { return true; }
+    return false;
+}
+
+std::shared_ptr<Raster> sheet() {
+    auto src = std::make_shared<Raster>(4, 4);
+    src->rect(0, 0, 2, 2, {255, 0, 0, 255});
+    src->rect(2, 0, 2, 2, {0, 255, 0, 255});
+    src->plot(0, 2, {0, 0, 255, 255});
+    return src;
+}
+
+bool same(const Raster& a, const Raster& b) {
+    if (a.width() != b.width() || a.height() != b.height()) return false;
+    for (int x = 0; x < a.width(); ++x) {
+        for (int y = 0; y < a.height(); ++y) {
+            auto u = a.image().at(x, y), v = b.image().at(x, y);
+            if (u.r != v.r || u.g != v.g || u.b != v.b || u.a != v.a) return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+TEST(sprite_anchor_and_visible_tiles) {
+    Atlas atlas(sheet(), 2, 2);
+    Raster dst(3, 2);
+    CHECK_EQ(atlas.count(), 4);
+    CHECK(rejects([] { Atlas bad(sheet(), 3, 2); }));
+    CHECK(rejects([&] { atlas.draw(dst, 5, 0, 0); }));
+    atlas.draw(dst, 3, 2, 0, {2, true, 123, 1, 0});
+    CHECK_EQ(dst.image().at(2, 1).a, 123);
+    CHECK_EQ(dst.image().at(2, 1).b, 255);
+    CHECK_EQ(dst.image().at(0, 1).a, 0);
+    atlas.draw(dst, 2, INT_MIN, 0, {2, false, 255, 2, 0});
+    CHECK_EQ(dst.image().at(2, 1).a, 123);
+    Tilemap map(atlas, 512, 512);
+    map.set(0, 0, 1);
+    map.set(1, 0, 2);
+    map.set(511, 511, 1);
+    CHECK_EQ(map.draw(dst, 1, 0), 2);
+    CHECK_EQ(dst.image().at(0, 1).r, 255);
+    CHECK_EQ(dst.image().at(1, 1).g, 255);
+    CHECK_EQ(map.draw(dst, -2, -1), 1);
+    CHECK_EQ(dst.image().at(2, 1).r, 255);
+    CHECK_EQ(map.draw(dst, INT_MIN, INT_MAX), 0);
+    CHECK_EQ(map.draw(dst, 1023, 1023), 1);
+    const auto old = map.collision({2});
+    map.set(1, 0, 0);
+    CHECK(old->blocked(1, 0));
+    CHECK(!map.collision({2})->blocked(1, 0));
+    CHECK(rejects([&] { map.set(-1, 0, 0); }));
+    CHECK(rejects([&] { map.set(0, 0, -1); }));
+}
+
+TEST(blit_fast_path_matches_reference_for_all_edges) {
+    const auto src = sheet();
+    src->plot(3, 3, {48, 57, 69, 128});
+    for (int y = -5; y <= 4; ++y) {
+        for (int x = -5; x <= 4; ++x) {
+            Raster dst(3, 3), reference(3, 3);
+            dst.clear({85, 21, 13, 67});
+            reference.clear({85, 21, 13, 67});
+            dst.blit(*src, x, y, 1, false, 255, 0, 0, 4, 4);
+            for (int v = 0; v < 4; ++v)
+                for (int u = 0; u < 4; ++u)
+                    reference.plot(x + u, y + v, src->image().at(u, v));
+            CHECK(same(dst, reference));
+        }
+    }
+}
+
+TEST(animation_events_across_loop_pause_and_restart) {
+    Animation clip({{1, .1, "a"}, {2, .2, "b"}}, true);
+    const auto names = clip.update(.7);
+    CHECK(names == std::vector<std::string>({"a", "b", "a", "b", "a"}));
+    CHECK_EQ(clip.frame(), 2);
+    clip.paused = true;
+    CHECK(clip.update(.3).empty());
+    clip.reset();
+    CHECK(!clip.paused && !clip.finished() && clip.frame() == 1);
+    CHECK(rejects([&] { clip.update(-.1); }));
+    CHECK(rejects([] { Animation bad({{1, std::numeric_limits<double>::quiet_NaN(), ""}}, false); }));
+    Animation once({{3, .15, "end"}}, false);
+    for (int i = 0; i < 8; ++i) CHECK(once.update(1. / 60).empty());
+    CHECK_EQ(once.update(1. / 60).size(), size_t(1));
+    CHECK(once.finished() && once.update(1).empty());
+}
+
+TEST(light_cache_respects_view_cone_and_occlusion) {
+    auto grid = std::make_shared<geometry::Grid>(std::vector<std::string>{"..#.", "...."}, '#');
+    Light lamp(grid, 8, 24);
+    Raster dst(32, 16);
+    lamp.draw(dst, 10, 4, {255, 0, 0, 255});
+    CHECK_EQ(dst.image().at(10, 4).a, 255);
+    CHECK_EQ(dst.image().at(25, 4).a, 0);
+    dst.clear();
+    lamp.draw(dst, 10, 4, {0, 0, 255, 127}, {0, .4, 3, 0});
+    CHECK_EQ(dst.image().at(7, 4).a, 127);
+    CHECK_EQ(dst.image().at(6, 4).a, 0);
+    CHECK_EQ(dst.image().at(9, 4).b, 255);
+    dst.clear();
+    lamp.draw(dst, 25, 4, {0, 255, 0, 255});
+    CHECK_EQ(dst.image().at(25, 4).g, 255);
+    CHECK_EQ(dst.image().at(5, 4).a, 0);
+    dst.clear();
+    lamp.draw(dst, 19, 4, {255, 255, 255, 255});
+    CHECK_EQ(dst.image().at(19, 4).a, 0);
+    lamp.draw(dst, 2, 4, {255, 255, 255, 255}, {0, 0, INT_MIN, 0});
+    CHECK_EQ(dst.image().at(2, 4).a, 0);
+}
+
+TEST(particle_pool_is_bounded_reproducible_and_time_based) {
+    Particles a(20, 41), b(20, 41);
+    Burst burst;
+    burst.life = 1;
+    burst.color = {255, 120, 0, 220};
+    burst.gravity = 30;
+    burst.trail = .04;
+    CHECK_EQ(a.emit(15, 15, 200, burst), 20);
+    CHECK_EQ(b.emit(15, 15, 20, burst), 20);
+    CHECK_EQ(b.emit(15, 15, 1, burst), 0);
+    a.update(.25);
+    b.update(.125);
+    b.update(.125);
+    Raster one(32, 32), two(32, 32);
+    a.draw(one, 0, 0);
+    b.draw(two, 0, 0);
+    CHECK(same(one, two));
+    CHECK(!same(one, Raster(32, 32)));
+    a.update(1);
+    CHECK_EQ(a.count(), 0);
+    CHECK_EQ(a.emit(0, 0, 4, burst), 4);
+    a.clear();
+    CHECK_EQ(a.count(), 0);
+    burst.life = 0;
+    CHECK(rejects([&] { a.emit(0, 0, 1, burst); }));
+}
