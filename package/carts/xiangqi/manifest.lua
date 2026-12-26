@@ -1,4 +1,10 @@
 return {
+  colors = {
+    black = {32, 25, 18}, white = {243, 224, 180}, gray = {188, 166, 129},
+    dark_gray = {128, 105, 74}, red = {240, 112, 81}, green = {153, 187, 128},
+    blue = {134, 179, 204}, yellow = {248, 207, 112}, cyan = {140, 205, 193},
+    magenta = {208, 125, 140}, orange = {229, 153, 71}, purple = {185, 154, 204},
+  },
   id = "xiangqi",
   name = { zh = "中国象棋", en = "CHINESE CHESS" },
   author = "PZA",

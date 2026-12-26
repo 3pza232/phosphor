@@ -1,4 +1,10 @@
 return {
+  colors = {
+    black = {22, 21, 30}, white = {252, 230, 196}, gray = {185, 164, 148},
+    dark_gray = {110, 98, 104}, red = {255, 115, 86}, green = {151, 199, 137},
+    blue = {130, 171, 230}, yellow = {247, 207, 114}, cyan = {116, 212, 207},
+    magenta = {232, 129, 154}, orange = {241, 154, 74}, purple = {187, 162, 231},
+  },
   id = "ashbound",
   entry = "main.lua",
   version = "1.3.1",

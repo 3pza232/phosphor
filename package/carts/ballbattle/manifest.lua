@@ -1,4 +1,10 @@
 return {
+  colors = {
+    black = {14, 22, 40}, white = {225, 244, 255}, gray = {149, 177, 206},
+    dark_gray = {64, 91, 124}, red = {255, 102, 136}, green = {134, 237, 171},
+    blue = {113, 156, 255}, yellow = {255, 219, 107}, cyan = {94, 228, 237},
+    magenta = {242, 140, 216}, orange = {255, 167, 100}, purple = {176, 153, 250},
+  },
   id = "ballbattle",
   name = { zh = "球球大作战", en = "BLOB BATTLE" },
   author = "PZA",

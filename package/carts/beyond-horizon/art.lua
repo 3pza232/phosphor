@@ -10,7 +10,7 @@
 -- 块结构：{ id, rows, colors, w, h, anchor, note }
 --   rows   = 字符画行（纯 ASCII；'.' 是透明字符，图样里不用它）
 --   colors = 字符 → 语义键（"ice"/"alert"/…，见 util.lua 的 palette）
--- 颜色在**每次绘制时**才解析成 phos.color，主题热切换不会拿着旧色板。
+-- 颜色在**每次绘制时**才解析成 phos.color。
 local U = require("art.util")
 
 local Art = {

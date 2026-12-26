@@ -1,5 +1,11 @@
 -- manifest.lua —— SNAKE.EXE 卡带标签
 return {
+  colors = {
+    black = {16, 28, 19}, white = {225, 239, 199}, gray = {167, 186, 149},
+    dark_gray = {84, 108, 78}, red = {253, 119, 87}, green = {166, 233, 121},
+    blue = {141, 174, 223}, yellow = {243, 219, 104}, cyan = {118, 216, 188},
+    magenta = {231, 153, 176}, orange = {255, 158, 83}, purple = {176, 157, 218},
+  },
   id      = "snake",
   name    = { zh = "贪吃蛇", en = "SNAKE" },
   author  = "PZA",

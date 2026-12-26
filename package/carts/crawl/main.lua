@@ -4,7 +4,7 @@
 --   * 输入 → world 的方法调用（一次按键 = 一个回合动作）
 --   * 事件 → 音效（world 只返回事件表，不发声）
 --   * 世界 / 顶栏 / 日志 / 侧栏 / 浮窗 / 结算屏的绘制编排
--- 颜色一律取主题色板；坐标以 phos.screen.playfield() 为准。
+-- 颜色一律取卡带色板；坐标以 phos.screen.playfield() 为准。
 
 local World = require("world")
 local Panel = require("panel")

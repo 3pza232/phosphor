@@ -1,5 +1,5 @@
 -- main.lua —— 中国象棋入口：选择界面 → 对局。规则全在 game.lua。
--- 颜色一律取自主题色板（phos.color.*），不写死色值。
+-- 颜色一律取自卡带色板（phos.color.*），不写死色值。
 local Game = require("game")
 local Panel = require("panel")
 

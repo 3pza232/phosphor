@@ -1,5 +1,11 @@
 -- manifest.lua —— CHOMP 卡带标签
 return {
+  colors = {
+    black = {16, 19, 36}, white = {244, 242, 205}, gray = {154, 171, 203},
+    dark_gray = {62, 80, 120}, red = {246, 113, 97}, green = {121, 220, 161},
+    blue = {95, 141, 255}, yellow = {255, 219, 81}, cyan = {86, 220, 222},
+    magenta = {249, 130, 191}, orange = {253, 164, 85}, purple = {169, 146, 255},
+  },
   id      = "chomp",
   name    = { zh = "吃豆人", en = "CHOMP" },
   author  = "PZA",

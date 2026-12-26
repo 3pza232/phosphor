@@ -1,5 +1,11 @@
 -- manifest.lua —— RUNNER 卡带标签
 return {
+  colors = {
+    black = {25, 23, 43}, white = {249, 232, 212}, gray = {186, 175, 204},
+    dark_gray = {87, 77, 116}, red = {255, 120, 99}, green = {156, 221, 148},
+    blue = {137, 163, 252}, yellow = {249, 209, 124}, cyan = {102, 208, 220},
+    magenta = {249, 140, 178}, orange = {254, 160, 97}, purple = {181, 149, 237},
+  },
   id      = "runner",
   name    = { zh = "跑酷", en = "RUNNER" },
   author  = "PZA",

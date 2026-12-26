@@ -8,7 +8,7 @@
 -- 本文件只描述类型，不参与运行；实现见 src/api/。
 -- 规范文档见 docs/api-reference.md。
 
----颜色：由当前主题声明的色板（skin.palette）决定，切换主题时热更新
+---颜色：游戏使用 manifest.colors，主机脚本使用 skin.palette
 ---@class phos.Color
 ---@field r integer
 ---@field g integer
@@ -291,7 +291,7 @@ function phos.gfx.light(grid, tile, radius) end
 ---@return phos.Particles
 function phos.gfx.particles(capacity, seed) end
 
----API 10。独立 RGBA8 画布，最大 640 × 360。
+---API 10。独立 RGBA8 画布，主机 1.6 起最大 960 × 540。
 ---@param width integer
 ---@param height integer
 ---@return phos.Canvas
@@ -492,7 +492,7 @@ function phos.panel.put(x, y, ch, fg, bg, scale) end
 ---@param scale integer|nil 字号倍数（>=2 时每个字占 scale 列 x scale 行，逐字前进）
 function phos.panel.print(x, y, text, fg, bg, scale) end
 
----填充矩形（省略 bg = 主题面板色 skin.panel）
+---填充矩形（省略 bg = 卡带面板色）
 ---@param x integer
 ---@param y integer
 ---@param w integer
@@ -502,7 +502,7 @@ function phos.panel.print(x, y, text, fg, bg, scale) end
 ---@param bg phos.Color|nil
 function phos.panel.fill(x, y, w, h, ch, fg, bg) end
 
----只清空面板区（省略 bg = 主题面板色 skin.panel）
+---只清空面板区（省略 bg = 卡带面板色）
 ---@param fg phos.Color|nil
 ---@param bg phos.Color|nil
 function phos.panel.clear(fg, bg) end

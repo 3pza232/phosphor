@@ -2,6 +2,12 @@
 --
 -- 回港窗口使用完整的 80 × 45 屏幕。
 return {
+  colors = {
+    black = {14, 25, 37}, white = {215, 237, 240}, gray = {152, 175, 190},
+    dark_gray = {73, 103, 124}, red = {255, 117, 106}, green = {121, 207, 155},
+    blue = {117, 171, 237}, yellow = {243, 212, 124}, cyan = {100, 211, 217},
+    magenta = {224, 124, 154}, orange = {247, 165, 99}, purple = {172, 152, 217},
+  },
   id      = "beyond-horizon",
   name    = { zh = "视界线外", en = "BEYOND THE HORIZON" },
   entry   = "main.lua",

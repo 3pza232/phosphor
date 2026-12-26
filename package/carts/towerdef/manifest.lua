@@ -1,6 +1,12 @@
 -- manifest.lua —— 卡带身份证（CORE LINE / 磁芯防线）。字段规范见 docs/cart-format.md
 
 return {
+  colors = {
+    black = {16, 27, 31}, white = {210, 232, 223}, gray = {156, 179, 173},
+    dark_gray = {73, 103, 99}, red = {252, 115, 97}, green = {133, 219, 146},
+    blue = {115, 168, 246}, yellow = {247, 205, 100}, cyan = {94, 221, 230},
+    magenta = {231, 132, 177}, orange = {246, 156, 82}, purple = {177, 150, 219},
+  },
   -- ─── 必填 ───────────────────────────────────────────────
   id = "towerdef",                    -- 唯一标识：同时是目录名、<id>.phos 与存档名
   name = { zh = "磁芯防线", en = "CORE LINE" },

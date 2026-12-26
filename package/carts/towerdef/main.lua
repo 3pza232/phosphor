@@ -634,7 +634,7 @@ local function overlay(C, title, line1, line2)
 	local bx = px + math.floor((pw - bw) / 2)
 	local by = py + math.floor((ph - bh) / 2)
 	local r = phos.ui.region(bx, by, bw, bh)
-	r:clear(C.white, C.dark_gray) -- 不透明底板（色板 dark_gray，随主题）
+	r:clear(C.white, C.dark_gray) -- 不透明底板（色板 dark_gray）
 	r:frame(title)
 	local function mid(y, text, col)
 		local tw = phos.text.width(text)

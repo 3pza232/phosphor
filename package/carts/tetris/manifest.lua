@@ -1,5 +1,11 @@
 -- manifest.lua —— 俄罗斯方块
 return {
+  colors = {
+    black = {18, 25, 42}, white = {230, 240, 254}, gray = {161, 178, 204},
+    dark_gray = {66, 85, 118}, red = {247, 106, 112}, green = {141, 231, 149},
+    blue = {112, 150, 248}, yellow = {247, 217, 103}, cyan = {85, 217, 235},
+    magenta = {238, 133, 198}, orange = {248, 159, 80}, purple = {182, 148, 248},
+  },
   id = "tetris",
   name = { zh = "俄罗斯方块", en = "TETRIS" },
   version = "1.0.0",

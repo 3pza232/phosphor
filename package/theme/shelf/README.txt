@@ -2,7 +2,7 @@
 ============================
 
 一个 shelf 包 = theme/shelf/<名字>/shelf.lua，提供 draw(ctx)。
-文件夹名就是设置里"卡带架样式"一行显示的名字。
+文件夹名是配置 id，脚本可提供本地化名称。window 是默认藏带室。
 
 它接管的是卡带架的**内容区**（不是机身，也不管输入）：
   主机照常画机身/chrome，也照常处理上下移动光标、搜索、Enter 插卡、Esc；
@@ -11,6 +11,7 @@
 shelf.lua 的契约（与开机动画同构的一段 Lua）：
   * 必须有 function draw(ctx)  —— ctx 见 docs/content-packs.md 的「shelf」一节
   * update(dt) 可选            —— 每逻辑帧先调它，再调 draw(ctx)
+  * 像素封面与文字叠层可参考 window/shelf.lua 和 cover.lua。
   * 可用 phos.screen / phos.ui / phos.color / phos.text / phos.lang / phos.sys
     在 ctx.content 划定的内容区（内容区局部坐标，80x45）内作画
 
