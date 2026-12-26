@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <stdexcept>
 
 namespace phos {
@@ -109,7 +110,7 @@ void register_geometry_api(sol::state& lua) {
             lines.push_back(rows.get<std::string>(i));
             if (lines.back().size() > 512) throw std::invalid_argument("grid too wide");
         }
-        return Grid(lines, solid[0]);
+        return std::make_shared<Grid>(lines, solid[0]);
     };
 }
 

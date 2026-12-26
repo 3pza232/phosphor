@@ -20,6 +20,7 @@ void register_host_api(sol::state& lua, HostContext& host) {
     register_display_api(lua, host);
     register_graphics_api(lua, host);
     register_geometry_api(lua);
+    register_effects_api(lua, host);
     register_input_api(lua, host);
     register_text_api(lua, host);
     register_runtime_api(lua, host);

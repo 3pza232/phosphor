@@ -3,7 +3,7 @@
 namespace phos {
 
 /// 发行工具从此处提取版本。变更记录见 CHANGELOG.md。
-inline constexpr const char* kVersion = "1.4.0";
+inline constexpr const char* kVersion = "1.5.0";
 inline constexpr const char* kProductName = "PHOSPHOR";
 
 /// 卡带声明更高世代时，加载前拒绝。各代能力向下兼容。
@@ -21,6 +21,7 @@ inline constexpr const char* kProductName = "PHOSPHOR";
 ///   8 = 语义色与 phos.color.mix
 ///   9 = phos.screen.pixels 透明多色半格批绘
 ///  10 = 独立 RGBA 画布、半格绘制目标、几何查询
-inline constexpr int kPhosApiVersion = 10;
+///  11 = 图集、关键帧、瓦片地图、粒子池和缓存光源
+inline constexpr int kPhosApiVersion = 11;
 
 } // namespace phos

@@ -51,6 +51,10 @@ function phos.color.mix(a, b, t) end
 ---@return phos.Color
 function phos.color.rgb(r, g, b) end
 
+---API 11。色板内容的二进制比较键，供缓存失效判断。
+---@return string
+function phos.color.key() end
+
 ---@class phos.screen
 ---@field width integer
 ---@field height integer
@@ -192,8 +196,100 @@ function phos.screen.pixels() end
 ---@field screen fun(self: phos.Camera, x: number, y: number): number, number
 ---@field world fun(self: phos.Camera, x: number, y: number): number, number
 
+---@class phos.SpritePose
+---@field scale? integer 1..16
+---@field flip? boolean 水平镜像
+---@field anchor_x? integer 从左边缘算起的原尺寸像素
+---@field anchor_y? integer 从上边缘算起的原尺寸像素
+---@field opacity? number 0..1
+
+---@class phos.Atlas
+---@field width integer 单帧宽
+---@field height integer 单帧高
+---@field count integer
+---@field draw fun(self: phos.Atlas, dst: phos.Canvas, frame: integer, x: integer, y: integer, pose?: phos.SpritePose)
+
+---@class phos.Tilemap
+---@field width integer 列数
+---@field height integer 行数
+---@field get fun(self: phos.Tilemap, col: integer, row: integer): integer
+---@field set fun(self: phos.Tilemap, col: integer, row: integer, frame: integer)
+---@field draw fun(self: phos.Tilemap, dst: phos.Canvas, view_x?: integer, view_y?: integer): integer
+---@field collision fun(self: phos.Tilemap, solid: integer[]): phos.Grid 网格快照
+
+---@class phos.Keyframe
+---@field frame integer 从 1 开始
+---@field time number 秒
+---@field event? string 离开本帧时触发
+
+---@class phos.Animation
+---@field frame integer
+---@field paused boolean
+---@field finished boolean
+---@field update fun(self: phos.Animation, dt: number): string[]
+---@field reset fun(self: phos.Animation)
+
+---@class phos.LightStyle
+---@field angle? number 弧度
+---@field arc? number 光锥全角，0 表示全向
+---@field opacity? number
+---@field view_x? integer
+---@field view_y? integer
+
+---@class phos.Light
+---@field draw fun(self: phos.Light, dst: phos.Canvas, x: integer, y: integer, color: phos.Color, style?: phos.LightStyle)
+
+---@class phos.Burst
+---@field angle? number
+---@field spread? number
+---@field speed? number
+---@field life? number
+---@field gravity? number
+---@field radius? integer
+---@field trail? number
+---@field opacity? number
+
+---@class phos.Particles
+---@field count integer
+---@field emit fun(self: phos.Particles, x: integer, y: integer, count: integer, color: phos.Color, burst?: phos.Burst): integer
+---@field update fun(self: phos.Particles, dt: number)
+---@field draw fun(self: phos.Particles, dst: phos.Canvas, view_x?: integer, view_y?: integer)
+---@field clear fun(self: phos.Particles)
+
 ---@class phos.gfx
 phos.gfx = {}
+
+---API 11。包内 PNG 共享只读像素，画布源实时可见。
+---@param source string|phos.Canvas
+---@param width integer
+---@param height integer
+---@return phos.Atlas
+function phos.gfx.atlas(source, width, height) end
+
+---@return {pixels:integer, limit:integer, cached:integer, hits:integer}
+function phos.gfx.resources() end
+
+---@param atlas phos.Atlas
+---@param rows string[]
+---@param legend table<string, integer>
+---@return phos.Tilemap
+function phos.gfx.tilemap(atlas, rows, legend) end
+
+---@param keys phos.Keyframe[]
+---@param loop? boolean 默认循环
+---@return phos.Animation
+function phos.gfx.animation(keys, loop) end
+
+---@param grid phos.Grid
+---@param tile integer 每格像素
+---@param radius integer
+---@return phos.Light
+function phos.gfx.light(grid, tile, radius) end
+
+---@param capacity integer
+---@param seed? integer
+---@return phos.Particles
+function phos.gfx.particles(capacity, seed) end
 
 ---API 10。独立 RGBA8 画布，最大 640 × 360。
 ---@param width integer

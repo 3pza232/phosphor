@@ -1,13 +1,13 @@
 #include "api/host_modules.hpp"
 #include "api/host_api.hpp"
 #include "api/ui_options.hpp"
-#include "cart/cart_files.hpp"
+#include "api/raster_store.hpp"
+#include "api/raster_options.hpp"
 #include "core/raster.hpp"
 #include "core/geometry.hpp"
 #include "core/text.hpp"
 
 #include <sol/sol.hpp>
-#include <stb_image.h>
 
 #include <algorithm>
 #include <array>
@@ -18,11 +18,7 @@
 namespace phos {
 namespace {
 
-uint8_t alpha(sol::optional<double> value) {
-    const double a = value.value_or(1);
-    if (!std::isfinite(a)) throw std::invalid_argument("opacity must be finite");
-    return static_cast<uint8_t>(std::clamp(a, 0., 1.) * 255 + .5);
-}
+using api::alpha;
 
 // 逐行按字节读取，索引 0 也是有效色号。先验证整张图，再写入目标。
 void indexed(Raster& raster, const std::string& bytes, sol::table palette) {
@@ -130,42 +126,12 @@ void register_graphics_api(sol::state& lua, HostContext& host) {
 
     sol::table phos = lua["phos"];
     auto gfx = phos.create_named("gfx");
-    // 配额属于 Lua 状态，回收时无需访问已经拔出的卡带或宿主。
-    auto used = std::make_shared<size_t>(0);
-    auto create = [used](int w, int h) {
-        constexpr size_t limit = 8 * Raster::kMaxWidth * Raster::kMaxHeight;
-        if (w <= 0 || h <= 0 || w > Raster::kMaxWidth || h > Raster::kMaxHeight)
-            throw std::invalid_argument("canvas dimensions must be within 1..640 x 1..360");
-        const auto count = static_cast<size_t>(w) * h;
-        if (*used + count > limit) throw std::runtime_error("canvas pixel budget exceeded");
-        auto* raster = new Raster(w, h);
-        *used += count;
-        return std::shared_ptr<Raster>(raster, [used, count](Raster* p) {
-            delete p;
-            *used -= count;
-        });
+    auto resources = std::make_shared<api::RasterStore>();
+    gfx["canvas"] = [resources](int w, int h) { return resources->create(w, h); };
+    gfx["png"] = [resources, &host](const std::string& path) {
+        return resources->decode(host, path);
     };
-    gfx["canvas"] = create;
-    gfx["png"] = [&host, create](const std::string& path) -> std::shared_ptr<Raster> {
-        if (!host.cart_files) return {};
-        const auto data = host.cart_files->read(path);
-        constexpr unsigned char signature[] = {137, 80, 78, 71, 13, 10, 26, 10};
-        if (!data || data->size() < sizeof(signature)) return {};
-        const auto* bytes = reinterpret_cast<const stbi_uc*>(data->data());
-        if (!std::equal(std::begin(signature), std::end(signature), bytes)) return {};
-        int w, h;
-        const int size = static_cast<int>(data->size());
-        if (!stbi_info_from_memory(bytes, size, &w, &h, nullptr) ||
-            w <= 0 || h <= 0 || w > Raster::kMaxWidth || h > Raster::kMaxHeight) return {};
-        auto dst = create(w, h);
-        std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> raw(
-            stbi_load_from_memory(bytes, size, &w, &h, nullptr, STBI_rgb_alpha), stbi_image_free);
-        if (!raw || w != dst->width() || h != dst->height()) return {};
-        const auto* p = raw.get();
-        for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x, p += 4) dst->plot(x, y, {p[0], p[1], p[2], p[3]});
-        return dst;
-    };
+    register_sprite_api(lua, host, resources);
 }
 
 } // namespace phos
