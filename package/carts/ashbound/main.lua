@@ -6,8 +6,19 @@ local r = { mode = "slots", slot = 1, index = 1, time = 0, slots = {} }
 local function T(zh, en)
   return phos.lang.pick({ zh = zh, en = en })
 end
-local tones =
-  { hurt = 110, dash = 260, heal = 820, wave = 480, cut = 185, won = 990, lost = 90, menu = 360 }
+local tones = {
+  guard = 600,
+  parry = 1280,
+  slam = 96,
+  hurt = 110,
+  dash = 260,
+  heal = 820,
+  wave = 480,
+  cut = 185,
+  won = 990,
+  lost = 90,
+  menu = 360,
+}
 local function sound(id)
   local n = tones[id]
   if n then
@@ -122,6 +133,8 @@ local function battle(dt, key)
     dx = (down("right") and 1 or 0) - (down("left") and 1 or 0),
     attack = down("a"),
     jump = key("up"),
+    guard = key("c"),
+    dive = key("down"),
     dash = key("space"),
     wave = down("z"),
     heal = key("x"),
@@ -129,8 +142,7 @@ local function battle(dt, key)
   sound(f.sound)
   if outcome then
     r.mode = outcome
-    r.reward = r.trial and G.trialReward(r.p, outcome == "won", phos.sys.random)
-      or G.reward(r.p, r.stage, outcome == "won", phos.sys.random, r.elite)
+    r.reward = G.settle(r.p, f, outcome == "won", phos.sys.random)
     r.saved = write(r.active, r.p)
     sound(outcome)
   end

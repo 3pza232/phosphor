@@ -78,9 +78,9 @@ return function(r)
   end
   if m == "slots" then
     Art.sky(r.time, 1, 35)
-    Art.hero(24, 32, 3)
+    Art.hero(24, 32, 3, r.time)
     title(3, 1, T("烬 海 行 者", "ASHBOUND"), y)
-    put(3, 4, T("ASHBOUND   /   重燃海心炉", "REKINDLE THE SEA FURNACE"), dim)
+    put(3, 3, T("ASHBOUND   /   重燃海心炉", "REKINDLE THE SEA FURNACE"), dim)
     box(43, 0, 37, 34, bg)
     section(45, 2, 33, T("旅程档案", "VOYAGES"))
     for i = 1, 3 do
@@ -175,7 +175,15 @@ return function(r)
       })[e.kind - 2]
       put(2, 5, boss .. (e.enraged and T(" 狂暴", " RAGE") or ""), d)
       gauge(21, 5, 40, e.hp / e.max, d)
+      local posture = e.broken and fmt(T("破势 %.1fs", "BREAK %.1fs"), e.stun) or T("破势", "Break")
+      put(2, 6, posture, e.broken and a or y)
+      for i = 1, G.breakLimit do
+        box(21 + (i - 1) * 14, 6, 12, 1, e.broken and a or (e.pressure or 0) >= i and y or rule)
+      end
       put(63, 5, math.ceil(e.hp) .. "/" .. e.max, fg)
+      if e.ward and not e.broken then
+        put(63, 6, T("抗浪 50%", "Wave RES 50%"), y)
+      end
     else
       put(2, 5, fmt(T("剩余敌人  %d", "FOES  %d"), #f.foes), dim)
     end
@@ -198,7 +206,7 @@ return function(r)
       gauge(x, 40, 18, 1 - cd / full, c)
     end
     slot(1, "a", 3, f.swing, G.skillValue[3](f.skill[3]), 0)
-    slot(2, "z", 1, f.burst, G.waveCD, f.waveCost)
+    slot(2, "z", 1, f.burst, G.waveCD, f.riposte > 0 and 0 or f.waveCost)
     slot(3, "x", 2, f.heal, G.healCD, G.healCost)
     slot(4, "space", 4, f.dash, G.skillValue[4](f.skill[4]), 0)
     local tips = {
@@ -208,18 +216,32 @@ return function(r)
       T("两侧夹击", "Crossfire"),
     }
     local tip = f.hazard and T("落火！跳起或离开标记", "ERUPTION! Jump or move")
-      or e and e.kind >= 3 and tips[e.kind - 2]
-      or T("按住连斩回灵", "Hold slash for MP")
-    put(2, 43, T("左右移动  上跳跃", "Arrows move / jump"), dim)
-    center(43, tip, f.hazard and d or y)
-    put(65, 43, key("b") .. T("撤退", "Retreat"), dim)
+      or f.riposte > 0 and fmt(
+        T("反击 %.1fs   A 五倍 / Z 免灵", "Counter %.1fs   A x5 / Z free"),
+        f.riposte
+      )
+      or e and e.broken and T("破势！伤害 +50%", "Broken! Damage +50%")
+      or e and e.kind >= 3 and (e.enraged and tips[e.kind - 2] or T(
+        "弹反、下劈与第三斩可破势",
+        "Parry, slam or 3rd hit to break"
+      ))
+      or T("受击前弹反，可接 A 或 Z 反击", "Parry before impact, then A or Z")
+    local function action(x, k, name, cd, active)
+      local status = active and T(" 生效", " ON") or cd > 0 and fmt(" %.1fs", cd) or ""
+      put(x, 42, phos.text.fit(key(k) .. name .. status, 25), active and y or cd > 0 and dim or a)
+    end
+    action(2, "c", T("弹反", "Parry"), f.guardCD, f.guard > 0)
+    action(28, "down", T("空中下劈", "Air slam"), f.diveCD, f.diving)
+    put(64, 42, key("b") .. T("撤退", "Retreat"), dim)
+    put(2, 44, T("左右移动  上跳跃", "Arrows move / jump"), dim)
+    put(28, 44, tip, f.hazard and d or y)
   else
     local hp, atk, regen = G.stats(p)
     if m == "camp" then
       local i = r.stage
       local seals = G.sealCount(p)
       Art.sky(r.time, i, 34)
-      Art.hero(24, 32, 2)
+      Art.hero(24, 32, 2, r.time)
       box(43, 5, 37, 28, bg)
       put(2, 1, fmt(T("旅程 %d  /  周目 %d", "SAVE %d  /  CYCLE %d"), r.active, p.cycle + 1), dim)
       put(2, 3, fmt("LV.%02d   XP %d / %d", p.level, p.xp, G.need(p)), a)
@@ -567,6 +589,17 @@ return function(r)
           25,
           T("跳跃躲避飞弹，影步可穿过敌人。", "Jump over shots or dash through enemies."),
           dim
+        )
+      end
+      if loot.parries > 0 then
+        center(
+          30,
+          fmt(
+            T("弹反 %d 次   矿砂加成 +%d（已计入）", "Parries %d   Ore bonus +%d included"),
+            loot.parries,
+            loot.bonus
+          ),
+          y
         )
       end
       center(

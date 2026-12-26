@@ -30,6 +30,13 @@ def main():
 
         h.step(35)
         assert press("a x a b")["hero"]["skill"][0] == 1
+        assert press("a c")["battle"]["guard"] > 0
+        h.step(16)
+        h.key("up", 8)
+        press("down")
+        h.step(10)
+        assert state()["battle"]["impact"] > 0
+        assert press("b a")["mode"] == "camp"
         for run in range(4):
             press("a")
             for i in range(35):

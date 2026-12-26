@@ -23,6 +23,7 @@ G.relics = {
   { "熔星冠", "Star Crown", "攻击翻倍，生命上限减半", "Double attack, half HP" },
 }
 -- 战斗和传习堂共用同一组基础倍率与冷却时间。
+G.breakLimit = 3
 G.waveCD, G.healCD, G.healCost = 0.55, 6, 40
 G.skillValue = {
   function(n)
@@ -178,6 +179,14 @@ function G.upgrade(p, i, skill)
     p.forge[i] = p.forge[i] + 1
   end
   return true
+end
+
+function G.settle(p, f, won, random)
+  local loot = f.trial and G.trialReward(p, won, random) or G.reward(p, f.stage, won, random, f.elite)
+  loot.parries = f.parries
+  loot.bonus = won and math.min(f.parries, 3) or 0
+  p.ore, loot.ore = p.ore + loot.bonus, loot.ore + loot.bonus
+  return loot
 end
 
 function G.reward(p, stage, victory, random, elite)

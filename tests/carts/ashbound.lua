@@ -79,3 +79,84 @@ assert(G.trialReward(p, false, first).ore == 0 and p.trials == 0)
 for slot = 1, 3 do
   assert(G.trialReward(p, true, first).slot == slot)
 end
+
+-- 战斗判定使用固定步长，独立于动画帧率。
+local function tick(f, input)
+  input = input or {}
+  input.dx = 0
+  return F.step(f, 1 / 60, input)
+end
+local hero = G.new()
+local f = F.new(hero, 1)
+f.mp = 0
+f.shots = { { x = f.x + 2, v = -18 } }
+tick(f, { guard = true })
+assert(f.hp == f.max and f.parries == 1 and f.shots[1].v > 0)
+local mp = f.mp
+tick(f, { wave = true })
+assert(f.mp >= mp and mp < f.waveCost and f.riposte == 0 and #f.shots == 3)
+tick(f, { guard = true })
+assert(f.guard == 0)
+
+f = F.new(hero, 1)
+local enemy = f.foes[1]
+enemy.wait, enemy.x = 0, f.x + 4
+tick(f, { guard = true })
+assert(f.hp == f.max and enemy.stun > 0 and f.riposte > 0)
+local before = enemy.hp
+tick(f, { attack = true })
+assert(before - enemy.hp == 5 * f.atk and f.riposte == 0)
+
+f = F.new(hero, 1)
+f.hazard, f.hp = { x = f.x, time = 0 }, 1
+assert(tick(f, { guard = true, heal = true }) == "lost" and f.parries == 0)
+
+f = F.new(hero, 1, false, true)
+enemy = f.foes[1]
+enemy.x = f.x + 4
+tick(f, { jump = true })
+for i = 1, 6 do
+  tick(f)
+end
+tick(f, { dive = true })
+for i = 1, 6 do
+  tick(f)
+end
+assert(f.impact > 0 and enemy.pressure == 2 and f.y == 0)
+f.combo, f.chain = 2, 1
+tick(f, { attack = true })
+assert(enemy.broken and enemy.stun > 1)
+for i = 1, 22 do
+  tick(f)
+end
+before = enemy.hp
+tick(f, { attack = true })
+assert(before - enemy.hp == 1.5 * f.atk)
+for i = 1, 80 do
+  tick(f)
+end
+assert(not enemy.broken and enemy.pressure == 0)
+f.parries = 5
+local payout = G.settle(hero, f, true, first)
+assert(payout.bonus == 3 and hero.ore == payout.ore)
+assert(G.settle(hero, f, false, first).bonus == 0)
+
+-- 封印只减免普通裂浪，反击与破势时伤害分别独立计算。
+f = F.new(hero, 1, true)
+for i = 1, 2 do
+  for _, foe in ipairs(f.foes) do
+    foe.hp = 0
+  end
+  tick(f)
+end
+enemy = f.foes[1]
+assert(enemy.ward)
+local function waveDamage(counter)
+  f.shots = { { x = enemy.x - 0.1, v = 50, damage = 20, counter = counter } }
+  before = enemy.hp
+  tick(f)
+  return before - enemy.hp
+end
+assert(waveDamage(false) == 10 and waveDamage(true) == 20)
+enemy.broken, enemy.stun = true, 1
+assert(waveDamage(false) == 30)

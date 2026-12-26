@@ -1,7 +1,7 @@
 return {
   id = "ashbound",
   entry = "main.lua",
-  version = "1.2.0",
+  version = "1.3.0",
   author = "PHOSPHOR",
   save = true,
   phos_api = 8,
