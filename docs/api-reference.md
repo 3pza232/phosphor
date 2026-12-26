@@ -35,10 +35,8 @@ phos.cart     -- 当前卡带的身份（id / 标题 / 版本 / 作者 / 简介�
 phos.net      -- 局域网联机：开房 / 加入 / 收发消息 / 发现（见下节）
 ```
 
-> `phos.color` 的 12 色常量取自**当前主题声明的色板**（`skin.lua` 的 `palette`，指向
-> `theme/palette/<名>/`）。设置里没有单独的"色板"项；换主题即换色板，卡带里的
-> `phos.color.green` 等随之热更新。主题**未声明**色板时用 `default`；声明了却找不到对应包
-> 时才回落内置色板 `NONE (RAW)`（原色原样）。
+> 游戏从 `manifest.lua` 的 `colors` 取得 12 个颜色槽。缺省使用固定内置色。
+> 主机脚本从 `skin.palette` 取色。切换主机外观不改变游戏色板。
 
 > **坐标系**：`phos.screen` / `phos.panel` 使用**内容区局部坐标**，左上角为 `(0, 0)`；
 > 机身外壳（游戏机主题）由主机在外围绘制，卡带不需要关心内容区在窗口中的位置。
@@ -95,10 +93,10 @@ ch, fg, bg = phos.screen.get(x, y)
 |---|---|
 | `screen.put` / `screen.print`、`panel.put` / `panel.print` | **保留该格原有背景**（"透明底"）：字/图标压在地形、天空、机身上都不留色块 |
 | `ui.region` 的 `put` / `print` / `fill` / `blit` / `clear` | 同上，一律保留背景（覆盖层压在游戏画面上不会糊出一块块黑底） |
-| `screen.fill` / `screen.clear` / `screen.blit` / `screen.back` / `screen.back_rect`、`panel.blit` / `panel.back` / `panel.back_rect` | **总是写底色**：省略 = **激活色板的 `black`**（随主题变，不写死黑）——这族是"整块搬运 / 清一块地方" |
-| `panel.fill` / `panel.clear` | 省略 = **主题面板色**（`skin.panel`）：右栏不属于游戏画面，底色随主题，不透出游戏、也不是写死的黑 |
+| `screen.fill` / `screen.clear` / `screen.blit` / `screen.back` / `screen.back_rect`、`panel.blit` / `panel.back` / `panel.back_rect` | **总是写底色**：省略 = **激活色板的 `black`**——这族是"整块搬运 / 清一块地方" |
+| `panel.fill` / `panel.clear` | 默认面板底色由卡带 `black` 朝 `white` 混合 8% |
 
-> **省略 `fg`（前景）时 = 激活色板的 `white`。** 于是"换主题（预设）"会连同卡带的清屏底与文字底色一起改变——这是多主题适配的根。
+> 省略 `fg` 时使用激活色板的 `white`。
 
 > **同屏多字号**：`put` / `print` 的**可选末参 `scale`**（1~3）让同一画面里并存大小不同的字——
 > `scale = 2` 的那个字占 2 列 x 2 行（块内其余格自动留给它），`scale = 3` 占 3 列 x 3 行。
@@ -185,14 +183,14 @@ function draw()
 end
 ```
 
-- `canvas(w,h)` 返回独立的 RGBA8 画布。尺寸 1..640 × 1..360。单个 Lua 状态可同时持有
+- `canvas(w,h)` 返回独立的 RGBA8 画布。尺寸 1..960 × 1..540（主机 1.6 起，旧版上限 640 × 360）。单个 Lua 状态可同时持有
   1,843,200 个画布像素，超过时报错。坐标从左上角 (0,0) 开始，右下为正。绘制自动裁剪。
 - `canvas:present(name)` 把快照提交到已有图层，按最近邻铺满内容区。建议 160×90、320×180
   或 640×360。包含侧栏范围，预留侧栏时按 `screen.playfield()` 的比例布局。
   同层最后一次提交生效。先画快照再画该层的字符，层间按 z 排序。隐藏层不显示。
   每帧需重新提交，`layer:clear()` 同时撤掉本帧快照。画布本身保留，后续改画布不影响已提交的快照。
 - `screen.get` 和控制通道 `screen.read` 仅读字符。验收像素用 `screenshot` 或窗口 `frame.read`。
-  主题切换后用新的 `phos.color` 重绘缓存，已解码 PNG 和已有像素保留原 RGB。
+  主机脚本可按 `phos.color.key()` 更新缓存，已解码 PNG 和已有像素保留原 RGB。
 
 ### Canvas 方法
 
@@ -285,10 +283,10 @@ end
 phos.color.black  .white  .gray   .dark_gray
 phos.color.red    .green  .blue   .yellow
 phos.color.cyan   .magenta .orange .purple
--- 共 12 色，实际色值由当前主题声明的色板决定（"绿色"在不同主题下取值不同）
+-- 共 12 色，游戏从 manifest.colors 取色
 
 local c = phos.color.rgb(255, 128, 0)   -- 固定色，不随主题变化
--- API 8 起，当前主题提供 background、surface、text、muted、accent、warning、danger
+-- API 8 起，色板提供 background、surface、text、muted、accent、warning、danger
 local C = phos.color
 local panel = C.mix(C.background, C.accent, 0.12)  -- 从底色向强调色混合 12%
 ```
@@ -442,7 +440,7 @@ API 10 的 `beep`、`note`、`play_sample` 可设置 `pan`（-1 左，0 居中�
   `divider` / `center_text` / `sprite` / `nav` / `line` / `outline` / `circle`，
   配合 `phos.ui.region` 的裁剪矩形使用。
 
-两层的配色都取自当前主题声明的色板（与 `phos.color` 同源）。坐标是**内容区局部坐标**
+两层的配色都取自脚本色板（与 `phos.color` 同源）。坐标是**内容区局部坐标**
 （0-based）；`surface = "panel"` 时是面板局部坐标。
 
 ### 声明式界面：`phos.ui.render(spec)`
@@ -796,9 +794,9 @@ phos.panel.put(x, y, ch, fg, bg)
 phos.panel.print(x, y, text, fg, bg)
 phos.panel.put(x, y, ch, fg, bg, scale)     -- 同 screen：scale>=2 = 大字号（占 scale 列 x scale 行）
 phos.panel.print(x, y, text, fg, bg, scale)
-phos.panel.fill(x, y, w, h, ch, fg, bg)  -- 省略 bg = 主题面板色 skin.panel
+phos.panel.fill(x, y, w, h, ch, fg, bg)  -- 省略 bg = 卡带面板色
 phos.panel.blit(x, y, rows, fg, bg)     -- 一次写多行（恒写底色，省略 = 色板 black）
-phos.panel.clear(fg, bg)        -- 只清面板区（省略 bg = 主题面板色 skin.panel）
+phos.panel.clear(fg, bg)        -- 只清面板区（省略 bg = 卡带面板色）
 phos.panel.blend(x, y, ch, fg)  -- 同格追加一笔（叠加）
 phos.panel.back(x, y, bg)       -- 只写底色：字形与已叠的笔迹都不动
 phos.panel.back_rect(x, y, w, h, bg)

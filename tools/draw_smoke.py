@@ -27,6 +27,7 @@ from phos import (  # noqa: E402
     Host,
     cell_quadrants,
     cell_rect,
+    screen_crop,
     luminance,
     main_guard,
     patch_mean,
@@ -86,6 +87,7 @@ def run() -> int:
         report.check(not wrong, "文本视图取的是最前面那一笔"
                                 + ("：" + "；".join(wrong) if wrong else ""))
 
+        viewport = host.state()["viewport"]
         shot_path = Path("tests-out/draw/draw.png").resolve()
         shot_path.parent.mkdir(parents=True, exist_ok=True)
         shot = host.send("screenshot", path=str(shot_path))
@@ -94,7 +96,8 @@ def run() -> int:
         if shot_size[0] == 0 or grid[0] == 0:
             return report.finish()
 
-    image = Image.open(shot_path).convert("RGB")
+    image = screen_crop(Image.open(shot_path).convert("RGB"), viewport)
+    shot_size = image.size
     by_note = {scene["note"]: scene for scene in scenes}
 
     # ② 同格两笔：那一格里既要有红（X）也要有绿（|）

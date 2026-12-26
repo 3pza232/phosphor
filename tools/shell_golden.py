@@ -78,7 +78,7 @@ def _normalize_shelf_order(host: Host) -> None:
 #: 游戏内暂停/磁带码需要真实卡带，另起一个。
 def _screens() -> dict[str, str]:
     shots: dict[str, str] = {}
-    shots["boot"] = _dump_screen(24)
+    shots["boot"] = _dump_screen(131)
 
     with Host(extra=SEED) as host:
         host.step(264)
@@ -134,7 +134,8 @@ def main() -> int:
     failed = 0
     for name in sorted(shots):
         path = GOLDEN_DIR / f"{name}.txt"
-        text = shots[name]
+        # 行界标记保留空格宽度和空行，避免编辑器或 git 清除网格右侧。
+        text = "".join(f"|{line}|\n" for line in shots[name].splitlines())
         if args.write:
             path.write_text(text, encoding="utf-8")
             print(f"  wrote {path.relative_to(HERE.parent)}  ({len(text)} bytes)")

@@ -36,6 +36,13 @@
 >
 > `Display` 持有三块字符网格。`core/composition` 生成 `FrameView`，
 > `Renderer::present` 在 `render/present.cpp` 中按顺序绘制。core 不依赖 render。
+> 从 1.6 起，`CabinetPlayback` 用独立 Lua 状态生成机壳。`CabinetFrame` 定义开孔和像素缩放，
+> `App::frame_view` 挑选游戏或主机菜单图层。GL 用局部视口，CPU 将处理后的屏幕放入同一开孔。
+> `HostContext::colors()` 优先读取游戏的 `CartInfo::palette`。主机脚本使用皮肤色板。
+>
+> API 11 的 `core/sprites` 和 `core/world_fx` 负责图集、地图、关键帧、粒子和缓存光照。
+> `api/RasterStore` 在每个脚本内管理已分配的画布像素与共享 PNG。
+>
 > API 10 的 `core/raster` 负责 RGBA 画布和可选深度缓冲，`core/geometry` 负责碰撞与网格射线。
 > `Layer` 只保存当前提交的颜色快照，帧首复用存储并重置可见标记。窗口用最近邻纹理，
 > 截图按目标像素中心采样。字符导出只合并字符网格，像素世界的语义通过 `phos.observe` 提供。

@@ -47,8 +47,7 @@ class HostError(RuntimeError):
     """控制通道层面的失败（连不上、超时、主机退出）"""
 
 
-#: 门禁/工具用的确定配置：与用户的 `config.json` **隔离**——皮肤决定色板、进而决定像素，
-#: 用户改了皮肤不该让像素门禁变红。graphite 是出厂观感
+#: 门禁/工具用的确定配置：与用户的 `config.json` 隔离，主机基线采用 graphite 平面机壳。
 DEFAULT_CONFIG: dict[str, Any] = {
     "theme": {
         "skin": "graphite",
@@ -383,6 +382,13 @@ def patch_mean(image: Any, cx: float, cy: float, radius: int = 3) -> tuple[float
             total[2] += pixel[2]
             count += 1
     return (total[0] / count, total[1] / count, total[2] / count)
+
+
+def screen_crop(image, viewport):
+    """按 state.query 的逻辑像素开孔裁切 CPU 截图或高 DPI 窗口读回。"""
+    x, y, w, h = (viewport[k] for k in ("x", "y", "w", "h"))
+    sx, sy = image.width / viewport["width"], image.height / viewport["height"]
+    return image.crop(tuple(int(v + 0.5) for v in (x*sx, y*sy, (x+w)*sx, (y+h)*sy)))
 
 
 def cell_rect(col: int, row: int, shot: tuple[int, int], grid: tuple[int, int]):

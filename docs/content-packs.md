@@ -16,14 +16,15 @@
 
 | 类型 | 目录 | 它控制什么 |
 |------|------|-----------|
-| `skin` | `theme/skin/<名称>/` | 机台外壳：边框字符画、屏幕区位置、灯珠与装饰锚点 |
+| `skin` | `theme/skin/<名称>/` | 主题，选择机壳、漆色和系统界面配色 |
+| `cabinet` | `theme/cabinet/<id>/` | 独立像素机壳、屏幕开孔和机身动画 |
 | `boot` | `theme/boot/<名称>/` | 启动动画（一段每帧作画的 Lua 脚本，能力等同卡带） |
 | `shelf` | `theme/shelf/<名称>/` | 卡带架**内容区**的绘制（一段每帧作画的 Lua 脚本：`draw(ctx)`；不处理输入） |
-| `palette` | `theme/palette/<名称>/` | 内容色板：卡带与开机动画的 `phos.color.*`（由主题的 `palette` 字段引用，见下） |
+| `palette` | `theme/palette/<名称>/` | 系统色板，决定主机脚本的 `phos.color.*`（由主题的 `palette` 字段引用，见下） |
 | `sound` | `theme/sound/<名称>/` | 系统音效：按键声、插卡声、电流声、环境底噪 |
 | `font` | `theme/font/<名称>/` | 字体文件（`.ttf` / `.otf` / `.ttc`），见下节"字体链" |
 
-除 `palette` 由主题的 `palette` 字段声明（不在设置里单独切换）外，每个类型下都可放
+除 `palette` 和 `cabinet` 由主题引用外，每个类型下都可放
 任意多个包，并在设置里随时切换。
 
 `theme/icon/` 下有**两张图标**，用途不同（都是单个文件，不是可选内容包）：
@@ -39,12 +40,12 @@
 
 ```
 theme/skin/rust-cabinet/
-├── skin.lua            # 主脚本（skin 类型）：机身字符画、界面配色、指示灯
+├── skin.lua            # 主脚本（skin 类型）：机壳引用、漆色与系统界面配色
 └── assets/             # 该包自带的其他资源（可选）
 ```
 
 各类型的主脚本文件名固定：`skin.lua`（skin）、`main.lua`（boot）、
-`shelf.lua`（shelf）、`palette.lua`（palette）、`sounds.lua`（sound）、
+`cabinet.lua`（cabinet）、`shelf.lua`（shelf）、`palette.lua`（palette）、`sounds.lua`（sound）、
 `font.lua`（font，可选声明）。
 
 **没有 manifest，也没有第二套身份**：
@@ -119,7 +120,7 @@ palette 由主题声明，不在设置里单列）
   （实现为逐行扫描线 + 孔径格栅 + 辉光）
 - `fps`：画面刷新率档位（30 / 60 / 120 / 180）。只改刷新率与 CPU 占用，**不改游戏速度**
 - `music_volume` / `sfx_volume`：两路音量各 0~100（界面里分开调）
-- `shelf_style`：卡带架样式（`list` 列表 / `window` 视窗轮播 / 某个 `shelf` 包 id）。
+- `shelf_style`：卡带架样式（`list` 列表 / `window` 藏带室 / 某个 `shelf` 包 id）。
   指向的包不存在时安静回退 `window` 并留日志
 - `font`：字体方案（`theme/font/<方案>/` 的目录名；缺字由回退字体兜底）
 - `font_size`：字号 = 单元格像素边长（`12`~`24`；`0` = 跟随字体方案声明的 `size`，缺省即 16）。
@@ -137,46 +138,53 @@ palette 由主题声明，不在设置里单列）
 
 ## 五、各类型补充约定
 
+### cabinet（像素机壳）
+
+在 `theme/cabinet/<id>/cabinet.lua` 中独立作画。id 使用 1..64 个小写字母、数字或连字符。
+机身画布以像素为单位，`aperture` 给出图片中留给显示器的矩形。例子在四周留下不等宽的边框。
+
+```lua
+aperture = { x = 21, y = 19, w = 320, h = 180 }
+local body
+function init()
+    phos.layer.create("case")
+    body = phos.gfx.canvas(362, 233)
+    body:clear(phos.color.rgb(cabinet.r, cabinet.g, cabinet.b))
+end
+function draw()
+    body:present("case")
+end
+```
+
+- 开孔必须在画布内、宽高比为 16:9、宽和高各至少占整图一半。宿主先绘制机壳，
+  再在开孔内呈现完整的游戏或主机界面。外壳不经过扫描线、辉光或屏幕染色。
+- `cabinet.r/g/b` 取自皮肤的 `enamel`。`cabinet.glass` 控制玻璃效果，反光和弧面画在开孔外。
+  F2 的屏幕外观对应 `theme.bezel`，可选 `auto`、`glass`、`flat`、`none`。最后一项完全跳过机壳。
+- `init` 适合生成静态底图。可选的 `update(dt)` 和 `draw()` 以约 12 Hz 刷新，灯光或电流按秒推进。
+  保持画布尺寸不变。只提交名为 `case` 的可见像素层，开孔仅在装载时读取。脚本与卡带隔离。
+- 从 `theme/cabinet/foundry` 复制一个目录，在 `skin.lua` 引用新 id，按 F5 重载。用 `--check-packs` 检查引用、首帧和开孔。
+  机壳缺失或脚本异常时仍可显示内容区。
+- 控制通道 `state.query.viewport` 给出逻辑像素 `x,y,w,h` 和整窗 `width,height`。
+  用 `tools/phos.py` 的 `screen_crop(image, viewport)` 定位窗口或截图内的网格，兼容高 DPI。
+
 ### skin（游戏机主题）
 
-它决定**主机的样子**：机身外壳装饰、指示灯、以及卡带架/设置界面的界面配色。
-主文件 `skin.lua` 返回一个表（所有字段可缺省，缺省回退出厂皮肤）：
+复制 `theme/skin/default/skin.lua`，按需替换这些字段。
 
 ```lua
 return {
-  screen = { x = 2, y = 3 },  -- 内容区（"屏幕"）左上角；尺寸由主机固定为 80x45，写 w/h 会被忽略
-  left  = "||",       -- 左右侧壁装饰字符（按行轮换使用）
-  right = "||",
-  top = {             -- 内容区上方的机身装饰行（宽度自动补齐/截断到网格宽）
-    string.rep("=", 84),
-    "  PHOSPHOR P-1                     CRT DISPLAY UNIT",
-    string.rep("=", 84),
-  },
-  bottom = { ... },   -- 内容区下方的机身装饰行
-  colors = {          -- **机身界面**配色（卡带配色来自本主题声明的 palette，见下）
-    frame  = { 70, 95, 70 },     accent = { 110, 255, 150 },
-    ui_fg  = { 225, 255, 225 },  ui_bg  = { 0, 0, 0 },
-    ui_dim = { 95, 120, 95 },    panel  = { 10, 20, 13 },
-  },
-  lamps = {           -- 指示灯：随运行时间呼吸
-    { x = 0, y = 6, color = { 80, 255, 120 }, period = 2.4 },
-  },
-  ui = {              -- 可选：覆盖外壳 UI 的字形/度量（不影响卡带主题）
-    glyphs = { h = "─", v = "│", cursor = "▶", table_rule = "═" },
-    metrics = { pad_x = 2, gap = 0, label_w = 18 },
+  cabinet = "foundry", enamel = {72, 72, 62}, glass = true,
+  palette = "default",
+  colors = {
+    frame={82,102,82}, accent={230,176,91}, ui_fg={203,222,186},
+    ui_bg={10,17,14}, ui_dim={142,167,139}, panel={36,53,41},
   },
 }
 ```
 
-- 开机动画是**独立的内容包类型**（见下节），不在皮肤目录里
-- 可选的 `landscape` 设置卡带架远景，支持 `wires`（电线）、`peaks`（山峰）、
-  `orbit`（轨道）、`tide`（海岸）和 `city`（城市）。远景取色跟随主题。
-- `skin.lua` 可用 Lua 表达式生成（如 `string.rep`），便于快速构图
-- `palette`：本主题使用的**内容色板**（`theme/palette/<名>/`，缺省 `default`；找不到回退 `NONE (RAW)`）。
-  卡带与开机动画的 `phos.color.*` 取自它——设置里没有单独的"色板"项，色板是主题的一部分
-- `panel`：右侧栏面板的底色（缺省 = `ui_bg`）。**刻意与机身区分**，给侧栏一层"凹槽"的层次；
-  分隔线由主机画在**所有卡带图层之上**（否则会被卡带画的世界盖住）
-- `ui`（可选，只影响**外壳主题**；卡带主题由 palette 派生，不受它影响）：
+- `cabinet="none"` 只显示屏幕。省略 `cabinet` 兼容旧式 `screen/top/bottom/left/right/lamps` 字符外框。
+- `palette` 引用系统色板，`colors` 是主机界面角色，游戏的颜色定义见 [卡带格式](cart-format.md#游戏色板)。
+- `ui` 可选，供主机控件覆盖字形和间距。
   - `ui.glyphs`：`h / v / tl / tr / bl / br / cursor / bullet / scroll_thumb / scroll_track / table_rule`。
     值必须是**恰好一个非控制字符**的字符串（如 `"─"`、`"▶"`；空串/多字符/控制字符会被忽略并 warning）。
   - `ui.metrics`：`pad_x / pad_y / gap / label_w / indent`，整数。间距类允许 0..16，`label_w` 允许 1..80；
@@ -185,20 +193,7 @@ return {
   - 缺省/非法字段回退出厂字形与度量；`--check-packs` 会把这些软错误列在 skin 的 warning 里。
 - 内容区尺寸由主机固定为 80x45（所有皮肤共享）；整机网格大小由皮肤几何（上下装饰行数、左右留白）决定
 
-随包主题（名字即文件夹名）：
-
-| 文件夹 | 风格 |
-|--------|------|
-| `default` | 出厂机身 P-1：极简工业风，双灯柱 + 铭牌 |
-| `rust-cabinet` | 废弃游戏厅的机台：锈橙、故障灯 |
-| `neon-husk` | 霓虹残壳：紫框 + 青/品红霓虹灯 |
-| `ivory-terminal` | 象牙白实验仪器：暖白机身 + 琥珀高亮 |
-| `crimson-arcade` | 红白街机机台：深红机身 + 金色高亮 |
-| `graphite` | 石墨灰工程终端：细线冷灰 |
-| `eva-unit01` | 初号机配色：紫机身 + 荧光绿高亮 + 橙色警戒 |
-| `abyssal` | 深潜耐压舱：青灰机身 + 舷窗铆钉 + 青绿呼吸灯（配 `abyss` 色板） |
-| `inkstone` | 砚台/宣纸机台：宣纸暖白机身 + 朱砂印章 + 回纹/云纹 + 砚池与笔架（配 `inkwash` 色板，浅底深字） |
-| `brasswork` | 黄铜工坊仪表：黄铜机身 + 铆钉铰链 + 上下齿合边 + 纯字符小表（配 `verdigris` 色板） |
+`inkstone` 演示浅色机壳与深色文字，`graphite` 演示平面玻璃，`bare` 演示无边框。
 
 ### boot（启动动画）
 
@@ -251,7 +246,7 @@ return {
 ### shelf（卡带架样式）
 
 决定**卡带架内容区长什么样**：选中哪张卡带、卡片怎么排、怎么高亮。设置界面"卡带架样式"
-一行可随时切换，选择持久化。内置两种样式（`list` 列表 / `window` 视窗轮播）之外，
+一行可随时切换，选择持久化。`list` 为内置列表，`window` 对应默认像素包，缺失时回退到内置轮播。除此之外，
 这里每多一个文件夹，设置里的候选就多一项。
 
 - 文件：只需 `shelf.lua`。文件夹名是稳定标识（`config.json` 的 `shelf_style` 用 id）；
@@ -260,8 +255,9 @@ return {
   （每逻辑帧先调 `update`、再调 `draw`）
 - **只读绘制，不处理输入**：上下移动光标、搜索、Enter 插卡、Esc 一律仍归主机。
   包只负责把内容区画出来——它拿不到输入，也不该有交互逻辑
-- 画布是 `phos.screen`（内容区局部坐标，80x45，见 `ctx.content`），
-  可用 `phos.screen` / `phos.ui` / `phos.color` / `phos.text` / `phos.lang` / `phos.sys`
+- 启动动画和卡带架均可用 `phos.gfx.canvas` 及 `phos.layer` 在开孔内绘制像素画面。
+  把文字用 `phos.ui.region(...,{layer="层名"})` 放在同层的像素之上。每帧重新提交。
+  卡带架使用图层时自行绘制页脚，搜索框和搜索提示由主机叠加。参考 `theme/shelf/window`。
 - **空列表**（一张卡带都没有）由主机自己画"无卡带"提示，不会调用包
 
 **顶层声明**（写在 `shelf.lua` 最外层，主机在扫描时读；它们不进入 `ctx`）：
@@ -282,7 +278,7 @@ cols = 4                               -- 每行个数：主机据此把上下�
 
 | 字段 | 含义 |
 |------|------|
-| `ctx.carts` | 当前架上的卡带（**已按搜索过滤**）。每项：`name`（本地化名）、`desc`（本地化简介）、`icon_rows`（字符画行）、`icon_colors`（`["#"]={r,g,b}`）、`broken`（损坏标记） |
+| `ctx.carts` | 当前架上的卡带（**已按搜索过滤**）。每项含 `id`、`version`、`name`（本地化名）、`desc`（本地化简介）、`icon_rows`（字符画行）、`icon_colors`（`["#"]={r,g,b}`）、`broken`（损坏标记） |
 | `ctx.cursor` | 当前选中项（**1 基**，对应 `carts` 下标） |
 | `ctx.count` | 卡带数量（= `#ctx.carts`） |
 | `ctx.content` | 内容区矩形 `{x, y, w=80, h=45}`（相对整屏；`phos.screen` 用的是它的局部坐标） |
@@ -305,10 +301,10 @@ cols = 4                               -- 每行个数：主机据此把上下�
 
 色板 = 主机内置项 `NONE (RAW)`（原色原样：黑底白字，不加扫描线与色调）+ `theme/palette/` 下的每个文件夹。
 **它不再是一个单独设置项**：每个 `skin.lua` 用 `palette = "<名称>"` 声明自己用哪套色板
-（缺省 `default`；找不到就回落 `NONE (RAW)`）。于是"换主题"会连同卡带的配色一起变。
+（缺省 `default`；找不到就回落 `NONE (RAW)`）。游戏颜色始终由卡带提供。
 
 `palette.lua` 返回配色表与 CRT 参数，所有字段可缺省（回退默认）。其中
-`black` 是卡带的**清屏底色**、`white` 是默认**前景/文字色**：浅色主题（如配 `paper` 色板）
+`black` 是主机脚本的**清屏底色**、`white` 是默认**前景/文字色**：浅色主题（如配 `paper` 色板）
 就是"浅底深字"：
 
 ```lua
@@ -501,6 +497,6 @@ return {
 1. 想换机器外观 → 做 `skin` 包，放 `theme/skin/`
 2. 想改开机仪式感 → 做 `boot` 包，写 Lua 动画
 3. 想换卡带架样式 → 做 `shelf` 包，放 `theme/shelf/`，实现 `draw(ctx)`
-4. 想换卡带配色 → 改主题的 `palette`（或新做一个 `palette` 包、让主题的 `palette` 字段指名它）
+4. 想换卡带配色 → 编辑卡带 `manifest.lua` 的 `colors`
 5. 想改某张卡带 → 不动原卡带，在 `mods/` 里做覆盖层
 6. 包损坏或缺失 → 删掉它，机器自动回退默认

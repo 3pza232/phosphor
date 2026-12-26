@@ -1,12 +1,11 @@
-"""Exercise factory themes, startup animations and light/dark cartridge surfaces."""
+"""Exercise factory themes, startup animations and theme-independent cartridge surfaces."""
 import json
-import re
 import subprocess
 from pathlib import Path
 
-from PIL import Image, ImageStat
+from PIL import Image, ImageChops
 
-from phos import DEFAULT_CONFIG, Host
+from phos import DEFAULT_CONFIG, Host, screen_crop
 
 OUT = Path("tests-out/theme")
 GAMES = {"ballbattle": ["space"], "crawl": ["c", "z"], "worms": ["up", "start", "c"],
@@ -24,6 +23,7 @@ def capture(skin, boot, frames, label):
     image = OUT / (label + ".png")
     result = subprocess.run(["./phosphor.exe", "--config", config(skin, boot), "--headless",
                              "--frames", str(frames), "--seed", "1", "--recent", str(OUT / "recent.txt"),
+                             "--save-dir", str(OUT / "saves"),
                              "--screenshot", str(image)], text=True, encoding="utf-8",
                             capture_output=True, timeout=25)
     if result.returncode or f"boot: {boot} " not in result.stderr or "failed" in result.stderr.lower():
@@ -36,39 +36,57 @@ def check_cart(skin, game, keys):
               extra=("--seed", "1", "--recent", str(OUT / "play.txt"),
                      "--save-dir", str(OUT / "saves"))) as host:
         host.step(35)
+        host.send("cart.reload")
+        host.step(35)
         for key in keys:
             host.key(key)
         host.step(8)
         if not host.state().get("debug"):
             raise RuntimeError(f"{game} did not load")
+        viewport = host.state()["viewport"]
         host.send("screenshot", path=str(path))
     with Image.open(path) as image:
-        w, h = image.size
-        # Measure the playfield only. A light chassis must not disguise a dark game.
-        field = image.crop((w // 12, h // 6, w * 2 // 3, h * 5 // 6)).convert("L")
-        median = ImageStat.Stat(field).median[0]
-        if (skin == "default" and median > 100) or (skin != "default" and median < 148):
-            raise RuntimeError(f"{game}/{skin}: field median {median}")
+        return screen_crop(image.convert("RGB"), viewport)
+
+
+def check_bezel():
+    cfg = config("default")
+    with Host(config=cfg, log_path=str(OUT / "bezel.log")) as host:
+        host.step(260)
+        assert "ARCHIVE" in host.screen_text()
+        host.key("settings")
+        host.key("down")
+        for mode in ("glass", "flat", "none", "auto"):
+            host.key("right")
+            host.step(2)
+            stored = json.loads(Path(cfg).read_text(encoding="utf-8"))
+            assert stored["theme"]["bezel"] == mode, stored
+            v = host.state()["viewport"]
+            assert (v["w"], v["h"]) == (1280, 720)
+            assert (v["x"] == v["y"] == 0) == (mode == "none"), v
+        host.key("escape")
+        host.key("f")
+        host.text("sn")
+        host.step(3)
+        assert "搜索卡带" in host.screen_text()
+        assert "catalog" in str(host.state()["layers"])
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for folder in ("carts", "theme/boot"):
-        for script in Path(folder).rglob("*.lua"):
-            if "dev" in script.parts:
-                continue
-            for number, line in enumerate(script.read_text(encoding="utf-8").splitlines(), 1):
-                if re.search(r"\.rgb\s*\(", line.split("--", 1)[0]):
-                    raise RuntimeError(f"{script}:{number} bypasses the factory palette")
+    check_bezel()
     skins = sorted(p.name for p in Path("theme/skin").iterdir() if p.is_dir())
     boots = sorted(p.name for p in Path("theme/boot").iterdir() if p.is_dir())
     for skin in skins:
         capture(skin, "default", 264, skin)
     for i, boot in enumerate(boots):
         capture(skins[i % len(skins)], boot, 131, "boot-" + boot)
-    for skin in ("inkstone", "ivory-terminal", "default"):
-        for game, keys in GAMES.items():
-            check_cart(skin, game, keys)
+    for game, keys in GAMES.items():
+        reference = check_cart("default", game, keys)
+        for skin in ("inkstone", "bare"):
+            actual = check_cart(skin, game, keys)
+            if reference.size != actual.size or ImageChops.difference(reference, actual).getbbox():
+                raise RuntimeError(f"{game} changed with {skin}")
     print(f"passed {len(skins)} skins, {len(boots)} boots, {3 * len(GAMES)} game scenes")
 
 

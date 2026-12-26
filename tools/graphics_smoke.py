@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image
 
-from phos import Host, cell_rect
+from phos import Host, cell_rect, screen_crop
 
 
 # 独立探针用固定色验证合成顺序，主题热更新由 prism 示例覆盖。
@@ -37,7 +37,8 @@ function init()
   assert(u==33 and v==22)
   local idx,done = gfx.frame(.5,8,4,false)
   assert(idx==4 and done and gfx.frame(.5,8,4)==1)
-  assert(not pcall(gfx.canvas,641,360))
+  assert(not pcall(gfx.canvas,961,540))
+  assert(not pcall(gfx.canvas,960,541))
   assert(not pcall(gfx.canvas,0,1))
   assert(not gfx.png("missing.png") and not gfx.png("main.lua"))
   local img = assert(gfx.png("atlas.png"))
@@ -115,7 +116,7 @@ def check(cart, gl, out):
             path = out / (name + ".png")
             host.send("frame.read" if gl else "screenshot", path=path.as_posix())
             with Image.open(path) as image:
-                return image.convert("RGB")
+                return screen_crop(image.convert("RGB"), state["viewport"])
 
         def sample(image, x, y):
             a, b, c, d = cell_rect(col + x, row + y, image.size, grid)

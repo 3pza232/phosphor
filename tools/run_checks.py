@@ -87,7 +87,7 @@ HEADLESS_GATES = [
     ("layer", "图层合成契约（含不建层的零开销）", partial(run_script, "layer_smoke.py")),
     ("ui", "声明式界面契约（组件/焦点/事件/主题；卡带样板）", partial(run_script, "ui_smoke.py")),
     ("scene", "场景栈契约（压栈/冻结世界/音频暂停/出栈恢复）", partial(run_script, "scene_smoke.py")),
-    ("theme", "主题、启动动画与卡带明暗适配", partial(run_script, "theme_smoke.py")),
+    ("theme", "主题、启动动画与卡带配色隔离", partial(run_script, "theme_smoke.py")),
     ("tidepost", "潮汐邮差：全海图领航、撤销与跳关存档", partial(run_script, "tidepost_smoke.py")),
     ("ashbound", "烬海行者：战斗、锻造、覆盖与清档", partial(run_script, "ashbound_smoke.py")),
     ("flagship", "五张重点卡带的救援结局、战术和续玩", partial(run_script, "flagship_smoke.py")),

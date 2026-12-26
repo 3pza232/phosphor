@@ -7,7 +7,7 @@
 
 * **跑得完**：帧数到点自己退出（不靠外部超时救场）；
 * **不出错**：无卡带错误、无 Lua 报错、无看门狗；
-* **有画面**：截图是合法 PNG 且不是空白屏，屏幕文本里有实字符；
+* **有画面**：截图是合法 PNG 且游戏区有明暗层次；
 * **可复现**：同种子同参数跑两遍，屏幕文本与像素**逐字节一致**——这条是主机属性，
   时间推进、随机源、渲染都不许掺进墙钟或别的运行期状态。
 
@@ -22,6 +22,9 @@
 """
 
 from __future__ import annotations
+
+from io import BytesIO
+from PIL import Image, ImageStat
 
 import argparse
 import json
@@ -52,8 +55,7 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #: 空白屏（纯色）压出来的 PNG 只有几百字节，真画面是几十上百 KB
 MIN_PNG_BYTES = 8192
 
-#: 屏幕文本里的实字符下限：宿主外壳至少有边框与铭牌，一个都不剩说明没画东西
-MIN_VISIBLE_CHARS = 200
+
 
 #: 驱动局（soak）：把卡带**真的玩起来**再跑一段。
 #: 无输入地跑，卡带会一直停在菜单里，玩法那条路一次都走不到 —— 天气、瞄准、回合、
@@ -98,10 +100,6 @@ def png_size(data: bytes):
     return (int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big"))
 
 
-def visible_chars(text: str) -> int:
-    return sum(1 for ch in text if not ch.isspace())
-
-
 def first_difference(expected: str, actual: str) -> str:
     """第一处不同的行——比"两次不一样"多给一句能直接定位的话。"""
     want, got = expected.splitlines(), actual.splitlines()
@@ -122,6 +120,8 @@ def run_once(cart_id: str, seed: int, frames: int, tag: str) -> tuple[int, str, 
     SCRATCH_DIR.mkdir(parents=True, exist_ok=True)
     saves = SCRATCH_DIR / "saves"
     shutil.rmtree(saves, ignore_errors=True)
+    # 不让机壳纹理掩盖空白游戏，也允许纯像素卡带完全没有字形。
+    (SCRATCH_DIR / "config.json").write_text('{"theme":{"skin":"bare"}}', encoding="utf-8")
     png = SCRATCH_DIR / f"{cart_id}.run{tag}.png"
     png.unlink(missing_ok=True)
     try:
@@ -229,8 +229,10 @@ def main() -> int:
         report.check(dims is not None, f"{cart_id}: 截图是合法 PNG（{dims}）")
         report.check(len(png) >= MIN_PNG_BYTES,
                      f"{cart_id}: 画面不是空白（PNG {len(png)} 字节）")
-        report.check(visible_chars(text) >= MIN_VISIBLE_CHARS,
-                     f"{cart_id}: 屏幕上有内容（实字符 {visible_chars(text)}）")
+        if dims:
+            with Image.open(BytesIO(png)) as image:
+                contrast = ImageStat.Stat(image.convert("L")).stddev[0]
+                report.check(contrast > 5, f"{cart_id}: 无边框游戏画面亮度标准差 {contrast:.1f}")
 
         code2, text2, err2, png2 = run_once(cart_id, args.seed, args.frames, "2")
         same = code2 == code and text2 == text and png2 == png

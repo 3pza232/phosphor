@@ -79,7 +79,7 @@ phosphor --pack carts/mygame --json         # 机器可读结果
 | `manifest.lua` | 身份、接口世代、侧栏和存档声明 |
 | `game.lua` | 确定性规则、胜负条件和事件。随机函数由入口传入 |
 | `main.lua` | 输入、场景栈、音效和观测。重开时替换规则状态 |
-| `view.lua` | 可玩区布局、随主题取色的透明半格精灵和暂停画面 |
+| `view.lua` | 可玩区布局、按卡带色板取色的透明半格精灵和暂停画面 |
 | `panel.lua` | 声明式侧栏，键名从当前绑定读取 |
 | `dev/` | 本地设计说明，打包时排除 |
 
@@ -211,8 +211,8 @@ phos.panel.print(1, y, phos.text.fit(text, pw - 2))
 血量读数这类），就得**显式给色**，否则脚下换成水、斜坡或天空时就会露出"空洞"。
 
 **另一组**是 `screen` 的 `fill` / `blit` / `clear`、`screen` 与 `panel` 的 `back` / `back_rect`、
-`panel.blit`：它们是"整块搬运或清一块地方"，省略底色按**激活色板的 `black`** 算（随主题变）。
-两个例外：`panel.fill` / `panel.clear` 省略 = **主题面板色**（`skin.panel`）；
+`panel.blit`：它们是"整块搬运或清一块地方"，省略底色按**激活色板的 `black`** 算。
+两个例外：`panel.fill` / `panel.clear` 省略 = 卡带面板色；
 `ui.region` 的 `put` / `print` / `fill` / `blit` / `clear` **全部保留背景**（透明底）。
 两组规则各含哪些调用，以 API 参考里的表为准。
 
@@ -240,33 +240,21 @@ local name = phos.lang.pick({ zh = "普通炮弹", en = "SHELL" })
 `dict` / `pick` 都是**缺 en 回落中文**，漏翻不会露出空串。**写死中文的卡带在英文主机上
 会原样显示中文**——即适配未完成。排版见上一条：中英宽度不同，对齐用 `phos.text.pad`。
 
-## 配色：一律用主题色板
+## 独立游戏配色
 
-**卡带的颜色一律取自主题色板。**
+在 [manifest.lua](cart-format.md#游戏色板) 的 `colors` 中声明常用色。用 `phos.color` 读取槽位或语义色，
+特效可直接用 `phos.color.rgb` 和 `mix`。主机主题只负责机台与系统界面，不会重染游戏。
+游戏无需为换肤重建贴图。发布时分别检查默认和 Inkstone 外壳，游戏区应当一致。
 
 ```lua
 local C, S = phos.color, phos.screen
-
-S.clear()                              -- 清屏底 = 色板的 black（不是写死的黑）
-S.print(x, y, "HP", C.green)           -- 用色板绿
-S.put(x, y, "@", C.yellow, C.black)    -- 要实底时也取色板色
-phos.screen.fill(x, y, w, h, " ", C.black)   -- 省略底色 = 色板 black
+S.clear()
+S.print(x, y, "HP", C.text)
+S.put(x, y, "@", C.warning, C.background)
 ```
 
-- `phos.color` 的 12 个常量（`black/white/gray/dark_gray/red/green/blue/yellow/cyan/magenta/orange/purple`）
-  **取自当前主题声明的色板**——换主题就整体变色。写死 `{ 6, 8, 20 }` 这类 RGB 后，
-  背景色不随主题变，与其它界面各自呈现不同颜色。
-- 选色按语义：用 `C.cyan` 当"玩家"、`C.red` 当"敌人"、`C.dark_gray` 当弱化的网格线，
-  而非按肉眼观感写死 RGB。
-- API 8 的 `background / surface / text / muted / accent / warning / danger` 表示用途。
-  用 `phos.color.mix(底色, 目标色, 比例)` 做明暗层次，比例限制在 0 到 1。
-- `phos.color.rgb` 用于**确实需要与主题无关的固定色**（特殊特效、按数值连续变化的色），
-  这类色出现在点缀上；**大面积底色 / 文字 / 网格用色板色**。
-- "省略底色是什么意思"分两组：`put` / `print` 省略 = **保留该格原底**（透明，
-  字压在世界/机身上不留色块），`fill` / `clear` / `blit` / `back*` 省略 = **写色板的 black**。
-  完整表见 [api-reference.md](api-reference.md) 的 `phos.screen` 一节。
-
-> 检查：`grep rgb package/carts/<你的id>/*.lua`——命中项即代码里的固定色。
+省略底色时，文字保留原背景，整块填充使用卡带的 `black`。
+`panel.clear` 和 `panel.fill` 默认使用卡带面板色。详见 [接口参考](api-reference.md#phosscreen)。
 
 ## 多文件卡带
 

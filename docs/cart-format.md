@@ -70,6 +70,19 @@ return {
 }
 ```
 
+### 游戏色板
+
+从主机 1.6 起，`manifest.lua` 可直接定义游戏配色。示例只覆盖三个槽位。
+
+```lua
+colors = { black = {10,17,14}, white = {212,229,199}, cyan = {108,207,189} },
+```
+
+槽名为 `black white gray dark_gray red green blue yellow cyan magenta orange purple`。
+每个槽为三个 0..255 的 RGB 通道。省略的槽或通道沿用内置固定色，旧卡带也遵循此规则。
+`phos.color`、语义色、声明式 UI、面板与清屏使用同一份卡带色板。原始 PNG 与 `phos.color.rgb` 保留作者的颜色。
+换主机皮肤不改变游戏。玩家仍能调节扫描线强度。旧主机会忽略此字段并继续使用系统主题。
+
 ### 侧栏面板（sidebar）
 
 声明 `sidebar.w` 后，屏幕右侧留出 w 列作为**面板区**（另加 1 列主机绘制的分隔线），
@@ -265,7 +278,7 @@ end
   `phos.input.duration` / `phos.input.keys` / `phos.sys.frame`；3 = 墨迹叠加
   （`phos.screen.blend`）、半格绘制（`plot` / `quadrant` / `cell_of`）与独立底色
   （`back` / `back_rect`，及各自的区域版）；4 = 局域网联机（`phos.net`）；
-  5 = 主题携带内容色板（`phos.color.*` 与默认前景/背景随主题变）；
+  5 = 色板槽位（主机 1.6 起由卡带定义）；
   6 = 同屏多字号（`put` / `print` 的可选末参 `scale`）；
   7 = 声明式界面（`phos.ui.render` 与 `focus` / `checked` / `set_checked` /
   `field_text` / `reset`）——布局、焦点、滚动、勾选、文本域由引擎负责，卡带只声明元素树。

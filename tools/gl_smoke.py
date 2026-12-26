@@ -33,6 +33,7 @@ from phos import (  # noqa: E402
     Host,
     cell_quadrants,
     cell_rect,
+    screen_crop,
     luminance,
     main_guard,
     reporter,
@@ -98,6 +99,7 @@ def check_inks(report) -> None:
         _enter_cart(host)
         row_at, base_col, grid = _locate_marker(host)
 
+        viewport = host.state()["viewport"]
         shot_path = Path("tests-out/gl/inks.png").resolve()
         shot_path.parent.mkdir(parents=True, exist_ok=True)
         reply = host.send("frame.read", path=str(shot_path))
@@ -114,7 +116,8 @@ def check_inks(report) -> None:
         report.check(False, "需要 Pillow 才能核对像素（pip install pillow）")
         return
 
-    image = Image.open(shot_path).convert("RGB")
+    image = screen_crop(Image.open(shot_path).convert("RGB"), viewport)
+    size = image.size
 
     # ① 同格两笔：内容区 (4,4) 那格里红（X）与绿（|）都要有
     rect = cell_rect(base_col + 4, row_at, size, grid)
@@ -153,6 +156,7 @@ def check_layers(report) -> None:
 
         # 不猜初始状态：显式拨到"开"，再读；这样开机跳过键那一下有没有落到卡带上都不影响
         report.check(_set_window(host, 1) == 1, "浮窗可开启")
+        viewport = host.state()["viewport"]
         opened, open_path = read_frame("gl_layers_open")
         report.check(opened.get("lit_ratio", 0.0) > 0.002, "叠层画面不是全黑")
         report.check(_set_window(host, 0) == 0, "浮窗可关闭")
@@ -164,8 +168,8 @@ def check_layers(report) -> None:
         report.check(False, "需要 Pillow 才能核对像素（pip install pillow）")
         return
 
-    open_img = Image.open(open_path).convert("RGB")
-    closed_img = Image.open(closed_path).convert("RGB")
+    open_img = screen_crop(Image.open(open_path).convert("RGB"), viewport)
+    closed_img = screen_crop(Image.open(closed_path).convert("RGB"), viewport)
 
     def channel_counts(img) -> tuple[int, int]:
         """整帧里"明显偏绿"与"明显偏黄"的像素数（世界绿字 / HUD 黄字）。"""

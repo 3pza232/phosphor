@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
-"""画面像素基线（**非门禁**）：固定场景的截图 vs tools/golden/pixel/。
+"""发行像素基线：固定场景的截图 vs tools/golden/pixel/。
 
 为什么需要它：文本基线（shell_golden.py）只能证明"字符网格没变"，字体、CRT 后处理、
 主题配色与像素级绘制（同格两笔 / 半格）的回归它看不见。这里用同一台构建出的
 phosphor.exe 跑固定场景，把 CPU 光栅化截图缩到 320x180 后与基线比。
 
 场景有两类：
-* CLI 直出（--frames/--seed/--screenshot）：snake / xiangqi / 卡带架；
+* CLI 直出（--frames/--seed/--screenshot）：snake / xiangqi / 开机 / 卡带架；
 * 控制通道驱动（tools/phos.py 的 Host）：设置 / 关于 / 设置搜索 / 存档管理 / Mod /
-  磁带码 / UI 示例。外壳屏（设置、关于、设置搜索、存档、Mod）整屏含机身边框，而边灯
-  是呼吸动画（相位取决于控制通道接管前的实时帧），所以这些屏在缩略前裁到 80x45 内容区；
-  卡带画面（磁带码/UI）不带呼吸灯，保留整屏。
+  磁带码 / UI 示例。按 viewport 裁切，排除独立机壳动画的时钟差异。
 
-**非门禁**：不同机器的字体光栅化/驱动差异会造成几十个像素的差异，误报率不值得。
-界面有意改变时手动跑 --update 重建基线并在 review 里看 diff。
+只在核实视觉改动后使用 --update 重建基线。
 
 跑法（仓库根或含 phosphor.exe 的构建目录都可）::
 
@@ -50,12 +47,6 @@ OBVIOUS_DELTA = 8
 OBVIOUS_RATIO_LIMIT = 0.005
 
 SEED = 1
-
-#: 默认字体/皮肤下的一屏网格与内容区（字符格）：截图 1344x816 = 84x51 格，每格 16px。
-#: 只用于裁掉外壳机身边灯（呼吸动画），不参与坐标计算以外的任何逻辑。
-GRID = (84, 51)
-CONTENT_CELLS = (2, 3, 80, 45)
-
 
 def _drive_settings(host) -> None:
     """开机自检播完（264 帧，与 CLI 卡带架场景同一帧数）→ 设置屏。"""
@@ -114,21 +105,22 @@ def _drive_ui_example(host) -> None:
 CLI_SCENES = (
     ("snake_f90", "carts/snake", 90),
     ("xiangqi_f90", "carts/xiangqi", 90),
+    ("boot_f131", None, 131),
     ("shelf_f264", None, 264),  # 开机自检播完、落在卡带架
 )
 
 #: 控制通道场景：(名字, 卡带, 驱动, 是否裁内容区)。
 #: 设置/关于/搜索/存档/Mod 是闲置外壳屏，机身边灯呼吸相位受控制通道接管前的实时帧影响
 #: → 裁掉机身。
-#: 磁带码/UI 在卡带画面路径上，边灯常亮，整屏截图本身可复现。
+#: 磁带码/UI 也裁到开孔，隔离独立的机壳时钟。
 HOST_SCENES = (
     ("settings", None, _drive_settings, True),
     ("about", None, _drive_about, True),
     ("settings_search", None, _drive_settings_search, True),
     ("saves_empty", None, _drive_saves_empty, True),
     ("mods", None, _drive_mods, True),
-    ("tape_f66", "carts/snake", _drive_tape, False),
-    ("ui_example_f12", "devkit/examples/ui", _drive_ui_example, False),
+    ("tape_f66", "carts/snake", _drive_tape, True),
+    ("ui_example_f12", "devkit/examples/ui", _drive_ui_example, True),
 )
 
 
@@ -159,26 +151,14 @@ def _prepare_scene(workdir: Path, name: str,
     return scene_dir, config, saves, recent, raw
 
 
-def _crop_content(image):
-    """裁到内容区（去掉机身边框/呼吸灯）。默认皮肤下截图恰为 84x51 格。"""
-    cols, rows = GRID
-    if image.width % cols != 0 or image.height % rows != 0:
-        raise RuntimeError(
-            f"截图尺寸 {image.width}x{image.height} 不是默认 {cols}x{rows} 格；"
-            "换过字体/皮肤时先确认内容区几何再更新工具")
-    cell = image.width // cols
-    x, y, w, h = CONTENT_CELLS
-    return image.crop((x * cell, y * cell, (x + w) * cell, (y + h) * cell))
-
-
-def _load_and_save_source(raw: Path, scene_dir: Path, name: str, crop: bool):
+def _load_and_save_source(raw: Path, scene_dir: Path, name: str, viewport=None):
     """把原始截图规范化成场景 source PNG（裁边后重存），返回 Pillow RGB 图。"""
     from PIL import Image  # noqa: PLC0415
 
     with Image.open(raw) as loaded:
         image = loaded.convert("RGB")
-    if crop:
-        image = _crop_content(image)
+    if viewport:
+        image = _phos().screen_crop(image, viewport)
     image.save(scene_dir / f"{name}.png", optimize=True)
     raw.unlink()
     return image
@@ -205,7 +185,7 @@ def capture_cli(exe: Path, workdir: Path, name: str, cart: str | None, frames: i
         raise RuntimeError(f"{name}: phosphor.exe 退出码 {proc.returncode}\n{proc.stderr[-800:]}")
     if not raw.is_file():
         raise RuntimeError(f"{name}: 没有生成截图 {raw}\n{proc.stderr[-800:]}")
-    return _thumbnail(_load_and_save_source(raw, scene_dir, name, crop=False))
+    return _thumbnail(_load_and_save_source(raw, scene_dir, name))
 
 
 _PHOS = None
@@ -236,6 +216,7 @@ def capture_host(exe: Path, workdir: Path, name: str, cart: str | None, drive, c
         with Host(exe=str(exe), cart=cart, config=str(config),
                   log_path=str(scene_dir / "host_stderr.log"), extra=extra) as host:
             drive(host)
+            viewport = host.state()["viewport"] if crop else None
             reply = host.send("screenshot", path=str(raw))
             if not reply.get("path"):
                 raise RuntimeError(f"{name}: 控制通道 screenshot 失败：{reply}")
@@ -243,7 +224,7 @@ def capture_host(exe: Path, workdir: Path, name: str, cart: str | None, drive, c
         os.chdir(old_cwd)
     if not raw.is_file():
         raise RuntimeError(f"{name}: 控制通道没有生成截图 {raw}")
-    return _thumbnail(_load_and_save_source(raw, scene_dir, name, crop=crop))
+    return _thumbnail(_load_and_save_source(raw, scene_dir, name, viewport))
 
 
 def compare(expected, actual) -> tuple[float, float]:

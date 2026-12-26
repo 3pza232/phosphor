@@ -165,7 +165,7 @@ def readme_text(version: str, count: int, total: int) -> str:
         "",
         "内容",
         "  carts/    出厂卡带（卡带架扫描这里）",
-        "  theme/    内容包：skin / palette / boot / shelf / sound / font / icon",
+        "  theme/    内容包：cabinet / skin / palette / boot / shelf / sound / font / icon",
         "  devkit/   卡带模板、示例与 phos.lua 注解",
         "  mods/     覆盖层 Mod",
         "  docs/     玩家手册 / 卡带作者手册 / API 参考 / 格式与内容包",

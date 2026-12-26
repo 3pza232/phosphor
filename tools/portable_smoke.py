@@ -14,7 +14,6 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 import sys
@@ -59,20 +58,19 @@ def main() -> int:
     try:
         print("  -- 运行模式（CWD 不是内容根）--")
         run = subprocess.run(
-            [str(exe), "--headless", "--frames", "6", "--dump-screen",
+            [str(exe), "--headless", "--frames", "130", "--dump-screen",
              "--config", str(config), "--save-dir", str(saves)],
             cwd=str(elsewhere), capture_output=True, text=True, encoding="utf-8", check=False)
         checks.check(run.returncode == 0, f"从外部目录启动成功（exit {run.returncode}）")
-        grid = [line for line in run.stdout.splitlines() if line.strip()]
-        checks.check(len(grid) > 10, f"画面有内容（{len(grid)} 行）")
+        checks.check("P-01" in run.stdout and "正在校准信号" in run.stdout, "像素开机包与文字层可见")
         checks.check("ERROR" not in run.stderr, "没有加载错误（内容根解析正确）")
 
         shelf = subprocess.run(
             [str(exe), "--headless", "--frames", "264", "--dump-screen",
              "--config", str(config), "--save-dir", str(saves)],
             cwd=elsewhere, capture_output=True, text=True, encoding="utf-8", check=False)
-        checks.check(shelf.returncode == 0 and "卡带架" in shelf.stdout
-                     and "SLOT  /  01" in shelf.stdout, "开机结束后找到出厂卡带并绘制橱窗")
+        checks.check(shelf.returncode == 0 and "ARCHIVE" in shelf.stdout
+                     and "烬海行者" in shelf.stdout, "从外部目录打开像素卡带架")
 
         print("  -- DevKit（从外部目录找 devkit/）--")
         api = subprocess.run([str(exe), "--check-api"], cwd=str(elsewhere),
