@@ -1,10 +1,10 @@
 return {
   id = "ashbound",
   entry = "main.lua",
-  version = "1.3.0",
+  version = "1.3.1",
   author = "PHOSPHOR",
   save = true,
-  phos_api = 8,
+  phos_api = 9,
   name = { zh = "烬海行者", en = "ASHBOUND" },
   desc = {
     zh = "穿过十二座灰烬关隘，猎取铸谱，重燃海上熔炉。",

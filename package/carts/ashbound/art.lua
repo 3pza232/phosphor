@@ -77,42 +77,8 @@ local gale = {
   "ww.......www.",
 }
 local shapes = { beast, archer, breaker, gale, whale, regent }
--- 按实际覆盖的像素合成。空白位保留远景，重叠的角色按绘制顺序遮挡。
-local quadrants = {}
-local function pixel(u, v, c)
-  if not c or u < 0 or u >= 160 or v < 0 or v >= 90 then
-    return
-  end
-  local k = (v // 2) * 80 + u // 2
-  local cell = quadrants[k]
-  if not cell then
-    cell = {}
-    quadrants[k] = cell
-  end
-  cell[1 + u % 2 + 2 * (v % 2)] = c
-end
+local pixels = phos.screen.pixels()
 
-local glyph = {}
-local function flush()
-  local S = phos.screen
-  for k, cell in pairs(quadrants) do
-    for i = 1, 4 do
-      local color = cell[i]
-      if color then
-        local bits = 1 << (i - 1)
-        for j = i + 1, 4 do
-          if cell[j] == color then
-            cell[j] = nil
-            bits = bits | (1 << (j - 1))
-          end
-        end
-        glyph[bits] = glyph[bits] or S.quadrant(bits)
-        S.blend(k % 80, k // 80, glyph[bits], color)
-      end
-    end
-    quadrants[k] = nil
-  end
-end
 local function palette()
   local C = phos.color
   return {
@@ -126,22 +92,11 @@ local function palette()
   }
 end
 
+-- 角色坐标是脚底中心，批绘精灵从左上角的半格坐标起笔。
 local function sprite(x, y, rows, scale, flip, flash, colors)
-  for j, line in ipairs(rows) do
-    for i = 1, #line do
-      local c = colors[line:sub(i, i)]
-      if c then
-        local dx = flip and #line - i or i - 1
-        local u = math.floor(2 * x + (dx - #line / 2) * scale)
-        local v = math.floor(2 * y + (j - #rows - 1) * scale)
-        for a = 0, scale - 1 do
-          for b = 0, scale - 1 do
-            pixel(u + a, v + b, flash and colors.w or c)
-          end
-        end
-      end
-    end
-  end
+  local u = math.floor(2 * x - #rows[1] * scale / 2)
+  local v = math.floor(2 * y - #rows * scale)
+  pixels:sprite(u, v, rows, colors, scale, flip, flash and colors.w or nil)
 end
 
 local legs = {
@@ -158,7 +113,7 @@ local function player(x, y, scale, t, dir, pose, flash, colors)
     local v = math.floor(y * 2 - dy * scale)
     for j = 0, scale - 1 do
       for i = 0, scale - 1 do
-        pixel(u + i, v + j, c)
+        pixels:plot(u + i, v + j, c)
       end
     end
   end
@@ -211,7 +166,7 @@ end
 
 function A.hero(x, y, scale, t)
   player(x, y, scale, t or 0, 1, "idle", false, palette())
-  flush()
+  pixels:flush()
 end
 
 function A.battle(f)
@@ -229,8 +184,8 @@ function A.battle(f)
     S.back_rect(x, 32, 12, 1, C.danger)
     for i = 0, 11 do
       local v = math.floor((0.8 - h.time) * 9) + i % 3
-      pixel(2 * (x + i), 63 - v, C.warning)
-      pixel(2 * (x + i), 64 - v, C.danger)
+      pixels:plot(2 * (x + i), 63 - v, C.warning)
+      pixels:plot(2 * (x + i), 64 - v, C.danger)
     end
   end
   for _, e in ipairs(f.foes) do
@@ -265,14 +220,14 @@ function A.battle(f)
   if f.dashTrail > 0 then
     for i = 1, 22 do
       local dx = math.floor((x - f.dashFrom) * i / 11)
-      pixel(u - dx, v - 3 - i % 9, i % 3 == 0 and C.accent or colors.m)
+      pixels:plot(u - dx, v - 3 - i % 9, i % 3 == 0 and C.accent or colors.m)
     end
   end
   if f.guard > 0 or f.riposte > 0 then
     for j = 0, 42 do
       local angle = j * math.pi / 21 + f.clock
       if f.guard > 0 or j % 3 == 0 then
-        pixel(
+        pixels:plot(
           u + math.floor(11 * math.cos(angle)),
           v - 9 + math.floor(10 * math.sin(angle)),
           f.guard > 0 and C.accent or C.warning
@@ -289,7 +244,7 @@ function A.battle(f)
         angle = -angle
       end
       for radius = 18, 19 do
-        pixel(
+        pixels:plot(
           u + math.floor(f.dir * radius * math.cos(angle)),
           v - 9 + math.floor(12 * math.sin(angle)),
           j < 6 and colors.m or f.combo == 3 and C.warning or C.accent
@@ -301,8 +256,8 @@ function A.battle(f)
     local radius = math.floor(24 - 68 * math.max(f.impact, f.counterFlash))
     for i = -1, 1, 2 do
       for j = 0, 10 do
-        pixel(u + i * (radius + j // 3), v - 1 - j, C.warning)
-        pixel(u + i * (radius + j), v - 1 - j // 3, C.text)
+        pixels:plot(u + i * (radius + j // 3), v - 1 - j, C.warning)
+        pixels:plot(u + i * (radius + j), v - 1 - j // 3, C.text)
       end
     end
   end
@@ -311,18 +266,18 @@ function A.battle(f)
     local dir = b.v > 0 and 1 or -1
     if b.damage then
       for j = -6, 4 do
-        pixel(bx - j * j // 8 * dir, 59 + j, C.accent)
-        pixel(bx - (1 + j * j // 8) * dir, 59 + j, C.text)
+        pixels:plot(bx - j * j // 8 * dir, 59 + j, C.accent)
+        pixels:plot(bx - (1 + j * j // 8) * dir, 59 + j, C.text)
       end
     else
       for j = -2, 2 do
-        pixel(bx + j, 60, C.danger)
-        pixel(bx, 60 + j, C.warning)
+        pixels:plot(bx + j, 60, C.danger)
+        pixels:plot(bx, 60 + j, C.warning)
       end
-      pixel(bx, 60, C.text)
-      pixel(bx - dir * 4, 60, C.danger)
+      pixels:plot(bx, 60, C.text)
+      pixels:plot(bx - dir * 4, 60, C.danger)
     end
   end
-  flush()
+  pixels:flush()
 end
 return A
