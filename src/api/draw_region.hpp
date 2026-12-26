@@ -36,6 +36,7 @@ class DrawRegion {
 public:
     DrawRegion(HostContext& host, std::string anchor, std::string layer, int x, int y, int w, int h);
 
+    int flush(class PixelBatch& batch) const;
     int x() const { return x_; }
     int y() const { return y_; }
     int w() const { return w_; }

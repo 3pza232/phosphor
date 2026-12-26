@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -420,6 +421,15 @@ struct Builder {
                             default_id.empty() ? parent_id + "/" + std::to_string(index)
                                                : default_id);
         props_from_table(t, node.props);
+        if (node.kind == ui::Kind::hint && has_field(t, "bindings")) {
+            node.props.items.clear();
+            for (const auto& pair : rows_field(t, "bindings")) {
+                if (pair.size() != 2)
+                    throw std::invalid_argument("hint.bindings expects {key, label} pairs");
+                node.props.items.push_back(key_display_name(pair[0]));
+                node.props.items.push_back(pair[1]);
+            }
+        }
 
         // 勾选/文本域初值：只在控件还没有状态时写入（之后归控件维护）
         if (node.kind == ui::Kind::checkbox && has_field(t, "checked")) ok_checked.emplace_back(

@@ -389,15 +389,30 @@ void paint_node(Screen& screen, Node& node, const Theme& theme, const State& sta
         }
         case Kind::hint: {
             if (node.inner.w <= 0 || node.props.items.empty()) break;
-            std::string line;
-            for (size_t i = 0; i < node.props.items.size(); i += 2) {
-                if (i > 0) line += "  ";
-                line += "[" + node.props.items[i] + "]";
-                if (i + 1 < node.props.items.size()) line += " " + node.props.items[i + 1];
-            }
             Surface surface(screen, node.inner.x, node.inner.y, node.inner.w, node.inner.h);
-            surface.print(0, 0, fit_line(line, node.inner.w, Overflow::ellipsis), theme.text_dim,
-                          node.props.opaque ? resolve_bg(node, theme) : kKeepBg);
+            const auto fg = node.props.has_fg ? node.props.fg : theme.text_dim;
+            const auto bg = node.props.opaque ? resolve_bg(node, theme) : kKeepBg;
+            int row = 0, used = 0;
+            std::string line;
+            auto emit = [&] {
+                surface.print(0, row++, fit_line(line, node.inner.w, Overflow::ellipsis), fg, bg);
+                line.clear();
+                used = 0;
+            };
+            for (size_t i = 0; i < node.props.items.size(); i += 2) {
+                std::string item = "[" + node.props.items[i] + "]";
+                if (i + 1 < node.props.items.size()) item += " " + node.props.items[i + 1];
+                const int width = text::display_width(item);
+                if (!line.empty() && node.props.overflow == Overflow::wrap &&
+                    row + 1 < node.inner.h && used + 2 + width > node.inner.w) emit();
+                if (!line.empty()) {
+                    line += "  ";
+                    used += 2;
+                }
+                line += item;
+                used += width;
+            }
+            emit();
             break;
         }
         default: break;

@@ -18,6 +18,8 @@ namespace phos {
 void register_host_api(sol::state& lua, HostContext& host) {
     lua.create_named_table("phos");
     register_display_api(lua, host);
+    register_graphics_api(lua, host);
+    register_geometry_api(lua);
     register_input_api(lua, host);
     register_text_api(lua, host);
     register_runtime_api(lua, host);

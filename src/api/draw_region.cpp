@@ -3,6 +3,8 @@
 #include "api/ui_api.hpp"
 #include "core/log.hpp"
 #include "core/text.hpp"
+#include "core/pixel_batch.hpp"
+#include <stdexcept>
 
 #include <algorithm>
 #include <utility>
@@ -81,6 +83,12 @@ int DrawRegion::clip_w(int x, int w) const {
     const int avail = room_w() - x;
     if (avail <= 0) return 0;
     return w < avail ? w : avail;
+}
+
+int DrawRegion::flush(PixelBatch& batch) const {
+    if (!layer_.empty() && !host_.layers.find(layer_))
+        throw std::invalid_argument("pixels: target layer no longer exists");
+    return batch.flush(surface_of());
 }
 
 Surface DrawRegion::surface_of() const {

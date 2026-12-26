@@ -1,7 +1,9 @@
 #include "api/host_modules.hpp"
+#include "api/draw_region.hpp"
 #include "api/host_api.hpp"
 #include "api/lua_value.hpp"
 #include "api/ui_options.hpp"
+#include "api/semantic_colors.hpp"
 #include "core/surface.hpp"
 #include "core/pixel_batch.hpp"
 #include "core/ui.hpp"
@@ -92,16 +94,7 @@ void apply_palette_to(sol::state& lua, const Palette& palette) {
     sol::table color = lua["phos"]["color"];
     for (size_t i = 0; i < kPaletteSlots; ++i)
         color[palette_slot_name(static_cast<PaletteSlot>(i))] = palette.slots[i];
-    auto slot = [&](PaletteSlot key) { return palette.slots[static_cast<size_t>(key)]; };
-    const Color bg = slot(PaletteSlot::black);
-    const Color fg = slot(PaletteSlot::white);
-    color["background"] = bg;
-    color["text"] = fg;
-    color["muted"] = slot(PaletteSlot::gray);
-    color["surface"] = mix(bg, fg, .09f);
-    color["accent"] = slot(PaletteSlot::cyan);
-    color["warning"] = slot(PaletteSlot::yellow);
-    color["danger"] = slot(PaletteSlot::red);
+    for (const auto& [name, value] : api::semantic_colors(palette)) color[name] = value;
 }
 
 void register_display_api(sol::state& lua, HostContext& host) {
@@ -172,7 +165,17 @@ void register_display_api(sol::state& lua, HostContext& host) {
             batch.sprite(u, v, api::read_rows(rows), api::read_sprite_colors(colors),
                          scale.value_or(1), flip.value_or(false), tint ? &*tint : nullptr);
         },
-        "flush", [&host](PixelBatch& batch) { return batch.flush(content_surface(host)); });
+        "flush", [&host](PixelBatch& batch, sol::object target) {
+            if (!target.valid() || target == sol::nil) return batch.flush(content_surface(host));
+            if (target.is<DrawRegion>()) return target.as<DrawRegion&>().flush(batch);
+            if (target.get_type() == sol::type::string) {
+                if (auto* layer = host.layers.find(target.as<std::string>())) {
+                    auto& cells = layer->cells;
+                    return batch.flush(Surface(cells, 0, 0, cells.width(), cells.height()));
+                }
+            }
+            throw std::invalid_argument("pixels: expected region or existing layer name");
+        });
     screen["pixels"] = []() { return PixelBatch{}; };
 
     // --- phos.panel（侧栏面板：坐标局部于面板区，主机统一画分隔线） ---

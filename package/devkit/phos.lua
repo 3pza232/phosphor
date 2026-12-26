@@ -157,7 +157,160 @@ function phos.screen.pixels() end
 ---@field plot fun(self: phos.PixelBatch, u: integer, v: integer, color: phos.Color)
 ---@field sprite fun(self: phos.PixelBatch, u: integer, v: integer, rows: string[], colors: table, scale?: integer, flip?: boolean, tint?: phos.Color) 未映射的码点透明。放大 1..8 倍，可逐行水平翻转、统一染色。
 ---@field clear fun(self: phos.PixelBatch) 丢弃待画内容。
----@field flush fun(self: phos.PixelBatch): integer 叠到当前屏幕后清空，返回被拒绝的笔数。
+---@field flush fun(self: phos.PixelBatch, target?: string|phos.Region): integer 省略画到内容区。API 10 可传层名或区域。返回被拒绝的笔数。
+
+---@class phos.BlitOptions
+---@field x? integer 源矩形左上角，默认 0
+---@field y? integer
+---@field w? integer 默认源宽
+---@field h? integer 默认源高
+---@field scale? integer 1..16
+---@field flip? boolean 水平镜像
+---@field opacity? number 0..1
+
+---@class phos.Canvas
+---@field width integer
+---@field height integer
+---@field clear fun(self: phos.Canvas, color?: phos.Color, opacity?: number) 重置深度，缺省清成透明
+---@field get fun(self: phos.Canvas, x: integer, y: integer): phos.Color, number 颜色与不透明度
+---@field plot fun(self: phos.Canvas, x: integer, y: integer, color: phos.Color, opacity?: number)
+---@field rect fun(self: phos.Canvas, x: integer, y: integer, w: integer, h: integer, color: phos.Color, opacity?: number)
+---@field line fun(self: phos.Canvas, x: integer, y: integer, x2: integer, y2: integer, color: phos.Color, opacity?: number)
+---@field disc fun(self: phos.Canvas, x: integer, y: integer, radius: integer, color: phos.Color, opacity?: number)
+---@field glow fun(self: phos.Canvas, x: integer, y: integer, radius: integer, color: phos.Color, opacity?: number)
+---@field light fun(self: phos.Canvas, grid: phos.Grid, tile: integer, x: integer, y: integer, radius: integer, color: phos.Color, opacity?: number) 网格遮挡的径向光
+---@field triangle fun(self: phos.Canvas, x: number, y: number, z: number, x2: number, y2: number, z2: number, x3: number, y3: number, z3: number, color: phos.Color) 屏幕位置和正的相机深度
+---@field indexed fun(self: phos.Canvas, bytes: string, palette: table<integer,phos.Color>) 按行覆盖，未映射字节透明
+---@field sprite fun(self: phos.Canvas, x: integer, y: integer, rows: string[], colors: table<string,phos.Color>)
+---@field blit fun(self: phos.Canvas, source: phos.Canvas, x: integer, y: integer, options?: phos.BlitOptions)
+---@field present fun(self: phos.Canvas, layer: string) 提交本帧快照到已有图层，画布保留
+
+---@class phos.Camera
+---@field x number 世界中心横坐标
+---@field y number 世界中心纵坐标
+---@field zoom number 正缩放倍数
+---@field screen fun(self: phos.Camera, x: number, y: number): number, number
+---@field world fun(self: phos.Camera, x: number, y: number): number, number
+
+---@class phos.gfx
+phos.gfx = {}
+
+---API 10。独立 RGBA8 画布，最大 640 × 360。
+---@param width integer
+---@param height integer
+---@return phos.Canvas
+function phos.gfx.canvas(width, height) end
+
+---@param path string 包内 PNG 路径
+---@return phos.Canvas|nil
+function phos.gfx.png(path) end
+
+---@param width number
+---@param height number
+---@return phos.Camera
+function phos.gfx.camera(width, height) end
+
+---@param time number 非负秒数
+---@param fps number
+---@param count integer
+---@param loop? boolean 默认循环
+---@return integer index 从 1 开始
+---@return boolean finished
+function phos.gfx.frame(time, fps, count, loop) end
+
+---@class phos.math
+phos.math = {}
+
+---@param x number
+---@param lo number
+---@param hi number
+---@return number
+function phos.math.clamp(x, lo, hi) end
+
+---@param a number
+---@param b number
+---@param t number
+---@return number
+function phos.math.lerp(a, b, t) end
+
+---@param lo number
+---@param hi number
+---@param value number
+---@return number
+function phos.math.smoothstep(lo, hi, value) end
+
+---@param x number
+---@param y number
+---@param u number
+---@param v number
+---@return number
+function phos.math.distance(x, y, u, v) end
+
+---@param x number
+---@param y number
+---@return number, number
+function phos.math.normalize(x, y) end
+
+---@param x number
+---@param y number
+---@param radians number
+---@return number, number
+function phos.math.rotate(x, y, radians) end
+
+---@param x number
+---@param y number
+---@param z number 正深度
+---@param focal number 焦距
+---@param cx number
+---@param cy number
+---@return number, number, number
+function phos.math.project(x, y, z, focal, cx, cy) end
+
+---@class phos.Grid
+---@field blocked fun(self: phos.Grid, x: integer, y: integer): boolean 越界视作墙
+---@field cast fun(self: phos.Grid, x: number, y: number, dx: number, dy: number): boolean, number, integer, integer, integer, integer 命中、比例、法线、格坐标
+
+---@class phos.collision
+phos.collision = {}
+
+---@param rows string[] 等宽 ASCII 行
+---@param solid? string 墙字符，默认 #
+---@return phos.Grid
+function phos.collision.grid(rows, solid) end
+
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param x2 number
+---@param y2 number
+---@param w2 number
+---@param h2 number
+---@return boolean
+function phos.collision.boxes(x, y, w, h, x2, y2, w2, h2) end
+
+---@param x number
+---@param y number
+---@param r number
+---@param x2 number
+---@param y2 number
+---@param r2 number
+---@return boolean
+function phos.collision.circles(x, y, r, x2, y2, r2) end
+
+---@param x number
+---@param y number
+---@param dx number
+---@param dy number
+---@param left number
+---@param top number
+---@param width number
+---@param height number
+---@return boolean hit
+---@return number t
+---@return integer nx
+---@return integer ny
+function phos.collision.segment_box(x, y, dx, dy, left, top, width, height) end
 
 ---位掩码 → 象限字形（1 左上 / 2 右上 / 4 左下 / 8 右下，0 = 空格、15 = 整格）。
 ---给"已经算好四个子位"的绘制用（地形、地图）：`put` 一次画完一格，比逐子位 plot 省。
@@ -365,20 +518,80 @@ function phos.ui.sprite(x, y, rows, colors, step, brightness, solid) end
 ---@return integer index, string action "none"|"confirm"|"cancel"
 function phos.ui.nav(count, current) end
 
----声明式界面：提交一棵元素树，引擎负责布局/焦点/绘制，返回本帧事件数组。
----在 draw() 里调用（它直接写当前帧画面）；事件只在本帧有效，通常在下一帧 update 里处理。
----同一帧多次 render 时，只有负责输入的那次传 input=true，其余 input=false 只画。
----
----顶层字段：kind/id/children/surface（content|panel|playfield）/rect={x,y,w,h}/
----  screen（状态命名空间，缺省 "cart"）/input（boolean，缺省 true）
----元素字段：text/value/items/title/width/height/min_w/min_h/max_w/max_h/grow/gap/
----  padding/margin（数字或 {x,y} 或 {l,t,r,b}）/align_h/align_v/opaque/bg/fg/border/
----  dim/accent/danger/scale/overflow/lines/indent/text_gap/label_w/ratio/enabled/
----  absolute/x/y/filter/max_chars/checked/disabled
----颜色可写 {r,g,b} 或色板名（"green"/"dark_gray"…）。
----事件 index 为 1 基（与 items 数组一致）。
----@param spec table 元素树
----@return table[] events 每项 { kind="activated"|"changed"|"submitted"|"cancelled", id, index?, delta?, confirm?, checked?, text? }
+---@alias phos.Align "start"|"center"|"end"|"stretch"
+---@alias phos.Insets integer|{x:integer,y:integer}|{l:integer,t:integer,r:integer,b:integer}
+
+---@class phos.Element
+---@field kind? "column"|"row"|"box"|"text"|"divider"|"spacer"|"list"|"stat"|"option"|"checkbox"|"field"|"bar"|"button"|"hint"|"table"|"grid"|"scroll"
+---@field children? phos.Element[]
+---@field bindings? string[][] hint 的虚拟键与说明对，优先于 items（API 10）
+---@field items? string[]
+---@field columns? string[]
+---@field rows? string[][]
+---@field widths? integer[]
+---@field col_align? phos.Align[]
+---@field disabled? integer[]|boolean[]
+---@field border? "none"|"single"|"double"
+---@field overflow? "ellipsis"|"clip"|"wrap"
+---@field filter? "printable"|"ascii"|"digits"|"hex"|"letters"|"any"
+---@field ratio? number
+---@field width? integer
+---@field height? integer
+---@field min_w? integer
+---@field min_h? integer
+---@field max_w? integer
+---@field max_h? integer
+---@field grow? integer
+---@field gap? integer
+---@field cols? integer
+---@field scroll? integer
+---@field scroll_x? integer
+---@field scale? integer
+---@field lines? integer
+---@field indent? integer
+---@field text_gap? integer
+---@field label_w? integer
+---@field max_chars? integer
+---@field x? integer
+---@field y? integer
+---@field scrollbar? boolean
+---@field opaque? boolean
+---@field dim? boolean
+---@field accent? boolean
+---@field danger? boolean
+---@field enabled? boolean
+---@field checked? boolean
+---@field absolute? boolean
+---@field id? string
+---@field title? string
+---@field text? string
+---@field value? string
+---@field align_h? phos.Align
+---@field align_v? phos.Align
+---@field padding? phos.Insets
+---@field margin? phos.Insets
+---@field bg? phos.Color|string|integer[]
+---@field fg? phos.Color|string|integer[]
+
+---@class phos.UIScreen: phos.Element
+---@field surface? "content"|"panel"|"playfield"
+---@field rect? {x:integer,y:integer,w:integer,h:integer}
+---@field screen? string 状态命名空间
+---@field input? boolean 同一帧只有一个界面应消费输入
+---@field [integer] phos.Element
+
+---@class phos.UIEvent
+---@field kind "activated"|"changed"|"submitted"|"cancelled"
+---@field id string
+---@field index? integer 从 1 开始
+---@field delta? integer
+---@field confirm? boolean
+---@field checked? boolean
+---@field text? string
+
+---在 draw() 提交元素树，下一帧 update() 消费事件。
+---@param spec phos.UIScreen
+---@return phos.UIEvent[] events
 function phos.ui.render(spec) end
 
 ---当前焦点控件的 id（agent/自测读界面状态用；无控件时为空串）
@@ -489,6 +702,7 @@ function phos.audio.paused(pause) end
 ---@field wave string|nil "sine"|"square"|"triangle"|"saw"|"noise"
 ---@field freq number|nil 起始频率 Hz
 ---@field sweep number|nil 扫频终点 Hz
+---@field pan number|nil 左右声像 -1..1（API 10）
 ---@field dur number|nil 总时长（秒）
 ---@field volume number|nil 0~1
 ---@field attack number|nil
@@ -528,7 +742,7 @@ function phos.audio.stop_all() end
 function phos.audio.sample(path) end
 
 ---@param handle integer
----@param opts table|nil { volume = number, loop = boolean, priority = integer }
+---@param opts table|nil { volume = number, loop = boolean, priority = integer, pan = number, pitch = number }
 function phos.audio.play_sample(handle, opts) end
 
 ---@param handle integer

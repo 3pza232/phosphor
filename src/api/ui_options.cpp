@@ -1,4 +1,5 @@
 #include "api/ui_options.hpp"
+#include "api/semantic_colors.hpp"
 
 #include "api/host_api.hpp"
 #include "api/lua_value.hpp"
@@ -35,6 +36,8 @@ Color parse_color(const sol::object& object, Color fallback, const Palette* pale
         const std::string name = object.as<std::string>();
         for (size_t i = 0; i < kPaletteSlots; ++i)
             if (name == kPaletteSlotNames[i]) return palette->slots[i];
+        for (const auto& [key, value] : semantic_colors(*palette))
+            if (name == key) return value;
         return fallback;
     }
     return read_color(object, fallback);
