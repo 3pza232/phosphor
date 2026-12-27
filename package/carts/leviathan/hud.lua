@@ -12,15 +12,15 @@ local function title(v, best)
   p:rect(218, 27, 164, 171, C.black, 0.91)
   p:rect(218, 27, 36, 2, C.cyan)
   p:rect(255, 27, 9, 2, C.cyan, 0.5)
-  t:print(46, 8, "PELAGIC  /  09", C.orange)
-  t:print(46, 11, tr("潮 骸", "TIDEWORN"), C.white, nil, 3)
-  t:print(46, 16, "T I D E W O R N", C.cyan)
+  t:print(46, 8, tr("西港", "WEST BAY"), C.orange)
+  t:print(46, 11, tr("怪兽上岸", "LANDFALL"), C.white, nil, 3)
+  t:print(46, 16, tr("L A N D F A L L", "FIND YOUR CALF"), C.cyan)
   p:rect(230, 93, 136, 1, C.dark_gray)
-  t:print(46, 21, tr("海床沉寂了九千年。", "Nine millennia undersea."), C.white)
-  t:print(46, 24, tr("今夜，三座城在用幼兽的", "Three cities broadcast"), C.gray)
-  t:print(46, 26, tr("哭声引你上岸。", "the cry of your young."), C.gray)
-  t:print(46, 29, tr("摧毁声呐塔，找出声源。", "Break the sonar network."), C.orange)
-  local start = button("a") .. tr("  苏醒", "  AWAKEN")
+  t:print(46, 21, tr("一声短哨把你吵醒了。", "A whistle wakes you."), C.white)
+  t:print(46, 24, tr("小家伙肚子饿的时候，", "Your calf makes that sound"), C.gray)
+  t:print(46, 26, tr("总爱这么叫。", "when it wants food."), C.gray)
+  t:print(46, 29, tr("可这回，声音是从塔里来的。", "It came from that tower."), C.orange)
+  local start = button("a") .. tr("  上岸", "  PLAY")
   t:print(46, 34, start, C.cyan, nil, phos.text.width(start) <= 14 and 2 or 1)
   t:print(46, 38, string.format("RECORD  %07d", best), C.gray)
 end
@@ -69,14 +69,14 @@ local function info(v, g)
     p:rect(40, y * 5, math.floor(value / limit * 60), 4, ink)
     t:print(21, y, tostring(value), C.white)
   end
-  gauge(2, tr("体魄", "HP"), g.hp, g.max, g.hp < 35 and C.red or C.cyan)
-  gauge(4, tr("潮能", "SURF"), g.power, 100, C.yellow)
+  gauge(2, tr("生命", "HP"), g.hp, g.max, g.hp < 35 and C.red or C.cyan)
+  gauge(4, tr("能量", "EN"), g.power, 100, C.yellow)
   p:rect(40 + math.floor(60 * Game.cost / 100), 19, 1, 6, C.white)
   t:print(3, 6, string.format("%07d   x%d", g.score, math.min(5, math.max(1, g.combo))), C.white)
   radar(p, g)
   local b, dist = Game.nearest(g)
   if b then
-    local name = b.kind == "heart" and tr("母巢核心", "CORE") or tr("声呐塔", "SONAR")
+    local name = b.kind == "heart" and tr("控制中心", "CORE") or tr("声呐塔", "SONAR")
     local angle = math.atan(b.x - g.x, b.z - g.z) - g.yaw
     local dir = math.cos(angle) > 0.985 and "  " or math.sin(angle) > 0 and " >" or "< "
     local text = string.format(
@@ -107,7 +107,7 @@ local function info(v, g)
   end
   if g.intercept > 0 then
     p:rect(123, 45, 154, 10, C.black, 0.9)
-    center(v, 9, tr("拦截成功   +800   潮能 +30", "INTERCEPT   +800   SURF +30"), C.cyan)
+    center(v, 9, tr("拦截成功   +800   能量 +30", "INTERCEPT   +800   EN +30"), C.cyan)
   elseif g.jet and g.jet.t < 2.25 then
     p:rect(123, 45, 154, 10, C.black, 0.9)
     center(v, 9, tr("截击机   吐息击落或冲撞", "DIVE   BEAM OR RAM"), C.yellow)
@@ -119,15 +119,15 @@ local function info(v, g)
     p:rect(98, 180, 204, 12, C.black, 0.85)
     local messages = {
       tr("穿过港区，摧毁橙色声呐塔", "Cross the docks. Smash the orange tower."),
-      tr("双塔封锁前路，侧转躲开齐射", "Twin towers. Turn to dodge salvos."),
-      tr("先摧毁两座塔，解除核心护盾", "Break both towers to expose the core."),
+      tr("两座塔会同时开火，转向躲开", "Twin towers. Turn to dodge salvos."),
+      tr("先拆掉两座塔，才能打掉护盾", "Break both towers to expose the core."),
     }
     center(v, 37, messages[g.stage], C.white)
   end
   p:rect(0, 202, 400, 23, C.black, 0.93)
   p:rect(0, 202, 400, 1, C.dark_gray)
   local function hint(x, k, name, c) t:print(x, 42, phos.text.fit(button(k) .. " " .. name, 12), c) end
-  hint(2, "a", tr("连爪", "CLAW"), C.white)
+  hint(2, "a", tr("爪击", "CLAW"), C.white)
   hint(
     15,
     "x",
@@ -144,7 +144,7 @@ local function info(v, g)
       key("up")
         .. "/"
         .. key("down")
-        .. tr(" 移动   摧毁回能   吐息耗能 60   ", " MOVE   BREAK TO CHARGE   BEAM 60   ")
+        .. tr(" 移动   摧毁回能   吐息消耗 60   ", " MOVE   BREAK TO CHARGE   BEAM 60   ")
         .. button("start")
         .. tr(" 暂停", " PAUSE"),
       78
@@ -160,7 +160,7 @@ end
 
 function Hud.pause(v)
   panel(v)
-  center(v, 14, tr("潮声暂停", "PAUSED"), C.cyan, 2)
+  center(v, 14, tr("游戏暂停", "PAUSED"), C.cyan, 2)
   center(
     v,
     20,
@@ -177,7 +177,7 @@ function Hud.pause(v)
     v,
     26,
     tr(
-      "摧毁建筑恢复体魄，四秒内连毁提高得分",
+      "拆楼能回血，四秒内连续拆楼有加分",
       "Demolition heals. Chain hits within 4s for score."
     ),
     C.gray
@@ -190,18 +190,18 @@ function Hud.draw(v, g, best)
   if g.mode == "play" or g.mode == "clear" then return info(v, g) end
   panel(v)
   if g.mode == "evolve" then
-    center(v, 14, tr("蜕 变", "EVOLVE"), C.cyan, 2)
+    center(v, 14, tr("选择升级", "EVOLVE"), C.cyan, 2)
     center(
       v,
       19,
       g.stage == 1
           and tr(
-            "岸上的哭声停了。海峡对面，又响起两声。",
-            "Silence here. Two calls across the strait."
+            "塔里只有一台播放器。对岸又响起了哨声。",
+            "A recording. Another whistle comes from across the bay."
           )
         or tr(
-          "声呐只是诱饵。最后的心跳来自母巢。",
-          "Decoys. One heartbeat remains inside the core."
+          "两座塔放的都是录音。海湾尽头有只铁笼。",
+          "More recordings. You spot a cage beyond the towers."
         ),
       C.white
     )
@@ -211,43 +211,49 @@ function Hud.draw(v, g, best)
       key("left")
         .. "/"
         .. key("right")
-        .. tr(" 选择    两项均恢复 25 体魄", "    Both restore 25 HP"),
+        .. tr(" 选择    两项均恢复 25 生命", "    Both restore 25 HP"),
       C.gray
     )
     v.text:print(18, g.choice == 1 and 26 or 28, ">", C.cyan)
     center(
       v,
       26,
-      tr("甲壳   体魄上限 +40", "CARAPACE    +40 MAX HP"),
+      tr("甲壳   生命上限 +40", "CARAPACE    +40 MAX HP"),
       g.choice == 1 and C.cyan or C.gray
     )
     center(
       v,
       28,
-      tr("裂齿   基础伤害 +45%", "FANGS    +45% BASE DAMAGE"),
+      tr("利爪   基础伤害 +45%", "CLAWS    +45% BASE DAMAGE"),
       g.choice == 2 and C.cyan or C.gray
     )
-    center(v, 31, button("a") .. tr("  游向下一座城", "  CROSS THE STRAIT"), C.orange)
+    center(v, 31, button("a") .. tr("  前往下一区", "  CROSS THE STRAIT"), C.orange)
   else
     local won = g.mode == "won"
-    center(v, 14, won and tr("归 潮", "HOME TIDE") or tr("沉 没", "SUNK"), won and C.cyan or C.red, 2)
+    center(
+      v,
+      14,
+      won and tr("找到了", "REUNITED") or tr("挑战失败", "DEFEAT"),
+      won and C.cyan or C.red,
+      2
+    )
     center(
       v,
       19,
       won
           and tr(
-            "钢壳裂开。一只幼兽贴住你的鳞片。",
-            "Steel splits. A hatchling clings to your scales."
+            "笼门开了。小家伙扑过来，咬住了你的尾巴。",
+            "The cage opens. Your calf grabs your tail."
           )
-        or tr("声呐渐远。你又梦见那条海沟。", "Sonar fades. You dream of the trench again."),
+        or tr("岸上的炮火把你逼回了海里。", "The guns drove you back into the sea."),
       C.white
     )
     center(
       v,
       22,
-      won and tr("这一次，海沟里有两道回声。", "Two voices answer from the trench.")
+      won and tr("它又吹了声口哨。看来是真饿了。", "Another whistle. Time for lunch.")
         or tr(
-          "冲撞可以穿过炮击。撞碎街区补充潮能。",
+          "冲撞可以穿过炮击。撞碎街区补充能量。",
           "Dash through strikes. Crush blocks for energy."
         ),
       C.gray
@@ -258,7 +264,7 @@ function Hud.draw(v, g, best)
       string.format("SCORE %07d    RUINS %02d    CHAIN %02d", g.score, g.ruins, g.bestCombo),
       C.yellow
     )
-    center(v, 30, button("a") .. tr("  重新苏醒", "  AWAKEN AGAIN"), C.cyan)
+    center(v, 30, button("a") .. tr("  再来一局", "  RETRY"), C.cyan)
   end
 end
 return Hud

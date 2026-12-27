@@ -16,7 +16,7 @@ Items.CONSUMABLES = {
   { id = "ration", name = { zh = "干粮",     en = "RATIONS" },    glyph = "%", color = "orange", kind = "ration",
     desc = { zh = "恢复 6 点生命与 15 灯油。", en = "Restore 6 HP. +15 fuel." } },
   { id = "blink",  name = { zh = "闪现卷轴", en = "BLINK" },      glyph = "?", color = "cyan",   kind = "blink",
-    desc = { zh = "随机传送到本层他处（不落到怪物身上）。", en = "Blink to a random empty tile." } },
+    desc = { zh = "传送到本层随机空地。", en = "Blink to a random empty tile." } },
   { id = "shock",  name = { zh = "冲击卷轴", en = "SHOCKWAVE" },  glyph = "?", color = "orange", kind = "shock",
     desc = { zh = "对视野内所有怪物造成 10 点伤害。", en = "Hit every visible foe for 10." } },
   { id = "map",    name = { zh = "探图卷轴", en = "MAPPING" },    glyph = "?", color = "white",  kind = "map",
@@ -32,13 +32,13 @@ Items.WEIGHTS = { oil = 30, potion = 30, ration = 15, blink = 8, shock = 8, map 
 -- desc 供信息窗展示"用途"；加成与适用深度由 bonus / depth 字段派生，不重复写进文案。
 Items.EQUIPMENT = {
   { id = "dagger",     kind = "weapon", name = { zh = "匕首",   en = "DAGGER" },     glyph = "/", color = "white", bonus = 2,  depth = 1,
-    desc = { zh = "轻便短刃，前期自保的起步武器。", en = "A light blade for defence." } },
+    desc = { zh = "短柄小刀，握把上缠着布。", en = "A light blade for defence." } },
   { id = "shortsword", kind = "weapon", name = { zh = "短剑",   en = "SHORTSWORD" }, glyph = "/", color = "white", bonus = 4,  depth = 3,
-    desc = { zh = "均衡的进阶武器。", en = "A balanced blade." } },
+    desc = { zh = "比匕首长一掌。", en = "A balanced blade." } },
   { id = "warhammer",  kind = "weapon", name = { zh = "战锤",   en = "WARHAMMER" },  glyph = "/", color = "white", bonus = 7,  depth = 5,
-    desc = { zh = "沉重而凶猛的破甲利器。", en = "A heavy, brutal crusher." } },
+    desc = { zh = "双手才能抡起来的铁锤。", en = "A two-handed hammer." } },
   { id = "runeblade",  kind = "weapon", name = { zh = "符文剑", en = "RUNE BLADE" }, glyph = "/", color = "white", bonus = 10, depth = 8,
-    desc = { zh = "刻满符文的顶级利刃。", en = "A top-tier blade carved with runes." } },
+    desc = { zh = "剑脊上刻着一排小字。", en = "Small runes line the spine." } },
   { id = "leather",    kind = "armor",  name = { zh = "皮甲",   en = "LEATHER" },    glyph = "[", color = "gray",  bonus = 1,  depth = 1,
     desc = { zh = "轻软的基础护甲。", en = "Light, basic protection." } },
   { id = "chain",      kind = "armor",  name = { zh = "锁甲",   en = "CHAINMAIL" },  glyph = "[", color = "gray",  bonus = 3,  depth = 3,
@@ -46,12 +46,12 @@ Items.EQUIPMENT = {
   { id = "plate",      kind = "armor",  name = { zh = "板甲",   en = "PLATE" },      glyph = "[", color = "gray",  bonus = 5,  depth = 6,
     desc = { zh = "厚重的全身板甲。", en = "Heavy full-body plate." } },
   { id = "aegis",      kind = "armor",  name = { zh = "神盾",   en = "AEGIS" },      glyph = "[", color = "gray",  bonus = 8,  depth = 8,
-    desc = { zh = "传说中的顶级护甲。", en = "Legendary top-tier protection." } },
+    desc = { zh = "盾面凹了几处，背带还很结实。", en = "Dented front, sturdy straps." } },
 }
 
 -- 胜负道具：拾取即通关（§9.4）。闪烁由绘制层按 turn 做，不在这里。
 Items.HEART = { id = "heart", name = { zh = "磷之心", en = "PHOSPHOR HEART" }, glyph = "*", color = "yellow",
-  desc = { zh = "地牢深处的胜负之物，拾取即通关。", en = "The prize of the dungeon; taking it wins the run." } }
+  desc = { zh = "拿到它就能通关。", en = "Pick it up to win." } }
 
 local by_id = {}
 for _, s in ipairs(Items.CONSUMABLES) do by_id[s.id] = s end

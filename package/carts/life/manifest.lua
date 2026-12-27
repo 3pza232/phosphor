@@ -18,7 +18,7 @@ return {
   version = "1.0.0",
   author = "PZA",
   desc = {
-    zh = "生命游戏：细胞自动机沙盒，画出图案看它自行演化。",
+    zh = "画几个点，看看它们会怎样生长。换一套规则，再试一次。",
     en = "Game of Life: a cellular-automaton sandbox - draw a pattern and watch it evolve.",
   },
   entry = "main.lua",

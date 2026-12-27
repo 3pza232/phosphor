@@ -20,7 +20,7 @@ return {
   author = "PZA",
   version = "0.3.0",
   desc = {
-    zh = "炮兵对战：轮流开炮，把对面的虫子轰进海里；人机、同机或局域网都能打。",
+    zh = "看准风向，把对手轰进海里。可以和电脑、身边的朋友或局域网玩家对战。",
     en = "Artillery duel: take turns firing to knock the other team into the sea - vs CPU, hot-seat, or LAN.",
   },
 

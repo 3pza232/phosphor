@@ -24,7 +24,7 @@ return function(r)
     for i = 1, 3 do
       Icons.draw(13 + (i - 1) * 20, 8, i, slot == i and y or dim, 1)
     end
-    center(6, T("左右选部位，上下选套系", "Left-right: slot    Up-down: set"), y)
+    center(6, T("左右选部位，上下选套装", "Left-right: slot    Up-down: set"), y)
     for i, item in ipairs(G.items) do
       put(18 + (i - 1) * 20, 9, label(item) .. (p.lock[i] == 1 and " [L]" or ""), slot == i and y or fg)
     end
@@ -48,7 +48,7 @@ return function(r)
         25,
         desc(A.traits[p.traits[id]])
           .. fmt(
-            T("    换装  生命%+d  攻击%+d  回灵%+.1f", "    Equip  HP%+d  ATK%+d  MP%+.1f"),
+            T("    换装  生命%+d  攻击%+d  回魔%+.1f", "    Equip  HP%+d  ATK%+d  MP%+.1f"),
             nh - hp,
             na - atk,
             nr - regen
@@ -56,7 +56,7 @@ return function(r)
         a
       )
     else
-      center(25, fmt(T("未收集   /   第 %d 关定向掉落", "Missing   /   Hunt stage %d"), id), dim)
+      center(25, fmt(T("未收集   /   第 %d 关掉落", "Missing   /   Hunt stage %d"), id), dim)
     end
     local family = A.sets[set]
     if have then
@@ -64,7 +64,7 @@ return function(r)
       center(
         27,
         fmt(
-          T("换装后   赤锋 %d   玄潮 %d   岩骨 %d", "After equip   Ember %d   Tide %d   Stone %d"),
+          T("换装后   强攻 %d   回魔 %d   重甲 %d", "After equip   Assault %d   Focus %d   Armor %d"),
           after[1],
           after[2],
           after[3]
@@ -80,7 +80,7 @@ return function(r)
     center(
       31,
       T(
-        "* 已穿戴   [L] 锁定套系   同套升级保留词缀",
+        "* 已穿戴   [L] 锁定套装   同套升级保留属性",
         "* Equipped   [L] Set locked   Upgrades keep traits"
       ),
       dim
@@ -89,9 +89,9 @@ return function(r)
       key("a")
         .. T("穿戴锁定  ", "Equip+lock  ")
         .. key("x")
-        .. T("自动择优  ", "Auto  ")
+        .. T("自动选择  ", "Auto  ")
         .. key("z")
-        .. T("洗炼 6 矿  ", "Roll 6 ore  ")
+        .. T("重抽 6 矿  ", "Roll 6 ore  ")
         .. key("b")
         .. T("返回", "Back")
     )
@@ -102,7 +102,7 @@ return function(r)
     local function icon(n) return n + (skill and 3 or relic and 7 or 0) end
     page(
       r,
-      skill and T("传习堂", "SKILLS") or relic and T("法宝炉", "RELICS") or T("海火铸坊", "FORGE")
+      skill and T("技能升级", "SKILLS") or relic and T("饰品制作", "RELICS") or T("装备强化", "FORGE")
     )
     section(2, 7, 32, T("上下选择", "SELECT"))
     section(37, 7, 41, T("详情", "DETAILS"))
@@ -119,11 +119,11 @@ return function(r)
         gauge(23, row + 3, 9, p.skill[n] / 10, a)
       elseif relic then
         status = p.worn == n and T("佩戴中", "Active")
-          or p.relic[n] == 2 and T("已制成", "Owned")
-          or p.relic[n] == 1 and T("已有制作书", "Plan learned")
+          or p.relic[n] == 2 and T("已制作", "Owned")
+          or p.relic[n] == 1 and T("已有配方", "Plan learned")
           or fmt(T("第 %02d 关掉落", "Stage %02d"), n * 3)
       else
-        status = fmt(T("品阶 %d   锻造 +%d", "Tier %d   Forge +%d"), p.gear[n], p.forge[n])
+        status = fmt(T("等级 %d   强化 +%d", "Tier %d   Forge +%d"), p.gear[n], p.forge[n])
       end
       put(10, row + 3, status, relic and p.worn == n and a or dim, b)
     end
@@ -152,10 +152,10 @@ return function(r)
         38,
         20,
         ({
-          T("双向剑气基础伤害", "Base wave damage"),
+          T("双向刀气基础伤害", "Base wave damage"),
           T("恢复最大生命", "Restore max HP"),
           T("挥击间隔", "Slash interval"),
-          T("影步冷却", "Dash cooldown"),
+          T("闪避冷却", "Dash cooldown"),
         })[i]
       )
       put(38, 23, effect(n) .. (n < 10 and "  >  " .. effect(n + 1) or ""), a)
@@ -169,10 +169,10 @@ return function(r)
         or T("制作并佩戴", "Craft + equip")
       put(50, 15, T("限佩戴一件", "One active"), dim)
       put(38, 20, T(item[3], item[4]), a)
-      put(38, 24, fmt(T("制作书   第 %02d 关", "Plan: stage %02d"), i * 3))
+      put(38, 24, fmt(T("配方   第 %02d 关", "Plan: stage %02d"), i * 3))
       if not owned then
         put(38, 27, T("消耗  12 矿砂  4 炉心", "Cost: 12 ore / 4 cores"), dim)
-        reason = p.relic[i] == 0 and T("尚缺制作书", "Plan required") or missing(12, 4)
+        reason = p.relic[i] == 0 and T("尚缺配方", "Plan required") or missing(12, 4)
       end
     else
       local ore, core = G.cost(p, i)
@@ -183,14 +183,14 @@ return function(r)
         ({
           T("基础攻击 +4", "Base ATK +4"),
           T("基础生命 +14", "Base HP +14"),
-          T("回灵 +1.2/s", "MP +1.2/s"),
+          T("回魔 +1.2/s", "MP +1.2/s"),
         })[i]
       )
       put(
         38,
         23,
         fmt(
-          T("铸谱  %02d / %02d / %02d / %02d", "Plans  %02d / %02d / %02d / %02d"),
+          T("图纸  %02d / %02d / %02d / %02d", "Plans  %02d / %02d / %02d / %02d"),
           i,
           i + 3,
           i + 6,
@@ -199,7 +199,7 @@ return function(r)
         dim
       )
       put(38, 27, fmt(T("消耗  %d 矿砂  %d 炉心", "Cost: %d ore / %d cores"), ore, core))
-      reason = p.book[i] == 0 and T("尚缺铸谱", "Plan required") or missing(ore, core)
+      reason = p.book[i] == 0 and T("尚缺图纸", "Plan required") or missing(ore, core)
     end
     put(38, 31, reason or T("已就绪", "READY"), reason and d or a)
     dock(

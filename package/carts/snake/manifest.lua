@@ -18,7 +18,7 @@ return {
   author = "PZA",
   version = "1.1.0",
   desc = {
-    zh = "贪吃蛇：控制蛇吃豆成长，别撞墙、别咬到自己；最高分自动存档。",
+    zh = "吃一颗豆，长一截。小心墙，也小心自己的尾巴。",
     en = "Snake: eat and grow without hitting the wall or yourself; your best score is saved.",
   },
   entry = "main.lua",

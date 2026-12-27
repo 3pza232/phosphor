@@ -1,4 +1,4 @@
-"""Drive TIDEWORN through all three districts using only controller input."""
+"""Drive LANDFALL through all three districts using only controller input."""
 
 import math
 from pathlib import Path
@@ -106,4 +106,4 @@ if __name__ == "__main__":
         extra=("--seed", "1", "--save-dir", tmp, "--recent", str(Path(tmp) / "recent.txt")),
     ) as host:
         campaign(host)
-    print("TIDEWORN OK")
+    print("LANDFALL OK")

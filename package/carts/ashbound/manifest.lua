@@ -19,10 +19,10 @@ return {
   author = "PHOSPHOR",
   save = true,
   phos_api = 10,
-  name = { zh = "烬海行者", en = "ASHBOUND" },
+  name = { zh = "海岛铁匠", en = "ISLAND SMITH" },
   desc = {
-    zh = "穿过十二座灰烬关隘，猎取铸谱，重燃海上熔炉。",
-    en = "Hunt relics, forge gear and rekindle the sea furnace.",
+    zh = "从盐滩打到老炉厂。带上矿砂和图纸，回营强化装备。",
+    en = "Fight through 12 stages. Bring ore and plans back to the forge.",
   },
   icon = {
     ".....y.....",

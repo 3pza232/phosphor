@@ -18,7 +18,7 @@ return {
   version = "1.0.0",
   author = "PZA",
   desc = {
-    zh = "打砖块：移动挡板反弹小球，清空砖墙，别让球掉下去。",
+    zh = "接住小球，打掉整面砖墙。蓄满能量后可以一次打穿好几层。",
     en = "Breakout: move the paddle to bounce the ball and clear the wall without dropping it.",
   },
   entry = "main.lua",

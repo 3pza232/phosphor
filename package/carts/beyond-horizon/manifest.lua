@@ -20,8 +20,8 @@ return {
   author = "PHOSPHOR",
   version = "1.1.1",
   desc = {
-    zh = "十八分钟后长望站坠入黑洞。修复天线，找回十二个从撤离名单上消失的孩子。",
-    en = "Eighteen minutes to impact. Restore the antenna and find twelve missing children aboard Longview.",
+    zh = "撤离名单上，十二个孩子都已登船。为什么冷冻泵还在转？",
+    en = "Twelve children are listed as evacuated. Why are the cryopumps still running?",
   },
 
   save = true,

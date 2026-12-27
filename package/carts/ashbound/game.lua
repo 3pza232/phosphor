@@ -3,26 +3,26 @@ local G = {}
 G.maps = {
   { "盐滩", "Salt Flats" },
   { "旧渡口", "Ferry" },
-  { "沉钟寺", "Bell Shrine" },
-  { "芦火泽", "Reedfire" },
-  { "风车阵", "Windmills" },
-  { "断桥关", "Broken Span" },
-  { "冻潮湾", "Ice Bay" },
-  { "骨灯塔", "Bone Beacon" },
-  { "鲸落庭", "Whalefall" },
-  { "熔沙河", "Cinder Run" },
-  { "焚星台", "Star Pyre" },
-  { "海心炉", "Sea Furnace" },
+  { "山腰寺", "Bell Shrine" },
+  { "芦苇荡", "Reeds" },
+  { "风车坡", "Windmills" },
+  { "断桥", "Broken Span" },
+  { "冰湾", "Ice Bay" },
+  { "旧灯塔", "Lighthouse" },
+  { "搁浅湾", "Shipwreck Bay" },
+  { "黑沙河", "Black Sand" },
+  { "窑场", "Kilns" },
+  { "老炉厂", "Old Foundry" },
 }
-G.items = { { "潮刃", "Tideblade" }, { "鳞甲", "Scale Mail" }, { "魂灯", "Soul Lamp" } }
-G.skills = { { "裂浪", "Wave" }, { "归火", "Mend" }, { "连斩", "Combo" }, { "影步", "Dash" } }
+G.items = { { "长刀", "Sword" }, { "鳞甲", "Scale Mail" }, { "提灯", "Lantern" } }
+G.skills = { { "刀气", "Wave" }, { "治疗", "Mend" }, { "连斩", "Combo" }, { "闪避", "Dash" } }
 G.relics = {
-  { "饮潮铃", "Tide Bell", "每次近战命中回复 3% 生命", "Slash hits restore 3% HP" },
-  { "风眼印", "Gale Seal", "裂浪仅耗 14 灵", "Wave costs only 14 MP" },
-  { "鲸骨符", "Whale Bone", "受到伤害减半", "Halves incoming damage" },
-  { "熔星冠", "Star Crown", "攻击翻倍，生命上限减半", "Double attack, half HP" },
+  { "铜铃", "Brass Bell", "每次近战命中回复 3% 生命", "Slash hits restore 3% HP" },
+  { "磨刀石", "Whetstone", "刀气仅耗 14 魔力", "Wave costs only 14 MP" },
+  { "骨盾", "Bone Shield", "受到伤害减半", "Halves incoming damage" },
+  { "铁面具", "Iron Mask", "攻击翻倍，生命上限减半", "Double attack, half HP" },
 }
--- 战斗和传习堂共用同一组基础倍率与冷却时间。
+-- 战斗和技能升级共用同一组基础倍率与冷却时间。
 G.breakLimit = 3
 G.waveCD, G.healCD, G.healCost = 0.55, 6, 40
 G.skillValue = {

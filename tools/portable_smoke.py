@@ -54,12 +54,13 @@ def main() -> int:
     elsewhere = SCRATCH / "empty-cwd"
     elsewhere.mkdir(parents=True)
     config = (SCRATCH / "config.json").resolve()
-    saves = (SCRATCH / "saves").resolve()
+    profile = ["--config", str(config), "--save-dir", str((SCRATCH / "saves").resolve()),
+               "--recent", str((SCRATCH / "recent.txt").resolve())]
     try:
         print("  -- 运行模式（CWD 不是内容根）--")
         run = subprocess.run(
             [str(exe), "--headless", "--frames", "130", "--dump-screen",
-             "--config", str(config), "--save-dir", str(saves)],
+             *profile],
             cwd=str(elsewhere), capture_output=True, text=True, encoding="utf-8", check=False)
         checks.check(run.returncode == 0, f"从外部目录启动成功（exit {run.returncode}）")
         checks.check("P-01" in run.stdout and "正在校准信号" in run.stdout, "像素开机包与文字层可见")
@@ -67,10 +68,10 @@ def main() -> int:
 
         shelf = subprocess.run(
             [str(exe), "--headless", "--frames", "264", "--dump-screen",
-             "--config", str(config), "--save-dir", str(saves)],
+             *profile],
             cwd=elsewhere, capture_output=True, text=True, encoding="utf-8", check=False)
         checks.check(shelf.returncode == 0 and "ARCHIVE" in shelf.stdout
-                     and "烬海行者" in shelf.stdout, "从外部目录打开像素卡带架")
+                     and "海岛铁匠" in shelf.stdout, "从外部目录打开像素卡带架")
 
         print("  -- DevKit（从外部目录找 devkit/）--")
         api = subprocess.run([str(exe), "--check-api"], cwd=str(elsewhere),
@@ -80,7 +81,7 @@ def main() -> int:
         print("  -- --root 显式覆盖 --")
         forced = subprocess.run(
             [str(exe), "--headless", "--frames", "4", "--dump-screen", "--root", str(build),
-             "--config", str(config), "--save-dir", str(saves)],
+             *profile],
             cwd=str(elsewhere), capture_output=True, text=True, encoding="utf-8", check=False)
         checks.check(forced.returncode == 0, f"--root 指定内容根可用（exit {forced.returncode}）")
     finally:

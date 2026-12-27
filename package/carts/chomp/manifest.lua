@@ -18,7 +18,7 @@ return {
   author = "PZA",
   version = "1.0.0",
   desc = {
-    zh = "吃豆人：吃掉迷宫里的豆子，躲开幽灵；吃下能量豆就能反过来吃幽灵。",
+    zh = "吃光迷宫里的豆子。吃到能量豆，就轮到你追幽灵了。",
     en = "Pac-Man: eat the dots, dodge the ghosts, and turn the tables with a power pellet.",
   },
   entry = "main.lua",

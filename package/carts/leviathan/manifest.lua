@@ -1,14 +1,14 @@
 return {
   id = "leviathan",
-  name = { zh = "潮骸", en = "TIDEWORN" },
+  name = { zh = "怪兽上岸", en = "LANDFALL" },
   entry = "main.lua",
   author = "PHOSPHOR",
   version = "1.0.0",
   phos_api = 12,
   save = true,
   desc = {
-    zh = "声呐唤醒了你。踏碎三座海城，寻回海沟里的最后一声回应。",
-    en = "Sonar woke you. Crush three island cities and trace the last call from the trench.",
+    zh = "小怪兽不见了。撞开沿街的楼房，去港口找它。",
+    en = "Your calf is missing. Smash through the waterfront to find it.",
   },
   colors = {
     black = { 13, 20, 34 },

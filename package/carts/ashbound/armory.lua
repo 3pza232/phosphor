@@ -1,13 +1,13 @@
 local A = {}
 A.sets = {
-  { "赤锋", "Ember", "攻击 +15%", "ATK +15%", "第三斩四倍伤害", "Third slash x4" },
-  { "玄潮", "Tide", "回灵 +4/s", "MP +4/s", "裂浪伤害 +50%", "Wave +50%" },
-  { "岩骨", "Stone", "生命 +25%", "HP +25%", "每波恢复 20% 生命", "Heal 20% per wave" },
+  { "强攻", "Assault", "攻击 +15%", "ATK +15%", "第三斩四倍伤害", "Third slash x4" },
+  { "回魔", "Focus", "回魔 +4/s", "MP +4/s", "刀气伤害 +50%", "Wave +50%" },
+  { "重甲", "Armor", "生命 +25%", "HP +25%", "每波恢复 20% 生命", "Heal 20% per wave" },
 }
 A.traits = {
   { "锐", "Edge", "攻击 +3", "ATK +3" },
   { "韧", "Vital", "生命 +18", "HP +18" },
-  { "泉", "Flow", "回灵 +1/s", "MP +1/s" },
+  { "泉", "Flow", "回魔 +1/s", "MP +1/s" },
 }
 function A.id(slot, set)
   return (set - 1) * 3 + slot
@@ -104,7 +104,7 @@ function A.store(p, r, random)
     r.ore = r.ore + r.quality
     return
   end
-  -- 同套升级继承洗炼词缀，锁定只限制跨套替换。
+  -- 同套升级继承重抽属性，锁定只限制跨套替换。
   if p.rack[id] == 0 then
     p.traits[id] = random(1, 3)
   end

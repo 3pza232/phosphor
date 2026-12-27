@@ -20,7 +20,7 @@ return {
   author = "PZA",
   version = "0.1.0",
   desc = {
-    zh = "回合制 Roguelike：提一盏会熄灭的磷灯，下潜十层地牢，避怪夺宝，取回磷之心。",
+    zh = "灯油有限。下到地牢第十层，找到磷之心。",
     en = "Turn-based roguelike: carry a dying lantern down ten floors, dodge monsters, grab loot, claim the Phosphor Heart.",
   },
 

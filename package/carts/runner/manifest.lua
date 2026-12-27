@@ -18,7 +18,7 @@ return {
   author = "PZA",
   version = "1.0.0",
   desc = {
-    zh = "跑酷：跳过仙人掌、躲开翼龙，速度越来越快。",
+    zh = "跳过仙人掌，低头躲开翼龙。跑得越远，速度越快。",
     en = "Endless runner: jump the cacti, duck the pterodactyls, and keep speeding up.",
   },
   entry = "main.lua",

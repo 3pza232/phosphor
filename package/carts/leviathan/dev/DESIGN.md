@@ -1,6 +1,6 @@
-# 潮骸
+# 怪兽上岸
 
-三段连续的第三人称破坏战。幼兽的哭声把玩家从海沟引上岸。第一座城只有一座声呐塔，第二座城有两座假信号源，第三座城用两座塔保护核心。最高分写入 record，每次新局从第一座城开始。
+三段连续的第三人称破坏战。幼兽的哨声把玩家从海沟引上岸。第一座城只有一座声呐塔，第二座城有两座假信号源，第三座城用两座塔保护控制中心。最高分写入 record，每次新局从第一座城开始。
 
 ## 模块边界
 
@@ -14,4 +14,4 @@
 
 ## 验收
 
-在 build 下运行 python ../tools/leviathan_smoke.py。脚本通过手柄动作通关，检查两种蜕变、核心解锁、失败重开与纪录重载。源码根下运行 lua tests/carts/leviathan.lua 复核受击、拦截与护盾的边界条件。调节镜头或贴图时对比同种子的 title、play、beam、city2、city3 和 core 截图。
+在 build 下运行 python ../tools/leviathan_smoke.py。脚本通过手柄动作通关，检查两种强化、控制中心解锁、失败重开与纪录重载。源码根下运行 lua tests/carts/leviathan.lua 复核受击、拦截与护盾的边界条件。调节镜头或贴图时对比同种子的 title、play、beam、city2、city3 和 core 截图。

@@ -572,13 +572,13 @@ function UI.title(cart, has_save)
   end
   local name = pick(cart.name)
   S.print(px + math.max(0, (pw - phos.text.width(name) * 3) // 2), py + 5, name, C.white, nil, 3)
-  local sub = pick({ zh = "十八分钟，十二个孩子，一艘返航船", en = "18 MINUTES   /   12 CHILDREN   /   ONE SHIP" })
+  local sub = pick({ zh = "长望站值班记录", en = "LONGVIEW DUTY LOG" })
   S.print(px + centered_x(pw, sub), py + 9, sub, C.cyan)
   local w, h = 40, 12
   return UI.menu("title", { x = px + (pw - w) // 2, y = py + 29, w = w, h = h },
     phos.lang.pick({ zh = "长望站", en = "LONGVIEW" }), {
-      { id = "title/rescue", label = phos.lang.pick({ zh = "回港窗口  /  新主线 · 自动续玩", en = "RETURN WINDOW / AUTO-RESUME" }) },
-      { id = "title/new", label = phos.lang.pick({ zh = "原篇  /  开始八章故事", en = "ARCHIVE / NEW STORY" }) },
+      { id = "title/rescue", label = phos.lang.pick({ zh = "回港窗口  /  救援任务 · 自动续玩", en = "RETURN WINDOW / AUTO-RESUME" }) },
+      { id = "title/new", label = phos.lang.pick({ zh = "原篇  /  从第一章开始", en = "ARCHIVE / NEW STORY" }) },
       { id = "title/load", label = phos.lang.pick({ zh = "原篇  /  读取进度", en = "ARCHIVE / LOAD" }) },
       { id = "title/settings", label = phos.lang.pick({ zh = "设置", en = "SETTINGS" }) },
       { id = "title/about", label = phos.lang.pick({ zh = "关于", en = "ABOUT" }) },

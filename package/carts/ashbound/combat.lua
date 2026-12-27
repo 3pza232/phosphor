@@ -228,7 +228,7 @@ local function projectiles(f, dt)
     if b.damage then
       for _, e in ipairs(f.foes) do
         if (old - e.x) * (b.x - e.x) <= 0 then
-          -- 封印守关者只抵御普通裂浪，弹反回击和破势窗口可以穿透。
+          -- 困难模式首领只抵御普通刀气，弹反回击和破防窗口可以穿透。
           local resist = e.ward and not e.broken and not b.reflected and not b.counter
           strike(e, resist and b.damage * 0.5 or b.damage, b.reflected and 2)
         end
@@ -271,7 +271,7 @@ local function enemies(f, dt)
         local ranged = e.kind == 2 or e.kind == 4 or e.kind == 6
         if e.wait <= 0 then
           if e.kind == 4 or e.kind == 6 then
-            -- 弩师的回射从另一侧逼近，焚海主则从两侧同时夹击。
+            -- 弩手的回射从另一侧逼近，炉厂老板则从两侧同时夹击。
             if e.enraged or e.kind == 6 then
               shoot(f, dir > 0 and 79 or 0, -dir * 14, nil)
             end

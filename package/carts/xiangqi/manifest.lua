@@ -18,7 +18,7 @@ return {
   author = "PZA",
   version = "1.0.0",
   desc = {
-    zh = "中国象棋：人机对弈，完整走法与将军判定；将死或困毙对方即胜。",
+    zh = "和电脑下一盘。可以执红或执黑，拿不准时能看提示。",
     en = "Chinese Chess (Xiangqi): full rules and check detection, play against the machine.",
   },
   entry = "main.lua",

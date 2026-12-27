@@ -54,7 +54,7 @@ local function write(i, p)
   return true
 end
 
--- 升级与换装写入失败时，回滚到上一次已确认的旅程。
+-- 升级与换装写入失败时，回滚到上一次已确认的进度。
 local function persist()
   if write(r.active, r.p) then
     return true
@@ -207,7 +207,7 @@ function update(dt)
         r.trial, r.mode = true, "fight"
         r.fight = F.new(r.p, r.stage, false, true)
       else
-        phos.ui.toast(T("集齐三枚刻印开启四王连战", "Earn three seals to unlock Boss Rush"))
+        phos.ui.toast(T("集齐三枚徽章开启首领连战", "Earn three badges to unlock Boss Rush"))
       end
     elseif key("m") then
       r.mode, r.index, r.family = "armory", 1, math.max(1, r.p.set[1])

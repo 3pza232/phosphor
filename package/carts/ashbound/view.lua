@@ -15,9 +15,9 @@ local bg, fg, dim, a, y, d = C.background, C.text, C.muted, C.accent, C.warning,
 local workshop = require("workshop")
 local battle = require("battle_hud")
 local prompts = {
-  clear = { "永久清除这份旅程？", "Permanently erase this journey?" },
-  copy = { "用当前旅程覆盖目标存档？", "Overwrite this slot with your current journey?" },
-  new = { "重开将覆盖原进度，确认？", "Replace this journey with a new one?" },
+  clear = { "永久删除这个存档？", "Delete this save permanently?" },
+  copy = { "用当前进度覆盖目标存档？", "Overwrite this slot with your current progress?" },
+  new = { "重开将覆盖原进度，确认？", "Overwrite this save and start over?" },
   retreat = { "放弃本次战斗？本场无收益。", "Abandon battle and forfeit rewards?" },
   cycle = {
     "进入下一轮？保留成长，重置关卡。",
@@ -37,10 +37,10 @@ return function(r)
   elseif m == "slots" then
     Art.sky(r.time, 1, 35)
     Art.hero(24, 32, 3, r.time)
-    title(3, 1, T("烬 海 行 者", "ASHBOUND"), y)
-    put(3, 3, T("ASHBOUND   /   重燃海心炉", "REKINDLE THE SEA FURNACE"), dim)
+    title(3, 1, T("海 岛 铁 匠", "ISLAND SMITH"), y)
+    put(3, 3, T("收集图纸，回营强化装备", "Find plans and upgrade gear at camp"), dim)
     box(43, 0, 37, 34, bg)
-    section(45, 2, 33, T("旅程档案", "VOYAGES"))
+    section(45, 2, 33, T("选择存档", "SAVE FILES"))
     for i = 1, 3 do
       local data = r.slots[i]
       local selected = i == r.slot
@@ -61,7 +61,7 @@ return function(r)
           48,
           row + 5,
           fmt(
-            T("第 %d 轮   刻印 %d/12", "Cycle %d   Seals %d/12"),
+            T("第 %d 轮   徽章 %d/12", "Cycle %d   Badges %d/12"),
             data.cycle + 1,
             G.sealCount(data)
           ),
@@ -73,7 +73,7 @@ return function(r)
         put(
           48,
           row + 4,
-          data and T("无法读取", "Unreadable") or T("+  新旅程", "+  New journey"),
+          data and T("无法读取", "Unreadable") or T("+  新存档", "+  New file"),
           data and d or fg,
           b
         )
@@ -114,11 +114,11 @@ return function(r)
       Art.sky(r.time, i, 34)
       Art.hero(24, 32, 2, r.time)
       box(43, 5, 37, 28, bg)
-      put(2, 1, fmt(T("旅程 %d  /  周目 %d", "SAVE %d  /  CYCLE %d"), r.active, p.cycle + 1), dim)
+      put(2, 1, fmt(T("存档 %d  /  周目 %d", "SAVE %d  /  CYCLE %d"), r.active, p.cycle + 1), dim)
       put(2, 3, fmt("LV.%02d   XP %d / %d", p.level, p.xp, G.need(p)), a)
       gauge(2, 4, 38, p.xp / G.need(p), a)
       put(45, 1, fmt(T("生命 %d    攻击 %d", "HP %d    ATK %d"), hp, atk))
-      put(45, 3, fmt(T("回灵 %.1f/s   刻印 %d/12", "MP %.1f/s   Seals %d/12"), regen, seals), dim)
+      put(45, 3, fmt(T("回魔 %.1f/s   徽章 %d/12", "MP %.1f/s   Badges %d/12"), regen, seals), dim)
       section(45, 6, 33, fmt(" %02d / 12 ", i))
       title(46, 8, label(G.maps[i]), y)
       local slot = (i - 1) % 3 + 1
@@ -132,29 +132,29 @@ return function(r)
         fg
       )
       if i % 3 == 0 and p.relic[i // 3] == 0 then
-        put(46, 14, T("制作书  ", "PLAN  ") .. label(G.relics[i // 3]), a)
+        put(46, 14, T("配方  ", "PLAN  ") .. label(G.relics[i // 3]), a)
       elseif p.book[slot] == 0 then
-        put(46, 14, T("可获得部位铸谱", "Forge plan available"), a)
+        put(46, 14, T("掉落装备图纸", "Forge plan available"), a)
       end
-      section(45, 17, 33, T("出征", "SORTIE"))
+      section(45, 17, 33, T("挑战", "SORTIE"))
       put(
         46,
         19,
-        key("y") .. (r.elite and T("封印试炼  x2", "Sealed hunt  x2") or T("普通模式", "Normal")),
+        key("y") .. (r.elite and T("困难模式", "Hard mode  x2") or T("普通模式", "Normal")),
         r.elite and d or fg
       )
       put(
         46,
         21,
-        G.sealed(p, i) and T("刻印已获取", "Seal claimed")
-          or T("试炼首胜  生命+5 攻击+1", "First seal: HP +5 ATK +1"),
+        G.sealed(p, i) and T("徽章已获取", "Badge earned")
+          or T("困难首胜  生命+5 攻击+1", "First clear: HP +5 ATK +1"),
         dim
       )
       put(
         46,
         24,
         key("k")
-          .. T("四王连战 ", "Rush ")
+          .. T("首领连战 ", "Rush ")
           .. (seals < 3 and fmt("%d/3", seals) or ("x" .. p.trials)),
         seals < 3 and dim or y
       )
@@ -179,23 +179,23 @@ return function(r)
         key("m")
           .. T("装备库  ", "Gear  ")
           .. key("h")
-          .. T("法宝  ", "Relics  ")
+          .. T("饰品  ", "Relics  ")
           .. key("z")
-          .. T("铸造  ", "Forge  ")
+          .. T("强化  ", "Forge  ")
           .. key("x")
           .. T("技能  ", "Skills  ")
           .. key("b")
           .. T("存档", "Saves"),
         p.cleared and key("c") .. T("开启下一轮", "Next cycle")
-          or T("关卡下方的刻痕代表已完成试炼", "Underlined stages have a seal")
+          or T("横线标出已通过的困难关卡", "Underlined stages have a badge")
       )
     elseif m == "armory" or m == "forge" or m == "skill" or m == "relic" then
       workshop(r)
     else
       local loot = r.reward
       local win = m == "won"
-      page(r, win and T("关隘已破", "VICTORY") or T("败退", "DEFEAT"))
-      section(2, 7, 76, r.trial and T("四王连战", "BOSS RUSH") or label(G.maps[r.stage]))
+      page(r, win and T("过关", "VICTORY") or T("挑战失败", "DEFEAT"))
+      section(2, 7, 76, r.trial and T("首领连战", "BOSS RUSH") or label(G.maps[r.stage]))
       for i, n in ipairs({ loot.xp, loot.ore, loot.core }) do
         local x = 2 + 26 * (i - 1)
         box(x, 9, 24, 6, plate)
@@ -206,7 +206,7 @@ return function(r)
       if loot.rating then
         Icons.draw(7, 18, loot.slot, y, 3)
         local grades =
-          { T("凡铁", "Common"), T("精工", "Fine"), T("稀世", "Rare"), T("传说", "Legend") }
+          { T("普通", "Common"), T("精工", "Fine"), T("稀有", "Rare"), T("传说", "Legend") }
         put(
           24,
           18,
@@ -222,25 +222,25 @@ return function(r)
         put(
           24,
           21,
-          loot.equipped and T("已装备，保留锻造等级", "Equipped. Forge levels retained.")
+          loot.equipped and T("已装备，强化等级不变", "Equipped. Forge levels retained.")
             or loot.stored and T("已收入装备库", "Stored in armory")
             or T("已分解，矿砂计入上方收益", "Salvaged. Ore included above."),
           a
         )
         if loot.book then
-          put(24, 24, T("+ 铸谱  ", "+ PLAN  ") .. label(G.items[loot.slot]))
+          put(24, 24, T("+ 图纸  ", "+ PLAN  ") .. label(G.items[loot.slot]))
         end
         if loot.plan then
-          put(24, 26, T("+ 制作书  ", "+ RELIC PLAN  ") .. label(G.relics[loot.plan]))
+          put(24, 26, T("+ 配方  ", "+ RELIC PLAN  ") .. label(G.relics[loot.plan]))
         end
         if loot.seal then
-          put(24, 28, T("+ 刻印  生命 +5  攻击 +1", "+ SEAL  HP +5  ATK +1"), y)
+          put(24, 28, T("+ 徽章  生命 +5  攻击 +1", "+ SEAL  HP +5  ATK +1"), y)
         end
       else
-        title(30, 19, T("整备再战", "REGROUP"), d)
+        title(30, 19, T("再试一次", "REGROUP"), d)
         center(
           25,
-          T("跳跃躲避飞弹，影步可穿过敌人。", "Jump over shots or dash through enemies."),
+          T("跳跃躲避飞弹，闪避可穿过敌人。", "Jump over shots or dash through enemies."),
           dim
         )
       end
@@ -257,7 +257,7 @@ return function(r)
       end
       center(
         32,
-        r.saved and T("旅程已保存", "Saved") or T("保存失败，请重试", "Save failed. Retry."),
+        r.saved and T("进度已保存", "Saved") or T("保存失败，请重试", "Save failed. Retry."),
         r.saved and a or d
       )
       dock(key("a") .. T("再战    ", "Replay    ") .. key("b") .. T("回营", "Camp"))

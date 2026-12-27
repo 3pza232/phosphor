@@ -51,4 +51,4 @@ for i = 1, 2 do
   assert(target.hp == 0)
 end
 assert(g.remaining == 1 and not core.shield and Game.nearest(g) == core)
-print("TIDEWORN rules OK")
+print("LANDFALL rules OK")

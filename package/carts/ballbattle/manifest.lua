@@ -18,7 +18,7 @@ return {
   author = "PZA",
   version = "1.0.0",
   desc = {
-    zh = "每轮营养潮集齐六颗金粒，补充能量并解除合并冷却。两分钟争夺体格榜首，也可切换无尽生存。",
+    zh = "吃掉比你小的球，躲开大球。两分钟后比大小，也能玩无尽模式。",
     en = "Collect six gold per bloom to recharge and unlock merging. Lead the mass race at two minutes or play endless survival.",
   },
   entry = "main.lua",

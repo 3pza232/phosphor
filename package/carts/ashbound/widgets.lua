@@ -32,7 +32,7 @@ local function page(r, text)
   put(32, 1, fmt("LV %02d", p.level), a)
   put(45, 1, fmt("XP  %d / %d", p.xp, G.need(p)), dim)
   gauge(45, 3, 32, p.xp / G.need(p), a)
-  put(2, 4, fmt(T("旅程 %d   周目 %d", "SAVE %d   CYCLE %d"), r.active, p.cycle + 1), dim)
+  put(2, 4, fmt(T("存档 %d   周目 %d", "SAVE %d   CYCLE %d"), r.active, p.cycle + 1), dim)
   box(2, 34, 76, 4, plate)
   for i, v in ipairs({ p.ore, p.core, p.points }) do
     local x = 4 + (i - 1) * 25

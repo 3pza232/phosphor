@@ -18,7 +18,7 @@ return {
   version = "1.0.0",
   author = "PZA",
   desc = {
-    zh = "俄罗斯方块：方块落进井里，消满一行得分，堆得越高速度越快。",
+    zh = "转动方块，填满一整行就能消掉它。不好放的那块可以先存起来。",
     en = "Tetris: drop the shapes and clear full lines to score; it speeds up as the stack grows.",
   },
   entry = "main.lua",
