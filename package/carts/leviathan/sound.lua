@@ -23,7 +23,7 @@ function S.play(e, id)
       flux = 440,
       gale = 210,
       flare = 88,
-      frost = 1680,
+      base = 160,
       spine = 870,
       blade = 315,
       prism = 740,
@@ -48,7 +48,7 @@ function S.play(e, id)
 end
 
 -- 第一个声部维持低音脉冲。战斗时加入切分鼓点，后半段换成上行旋律。
-function S.music(stage, siege)
+function S.music(stage, hard)
   local fast = stage ~= nil
   local function bar(root, fifth, top, fill)
     local bass = fast
@@ -69,7 +69,7 @@ function S.music(stage, siege)
     }
   end
   local order = { "a", "b", "a", "c", "d", "b", "d", "c" }
-  if siege or (stage and stage % 3 == 0) then
+  if hard or (stage and stage % 3 == 0) then
     order = { "e", "f", "e", "c", "d", "e", "f", "c" }
   elseif stage and stage % 3 == 2 then
     order = { "d", "b", "f", "d", "b", "a", "f", "c" }

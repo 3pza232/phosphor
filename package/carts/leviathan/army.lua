@@ -11,7 +11,7 @@ local types = {
 local sin, cos, sqrt = math.sin, math.cos, math.sqrt
 local function spawn(g, kind, x, z)
   local t = types[kind]
-  local hp = t[1] * (1 + 0.08 * (g.stage - 1)) * (g.siege and 1.55 or 1)
+  local hp = t[1] * g.plan.armor
   local u = {
     kind = kind,
     unit = true,
@@ -22,8 +22,8 @@ local function spawn(g, kind, x, z)
     h = t[6],
     w = t[6] * 0.72,
     yaw = math.pi,
-    timer = (g.siege and 0.95 or 1.4) + #g.units % 7 * (g.siege and 0.24 or 0.41),
-    freeze = 0,
+    timer = (1.45 + #g.units % 7 * 0.36) * g.plan.volley,
+
     stun = 0,
     flash = 0,
     heal = 0,
@@ -32,32 +32,30 @@ local function spawn(g, kind, x, z)
   table.insert(g.victims, u)
   if kind == "hero" then g.hero = u end
 end
-function Army.deploy(g)
+function Army.deploy(g, random)
   g.units, g.shots, g.kills, g.hero = {}, {}, 0, nil
   g.victims = { table.unpack(g.buildings) }
   local kinds = { "tank", "rocket", "rifle", "walker", "medic", "rocket", "tank", "walker" }
-  for i = 1, 6 + g.stage * 3 do
-    local x = ((i - 1) % 6 - 2.5) * 16
-    local z = ((i - 1) // 6 - 2.5) * 16
-    spawn(g, kinds[(i - 1) % #kinds + 1], x, z)
+  local offset = g.difficulty == 3 and random(0, 35) or 0
+  for i = 1, g.plan.count do
+    local slot = ((i - 1) * 13 + offset) % 36
+    local kind = kinds[(i - 1) % #kinds + 1]
+    if g.stage >= 3 and i % 16 == 0 then kind = "hero" end
+    spawn(g, kind, (slot % 6 - 2.5) * 16, i == 37 and 52 or (slot // 6 - 2.5) * 16)
   end
-  if g.stage >= 3 or g.siege then spawn(g, "hero", 8, 24) end
-  g.wave, g.nextWave = 1, 12
+  g.wave, g.nextWave = 1, 10
 end
--- 围剿在指定时间或清场后增援，保留死者计数用于结算。
-function Army.secured(g, dt)
+local function reinforce(g, dt)
+  if g.wave > g.plan.waves then return end
   g.nextWave = g.nextWave - dt
-  local alive = #g.units - g.kills
-  if g.wave == 3 then return alive == 0 end
-  if alive > 0 and g.nextWave > 0 then return false end
-  g.wave, g.nextWave = g.wave + 1, 14
-  local z = g.wave == 2 and 40 or -24
-  for i = -2, 2 do
-    spawn(g, i == 0 and "hero" or i % 2 == 0 and "walker" or "rocket", i * 16 + 8, z)
-    spawn(g, i % 2 == 0 and "tank" or "rifle", i * 16 + 8, z - 16)
+  if g.nextWave > 0 and #g.units > g.kills then return end
+  g.wave, g.nextWave = g.wave + 1, 12
+  for i = 1, g.plan.squad do
+    local x = ((i - 1) % 6 - 2.5) * 16
+    local z = (g.wave == 2 and 1 or -1) * (40 - 16 * ((i - 1) // 6))
+    spawn(g, i == 1 and "hero" or i % 2 == 0 and "rocket" or "walker", x, z)
   end
   g.events.siren = true
-  return false
 end
 local function blocked(g, x, z, r)
   for _, b in ipairs(g.buildings) do
@@ -89,16 +87,16 @@ local function fire(g, u, t)
       dx = sin(u.aim + j * 0.19) * speed,
       dz = cos(u.aim + j * 0.19) * speed,
       life = 2,
-      damage = t[4] + (g.siege and 2 or 0),
+      damage = math.ceil(t[4] * g.plan.attack),
     })
   end
   g.events.fire = true
 end
 function Army.step(g, dt)
+  reinforce(g, dt)
   for _, u in ipairs(g.units) do
     if u.hp > 0 then
       u.flash = math.max(0, u.flash - dt)
-      u.freeze = math.max(0, u.freeze - dt)
       u.stun = math.max(0, u.stun - dt)
       u.heal = math.max(0, (u.heal or 0) - dt)
       if u.push then
@@ -108,7 +106,7 @@ function Army.step(g, dt)
         end
         u.push = u.push > 20 * dt and u.push - 20 * dt or nil
       end
-      if u.freeze + u.stun == 0 then
+      if u.stun == 0 then
         local dx, dz = g.x - u.x, g.z - u.z
         local d = sqrt(dx * dx + dz * dz)
         local t = types[u.kind]
@@ -125,7 +123,7 @@ function Army.step(g, dt)
           if u.timer < 0.68 and not u.aim then u.aim = u.yaw end
           if u.timer <= 0 then
             fire(g, u, t)
-            u.timer, u.aim = t[3], nil
+            u.timer, u.aim = t[3] * g.plan.volley, nil
           end
         end
       end
@@ -135,7 +133,7 @@ function Army.step(g, dt)
     local s = g.shots[i]
     s.x, s.z, s.life = s.x + s.dx * dt, s.z + s.dz * dt, s.life - dt
     if (g.x - s.x) ^ 2 + (g.z - s.z) ^ 2 < 6 then
-      if g.hurt <= 0 and g.dash <= 0 then
+      if g.hurt <= 0 and g.dash <= 0 and g.phase == 0 then
         g.hp = math.max(0, g.hp - s.damage)
         g.hurt, g.shake, g.events.hurt = 0.56, 0.14, true
       end

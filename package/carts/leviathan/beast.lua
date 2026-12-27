@@ -112,9 +112,8 @@ local function head(id, tier)
       horn(m, s * 0.42, 0.82, 1, 0.32, 0.7, s * 0.25, -2.42, glint, edge)
       horn(m, s * 0.91, 0.34, 0.5, 0.56, 0.45, s * 1.57, -2.82, plate, jade)
       horn(m, s * 0.26, 0.02, 2.2, 0.37, -0.58, 0, 0.98, edge, glint)
-    elseif id == "frost" then
-      horn(m, s * 0.79, -0.14, 1.93, 0.25, -1.72 * k, 0, 0.61, edge, C.white)
-      horn(m, s * 0.76, 0.3, 0, 0.53, 1.86, s * 1.6, -1.4, glint, C.white)
+    elseif id == "base" then
+      horn(m, s * 0.76, 0.3, 0, 0.53, 0.59, s * 0.42, -0.5, glint, C.white)
     elseif id == "spine" then
       for i = 0, 4 do
         horn(
@@ -177,6 +176,10 @@ end
 local function mantle(id, s, tier)
   local m = mesh()
   local k = 1 + tier * 0.07
+  if id == "base" then
+    horn(m, 0, 0, 0, 0.34, 0.5, s * 0.6, -0.7, rim, edge)
+    return m
+  end
   if id == "gale" or id == "flare" then
     local skin = C.mix(ink, glint, 0.44)
     local root = { 0, 0, 0 }
@@ -203,7 +206,7 @@ local function mantle(id, s, tier)
     m:box(s * 0.5, 1.13, 0.36, 0.22, 0.1, 3.8, glint)
   else
     for i = 0, (id == "spine" and 7 or 3) do
-      local h = (id == "blade" and 0.2 or id == "frost" and 1.9 or 1.2) + 0.21 * i
+      local h = (id == "blade" and 0.2 or 1.2) + 0.21 * i
       local dx = s * (id == "arc" and 2.3 or 1.4) * k
       horn(m, s * 0.2, 0.6 - i * 0.29, -i * 0.23, 0.44, h * k, dx, -1.45, jade, glint)
       if id == "arc" then
@@ -215,7 +218,7 @@ local function mantle(id, s, tier)
 end
 function Beast.new(f, tier)
   glint = C.mix(C[f.color], C.white, f.id == "spine" and 0.43 or 0.09)
-  plate = C.mix(C.rgb(21, 36, 52), glint, f.id == "frost" and 0.43 or 0.13)
+  plate = C.mix(C.rgb(21, 36, 52), glint, f.id == "spine" and 0.43 or 0.13)
   rim = C.mix(plate, glint, 0.29)
   edge = C.mix(rim, C.white, 0.47)
   jade = C.mix(plate, glint, 0.59)
@@ -227,6 +230,36 @@ function Beast.new(f, tier)
   end
   local ray = mesh()
   ray:box(0, 0, 0, 1, 1, 1, glint, jade, pearl)
+  local crown, aura = mesh(), mesh()
+  if tier == 6 then
+    for i = 1, 12 do
+      local a = i * math.pi / 6
+      horn(
+        crown,
+        sin(a) * 1.4,
+        0,
+        cos(a) * 1.18,
+        0.32,
+        1.4 + cos(a * 3) * 0.55,
+        sin(a) * 1.15,
+        cos(a) * 1.21,
+        jade,
+        pearl
+      )
+      horn(
+        aura,
+        sin(a) * 4.2,
+        sin(a * 3) * 0.65,
+        cos(a) * 4.2,
+        0.14,
+        0.58,
+        cos(a) * 0.63,
+        -sin(a) * 0.63,
+        glint,
+        pearl
+      )
+    end
+  end
   local tail = mesh()
   shell(tail, {
     { -0.74, 0, 0, 0, 0 },
@@ -242,6 +275,8 @@ function Beast.new(f, tier)
   end
   return {
     ray = ray,
+    crown = crown,
+    aura = aura,
     shock = shock,
     wings = { mantle(f.id, -1, tier), mantle(f.id, 1, tier) },
     body = trunk(),
@@ -265,6 +300,10 @@ function Beast.draw(parts, cam, dst, g)
     )
   end
   local id = g.form.id
+  if g.tier == 6 then
+    part(parts.crown, 0, 5.74, 0, 0, 0, 0)
+    part(parts.aura, 0, 2 + sin(g.time * 3) * 0.5, 0, 0, 0.17, g.time * 1.8)
+  end
   local wing = id == "gale" or id == "flare"
   local heavy = id == "quake" or id == "rhino"
   local stride = sin(g.walk)

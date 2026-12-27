@@ -1,260 +1,183 @@
--- 同一分支的两种形态共享骨架。天赋点按形态分配，可整条退还。
 local E = {}
-E.forms = {
-  {
-    id = "quake",
-    family = "重甲",
-    name = "岩甲",
-    skill = "地震",
-    dash = "重撞",
-    color = "orange",
-    hp = 155,
-    period = 0.54,
-    cost = 45,
-    tip = "第三击砸地，震晕附近部队",
-    en = "Quake",
-    spell = "Tremor",
-    help = "Ring smash on third hit",
-  },
-  {
-    id = "rhino",
-    family = "重甲",
-    name = "角龙",
-    skill = "穿甲炮",
-    dash = "顶撞",
-    color = "yellow",
-    hp = 142,
-    period = 0.46,
-    cost = 52,
-    tip = "直线贯穿，冲撞撞碎重甲",
-    en = "Rhino",
-    spell = "Railgun",
-    help = "Piercing shots and rams",
-  },
-  {
-    id = "arc",
-    family = "电能",
-    name = "雷爪",
-    skill = "连锁闪电",
-    dash = "闪现",
-    color = "cyan",
-    hp = 106,
-    period = 0.34,
-    cost = 40,
-    tip = "电弧沿邻近目标跳跃",
-    en = "Arc",
-    spell = "Chain",
-    help = "Arcs jump between targets",
-  },
-  {
-    id = "flux",
-    family = "电能",
-    name = "磁暴",
-    skill = "磁力场",
-    dash = "牵引",
-    color = "blue",
-    hp = 125,
-    period = 0.44,
-    cost = 45,
-    tip = "吸拢部队，持续放电",
-    en = "Flux",
-    spell = "Vortex",
-    help = "Pull troops into a vortex",
-  },
-  {
-    id = "gale",
-    family = "飞翼",
-    name = "风翼",
-    skill = "风暴",
-    dash = "滑翔",
-    color = "green",
-    hp = 109,
-    period = 0.38,
-    cost = 37,
-    tip = "扇形击退，滑翔横扫",
-    en = "Gale",
-    spell = "Gust",
-    help = "Fan blast and wing sweep",
-  },
-  {
-    id = "flare",
-    family = "飞翼",
-    name = "火翼",
-    skill = "燃烧弹",
-    dash = "火径",
-    color = "red",
-    hp = 116,
-    period = 0.43,
-    cost = 46,
-    tip = "轰炸前方，留下火海",
-    en = "Flare",
-    spell = "Napalm",
-    help = "Bombs leave burning ground",
-  },
-  {
-    id = "frost",
-    family = "冰晶",
-    name = "霜牙",
-    skill = "冰雾",
-    dash = "冰封",
-    color = "white",
-    hp = 127,
-    period = 0.42,
-    cost = 32,
-    tip = "扇形冻结，爪击碎冰",
-    en = "Frost",
-    spell = "Mist",
-    help = "Freeze then shatter",
-  },
-  {
-    id = "spine",
-    family = "冰晶",
-    name = "棘背",
-    skill = "冰锥",
-    dash = "裂冰",
-    color = "purple",
-    hp = 134,
-    period = 0.51,
-    cost = 49,
-    tip = "三排突刺，切开街区",
-    en = "Spine",
-    spell = "Spikes",
-    help = "Three rows of ice spikes",
-  },
-  {
-    id = "blade",
-    family = "捕食",
-    name = "刃尾",
-    skill = "回旋斩",
-    dash = "旋身",
-    color = "magenta",
-    hp = 112,
-    period = 0.31,
-    cost = 39,
-    tip = "尾刃连扫，命中回血",
-    en = "Blade",
-    spell = "Whirl",
-    help = "Spin to drain health",
-  },
-  {
-    id = "prism",
-    family = "捕食",
-    name = "光喉",
-    skill = "光炮",
-    dash = "聚能",
-    color = "yellow",
-    hp = 104,
-    period = 0.4,
-    cost = 50,
-    tip = "远射贯穿，冲刺充能",
-    en = "Prism",
-    spell = "Laser",
-    help = "Long beam, dash to charge",
-  },
+-- 存档以形态名为键，展示顺序由树决定。
+E.tree = { { "rhino", "prism", "flare" }, { "spine", "quake", "flux" }, { "blade", "arc", "gale" } }
+E.cost = { 3, 5, 8, 12, 17, 23 }
+E.common = {
+  { "厚皮", "Hide", "生命 +8", "HP +8" },
+  { "强力", "Force", "伤害 +4%", "Damage +4%" },
+  { "步幅", "Stride", "移速 +4%", "Speed +4%" },
+  { "代谢", "Charge", "近战回能 +1", "Energy/hit +1" },
+  { "爆发", "Burst", "冲刺冷却 -0.1s", "Dash CD -0.1s" },
 }
-E.signature = {
-  { "余震", "Aftershock", "+1 quake" },
-  { "扩孔", "Bore", "+1.5m width" },
-  { "跳电", "Relay", "+2 targets" },
-  { "磁阱", "Trap", "+1 pulse" },
-  { "风墙", "Squall", "+5m range" },
-  { "烈焰", "Blaze", "+2m radius" },
-  { "深冻", "Glacier", "+0.8s freeze" },
-  { "分裂", "Split", "+2 rows" },
-  { "吸血", "Drain", "+1 HP/unit hit" },
-  { "蓄电", "Capacitor", "+6 EN/dash" },
-}
-E.nodes = {
-  { "厚皮", "Hide", "+8 HP" },
-  { "利爪", "Claw", "+6% ATK" },
-  { "长肢", "Reach", "+0.6 m" },
-  { "步幅", "Stride", "+5% SPD" },
-  { "回能", "Charge", "+2 EN/hit" },
-  { "节能", "Reserve", "-3 EN" },
-  { "加速", "Rush", "-0.2s CD" },
-  { "撞击", "Ram", "+15% DMG" },
-  false, -- 第五层左侧由形态决定
-  { "再生", "Regen", "+1 HP/unit" },
-}
-function E.node(route, i) return i == 9 and E.signature[route] or E.nodes[i] end
-function E.load(raw)
-  local function num(v, limit) return math.min(limit, math.max(0, math.floor(tonumber(v) or 0))) end
-  local p = type(raw) == "table" and raw or {}
-  local data = {
-    sensitivity = math.max(1, num(p.sensitivity or 3, 5)),
-    earned = 3 + num((tonumber(p.earned) or 3) - 3, 297),
-    best = num(p.best, 99999999),
-    stage = math.max(1, num(p.stage, 6)),
-    route = math.max(1, num(p.route, #E.forms)),
-    ranks = {},
-    records = {},
-    siege = {},
+local function form(name, en, color, hp, attack, speed, period, skill, spell, cost, dash, steps)
+  return {
+    name = name,
+    en = en,
+    color = color,
+    hp = hp,
+    attack = attack,
+    speed = speed,
+    period = period,
+    skill = skill,
+    spell = spell,
+    cost = cost,
+    dash = dash,
+    steps = steps,
   }
-  for i = 1, 6 do
-    data.siege[i] = num(type(p.siege) == "table" and p.siege[i], 99999999)
-    data.records[i] = num(type(p.records) == "table" and p.records[i], 99999999)
+end
+E.forms = {
+  base = form("幼兽", "Cub", "cyan", 140, 100, 12, 0.45, "咆哮", "Roar", 35, "冲刺"),
+  rhino = form("强攻", "Force", "orange", 119, 124, 11, 0.48, "重击", "Smash", 38, "顶撞"),
+  spine = form("重甲", "Armor", "blue", 193, 89, 10, 0.53, "震地", "Stomp", 37, "重撞"),
+  blade = form("迅捷", "Swift", "green", 118, 94, 16, 0.33, "回旋", "Spin", 32, "突进"),
+  prism = form("光喉", "Prism", "yellow", 103, 124, 10, 0.49, "光炮", "Laser", 54, "聚能", {
+    { "光束加宽 2 米", "Beam width +2m" },
+    { "冲刺回能 +12", "Dash energy +12" },
+    { "光炮伤害 +35", "Beam damage +35" },
+    { "耗能降低 8 点", "Energy cost -8" },
+    { "命中部队引爆", "Detonate troops" },
+    { "双侧分裂光束", "Twin side beams" },
+  }),
+  flare = form("火翼", "Flare", "orange", 112, 119, 11, 0.48, "燃烧弹", "Napalm", 47, "火径", {
+    { "火场半径 +3 米", "Fire radius +3m" },
+    { "冲刺留下火径", "Leave a fire trail" },
+    { "每次灼烧伤害 +9", "Burn damage +9" },
+    { "灼烧多持续两次", "Two extra burns" },
+    { "火径宽度翻倍", "Wider fire trail" },
+    { "前方追加两处火场", "Two extra fires" },
+  }),
+  quake = form("岩甲", "Quake", "red", 226, 82, 9, 0.56, "地震", "Quake", 44, "重撞", {
+    { "震地半径 +4 米", "Radius +4m" },
+    { "重撞伤害 +55", "Ram damage +55" },
+    { "第三击范围 +5 米", "Finisher reach +5m" },
+    { "震地追加余震", "Secondary tremor" },
+    { "震晕延长 1 秒", "Stun +1s" },
+    { "冲刺起点引发地震", "Dash triggers quake" },
+  }),
+  flux = form("磁暴", "Flux", "blue", 185, 84, 10, 0.49, "磁场", "Vortex", 45, "吸附", {
+    { "磁场半径 +4 米", "Radius +4m" },
+    { "脉冲伤害 +10", "Pulse damage +10" },
+    { "增强牵引并眩晕", "Stronger pull and stun" },
+    { "增加两次脉冲", "Two extra pulses" },
+    { "冲刺产生磁场", "Dash vortex" },
+    { "磁场结束时爆裂", "Final implosion" },
+  }),
+  arc = form("雷爪", "Arc", "cyan", 114, 99, 15, 0.34, "连锁电弧", "Chain", 43, "闪现", {
+    { "闪电多跳两次", "Two more jumps" },
+    { "跳跃距离 +6 米", "Jump range +6m" },
+    { "第三击触发电弧", "Arcing finisher" },
+    { "减弱跳跃衰减", "Less arc decay" },
+    { "闪现后放电", "Discharge on dash" },
+    { "电弧麻痹部队", "Arcs stun troops" },
+  }),
+  gale = form("风翼", "Gale", "green", 116, 91, 17, 0.36, "风暴", "Gust", 40, "滑翔", {
+    { "风压射程 +6 米", "Gust range +6m" },
+    { "滑翔横扫 +3 米", "Wing sweep +3m" },
+    { "风压伤害 +25", "Gust damage +25" },
+    { "风压击退翻倍", "Double knockback" },
+    { "滑翔冷却 -0.4 秒", "Glide CD -0.4s" },
+    { "逆风回卷再打一次", "Returning gust" },
+  }),
+}
+for id, f in pairs(E.forms) do
+  f.id = id
+end
+for _, row in ipairs(E.tree) do
+  for i, id in ipairs(row) do
+    local f = E.forms[id]
+    f.parent = i == 1 and "base" or row[1]
+    f.price = i == 1 and 2 or 4
   end
-  local left = data.earned
-  for i = 1, #E.forms do
-    local row = type(p.ranks) == "table" and p.ranks[i]
-    local r = {}
-    data.ranks[i] = r
-    for j = 1, #E.nodes do
-      local a = (j - 1) // 2 * 2
-      r[j] = a > 0 and r[a] + r[a - 1] == 0 and 0 or num(type(row) == "table" and row[j], math.min(left, 3))
-      left = left - r[j]
+end
+local function value(v, limit) return math.max(0, math.min(limit, math.floor(tonumber(v) or 0))) end
+local function at(t, k)
+  if type(t) == "table" then return t[k] end
+end
+function E.load(raw)
+  local old = type(raw) == "table" and raw or {}
+  local p = {
+    version = 3,
+    route = "base",
+    owned = { base = true },
+    levels = {},
+    common = {},
+    records = {},
+    stage = math.max(1, value(old.stage, 6)),
+    sensitivity = math.max(1, value(old.sensitivity or 3, 5)),
+    difficulty = math.max(1, value(old.difficulty or 2, 3)),
+    best = value(old.best, 99999999),
+    talent = value(old.talent, 9999),
+    dna = value(old.dna, 9999),
+  }
+  local legacy = old.version ~= 3
+  if legacy then p.dna = value(old.earned, 300) end
+  for i = 1, 5 do
+    p.common[i] = value(at(old.common, i), 5)
+  end
+  for d = 1, 3 do
+    local r = legacy and (d == 2 and old.records or d == 3 and old.siege or {}) or at(old.records, d)
+    p.records[d] = {}
+    for i = 1, 6 do
+      p.records[d][i] = value(at(r, i), 99999999)
     end
   end
-  return data
-end
-function E.free(p)
-  local left = p.earned
-  for _, row in ipairs(p.ranks) do
-    for _, r in ipairs(row) do
-      left = left - r
+  for _, row in ipairs(E.tree) do
+    for _, id in ipairs(row) do
+      local f = E.forms[id]
+      if p.owned[f.parent] and at(old.owned, id) == true then
+        p.owned[id] = true
+        if f.steps then p.levels[id] = value(at(old.levels, id), #E.cost) end
+      end
     end
   end
-  return left
+  if p.owned[old.route] then p.route = old.route end
+  return p
 end
-function E.tier(row)
-  for i = 10, 1, -1 do
-    if row[i] > 0 then return (i + 1) // 2 end
-  end
+function E.price(p, id)
+  local f = E.forms[id]
+  if not p.owned[id] then return f.price end
+  if p.route == id and f.steps then return E.cost[(p.levels[id] or 0) + 1] or 0 end
   return 0
 end
-function E.buy(p, node)
-  local r = p.ranks[p.route]
-  if E.free(p) == 0 or r[node] >= 3 or (node + 1) // 2 > E.tier(r) + 1 then return false end
-  r[node] = r[node] + 1
+function E.choose(p, id)
+  local f = E.forms[id]
+  if not f or (f.parent and not p.owned[f.parent]) then return false end
+  local cost = E.price(p, id)
+  if p.dna < cost or (cost == 0 and p.route == id) then return false end
+  p.dna = p.dna - cost
+  if p.route == id then p.levels[id] = p.levels[id] + 1 end
+  p.route, p.owned[id] = id, true
+  if f.steps then p.levels[id] = p.levels[id] or 0 end
   return true
 end
-function E.reset(p)
-  for i = 1, 10 do
-    p.ranks[p.route][i] = 0
-  end
+function E.buy(p, i)
+  local r = p.common[i]
+  if not r or r == 5 or p.talent < r + 1 then return false end
+  p.common[i], p.talent = r + 1, p.talent - r - 1
+  return true
 end
+function E.energy(f, tier) return f.cost - (f.id == "prism" and tier >= 4 and 8 or 0) end
 function E.apply(g, p)
-  local f, r = E.forms[p.route], p.ranks[p.route]
-  g.form, g.rank, g.tier = f, r, E.tier(r)
-  g.max = f.hp + r[1] * 8
-  g.hp, g.damage, g.cost = g.max, 1 + 0.06 * r[2], f.cost - 3 * r[6]
+  local f, r = E.forms[p.route], p.common
+  g.form, g.tier = f, p.levels[p.route] or 0
+  g.max = f.hp + 8 * r[1]
+  g.hp, g.damage, g.speed = g.max, f.attack * 0.01 * (1 + 0.04 * r[2]), f.speed * (1 + 0.04 * r[3])
+  g.charge, g.cooldown = 4 + r[4], 2.5 - 0.1 * r[5]
+  g.cost = E.energy(f, g.tier)
 end
 function E.reward(p, g)
+  local r = p.records[g.difficulty]
   local win = g.mode == "won"
-  local records = g.siege and p.siege or p.records
-  local first = win and records[g.stage] == 0
-  local gain = math.min(
-    300 - p.earned,
-    (win and (g.siege and 6 or 2) + g.stage // 2 or 0)
-      + (first and 3 or 0)
-      + math.min(3, (g.ruins + g.kills) // 10)
-  )
-  p.earned = p.earned + gain
-  p.best = math.max(g.score, p.best)
+  local first = win and r[g.stage] == 0
+  local gain = math.min(4, (g.kills + g.ruins) // 12)
+  local talent = win and g.difficulty + (first and 1 or 0) or 0
   if win then
+    gain = gain + g.difficulty + g.stage // 2 + (first and 2 or 0)
     p.stage = math.max(p.stage, math.min(6, g.stage + 1))
-    records[g.stage] = math.max(g.score, records[g.stage])
+    r[g.stage] = math.max(g.score, r[g.stage])
   end
-  return gain
+  p.best = math.max(g.score, p.best)
+  p.dna, p.talent = p.dna + gain, p.talent + talent
+  g.gain, g.bonus = gain, talent
 end
 return E

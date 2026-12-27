@@ -33,14 +33,15 @@ function Interceptor.step(g, dt)
   end
   if shot or caught then
     g.events.blast = true
-    if shot or g.dash > 0 then
+    if shot or g.dash > 0 or g.phase > 0 then
       g.score = g.score + 800
+      g.airKills = g.airKills + 1
       g.power = math.min(100, g.power + 30)
       g.events.intercept = true
       g.intercept = 1.3
       if shot then b.arc = { x = jet.x, y = jet.y, z = jet.z } end
     elseif g.hurt <= 0 then
-      g.hp = math.max(0, g.hp - 21)
+      g.hp = math.max(0, g.hp - math.ceil(18 * g.plan.attack))
       g.hurt, g.shake = 0.5, 0.3
       g.events.hurt = true
     end

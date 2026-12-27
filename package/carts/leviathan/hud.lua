@@ -1,6 +1,7 @@
 local Game = require("game")
 local C, key = phos.color, phos.input.key_name
 local Hud = {}
+local P = require("panels")
 local function tr(zh, en) return phos.lang.pick({ zh = zh, en = en }) end
 local function center(v, y, s, color, scale)
   v.text:print(40 - phos.text.width(s) * (scale or 1) // 2, y, s, color, nil, scale)
@@ -49,7 +50,7 @@ end
 local function info(v, g)
   local p, t = v.dst, v.text
   if g.hurt > 0 then p:rect(0, 0, 400, 225, C.red, g.hurt * 0.58) end
-  p:rect(7, 7, 119, 33, C.black, 0.89)
+  P.panel(p, 7, 7, 119, 33, P.teal)
   p:rect(7, 7, 2, 33, C.cyan)
   local function gauge(y, name, value, limit, ink)
     t:print(3, y, name, ink)
@@ -62,9 +63,22 @@ local function info(v, g)
   p:rect(40 + math.floor(60 * g.cost / 100), 19, 1, 6, C.white)
   t:print(3, 6, string.format("%07d   x%d", g.score, math.min(5, math.max(1, g.combo))), C.white)
   radar(p, g)
+  P.panel(p, 7, 43, 121, 36, P.gold)
+  local function goal(i, icon, label, n, max)
+    local c = n >= max and P.teal or P.gold
+    local y = 8 + i * 2
+    P.icon(p, 12, y * 5 - 1, n >= max and "check" or icon, c)
+    t:print(5, y, label, C.white)
+    P.bar(p, 59, y * 5 + 1, 18, n, max, c)
+    t:print(16, y, i == 2 and (n .. "%/50%") or n .. "/" .. max, c)
+  end
+  goal(1, "tower", tr("地标", "Towers"), #g.targets - g.remaining, #g.targets)
+  goal(2, "city", tr("破坏", "City"), math.floor(100 * g.ruins / #g.buildings), 50)
+  goal(3, "unit", tr("部队", "Units"), g.kills + g.airKills, g.plan.quota)
   local b, dist = Game.nearest(g)
-  if b then
+  if b and not g.secured then
     local name = b.unit and tr("部队", "UNIT")
+      or b.kind == "block" and tr("建筑", "BLOCK")
       or b.kind == "heart" and tr("控制中心", "CORE")
       or tr("防御塔", "TOWER")
     local angle = math.atan(b.x - g.x, b.z - g.z) - g.yaw
@@ -73,7 +87,12 @@ local function info(v, g)
       "%02d/06   %s %d   %dm %s",
       g.stage,
       name,
-      (b.unit and (#g.units - g.kills) or g.targets[#g.targets].shield and g.remaining - 1 or g.remaining),
+      (
+        b.kind == "block" and (g.quota - g.ruins)
+        or b.unit and (g.plan.quota - g.kills - g.airKills)
+        or g.targets[#g.targets].shield and g.remaining - 1
+        or g.remaining
+      ),
       math.floor(dist),
       dir
     )
@@ -102,7 +121,11 @@ local function info(v, g)
     p:rect(123, 45, 154, 10, C.black, 0.9)
     center(v, 9, tr("截击机   迎头冲撞", "DIVE   RAM THE JET"), C.yellow)
   end
-  if warning then
+  if g.secured then
+    P.panel(p, 131, 8, 138, 25, P.teal)
+    center(v, 3, tr("街区已攻破", "DISTRICT SECURED"), P.teal)
+    center(v, 5, tr("[F] 结算   或继续破坏", "[F] Settle or keep playing"), C.white)
+  elseif warning then
     p:rect(132, 32, 136, 10, C.black, 0.94)
     center(v, 7, tr("炮击锁定   冲撞闪避", "INCOMING   DASH NOW"), C.orange)
   elseif g.time < 4 then
@@ -110,7 +133,8 @@ local function info(v, g)
     center(
       v,
       37,
-      g.siege and tr("摧毁防御塔，消灭三波部队", "Destroy towers and 3 waves")
+      g.stage == 1
+          and tr("摧毁地标、半数建筑和指定数量的部队", "Towers + 50% city + unit quota")
         or g.stage % 3 == 0 and tr("先拆掉外围塔，再摧毁核心", "Break the towers, then the core")
         or tr("摧毁所有橙色防御塔", "Destroy all orange towers"),
       C.white
@@ -137,17 +161,18 @@ local function info(v, g)
   t:print(
     35,
     43,
-    tr("击毁 ", "Kills ") .. g.kills .. "    " .. tr(f.name, f.en) .. "  LV." .. g.tier,
+    tr("击毁 ", "Kills ") .. (g.kills + g.airKills) .. "    " .. tr(f.name, f.en) .. "  LV." .. g.tier,
     C[f.color]
   )
-  if g.siege then t:print(58, 13, string.format("W%d/3   x%d", g.wave, #g.units - g.kills), C.red) end
+  p:rect(338, 62, 57, 11, P.ink, 0.86)
+  t:print(68, 13, string.format("WAVE %d/%d", g.wave, 1 + g.plan.waves), P.gold)
   if g.hero and g.hero.hp > 0 then
-    t:print(3, 10, tr("精英机甲", "ACE"), C.red)
-    p:rect(62, 50, 52, 4, C.black)
-    p:rect(62, 50, math.ceil(52 * g.hero.hp / g.hero.max), 4, C.red)
+    t:print(3, 17, tr("精英机甲", "ACE"), C.red)
+    p:rect(62, 85, 52, 4, C.black)
+    p:rect(62, 85, math.ceil(52 * g.hero.hp / g.hero.max), 4, C.red)
   end
 end
 function Hud.draw(v, g)
-  if g.mode == "play" or g.mode == "clear" then info(v, g) end
+  if g.mode == "play" then info(v, g) end
 end
 return Hud

@@ -69,12 +69,12 @@ local function model(kind)
   return m
 end
 function F.new()
-  local m = { shot = mesh(), ice = mesh() }
+  local m = { shot = mesh(), stun = mesh() }
   for _, k in ipairs({ "hero", "tank", "medic", "rocket", "walker", "rifle" }) do
     m[k] = model(k)
   end
   m.shot:box(0, 0, 0, 0.28, 0.28, 1.7, C.yellow, C.orange, C.white)
-  m.ice:box(0, 0, 0, 1, 1, 1, C.cyan, C.blue, C.white)
+  m.stun:box(0, 0, 0, 1, 1, 1, C.cyan, C.blue, C.white)
   return m
 end
 function F.draw(v, g)
@@ -84,22 +84,31 @@ function F.draw(v, g)
     if u.hp > 0 then
       local k = (u.kind == "tank" or u.kind == "medic") and 1 or u.h / 4
       c:draw(d, m[u.kind], u.x, 0, u.z, { sx = k, sy = k, sz = k, yaw = u.yaw })
-      if u.freeze > 0 then c:draw(d, m.ice, u.x, u.h * 0.36, u.z, { sx = u.w, sy = u.h * 0.8, sz = u.w }) end
+      if u.stun > 0 then c:draw(d, m.stun, u.x, u.h * 0.06, u.z, { sx = u.w, sy = 0.1, sz = u.w }) end
       local x, y, _, ok = c:project(u.x, u.h + 0.7, u.z)
       if ok then
         x, y = math.floor(x), math.floor(y)
-        local ink = u.freeze > 0 and C.cyan
+        local ink = u.stun > 0 and C.cyan
           or u.flash > 0 and C.white
           or (u.heal > 0 or u.kind == "medic") and C.green
           or C.red
         d:rect(x - 4, y, 9, 1, C.black)
         d:rect(x - 4, y, math.ceil(9 * u.hp / u.max), 1, ink)
-        if u.aim and u.freeze == 0 then d:glow(x, y, 7, C.orange, 0.92) end
+        if u.aim and u.stun == 0 then d:glow(x, y, 7, C.orange, 0.92) end
       end
     end
   end
   for _, s in ipairs(g.shots) do
     c:draw(d, m.shot, s.x, s.y, s.z, { yaw = math.atan(s.dx, s.dz) })
+  end
+  if g.form.id == "flux" then
+    for _, f in ipairs(g.fields) do
+      local a = g.time * 4
+      for j = 1, 2 + g.tier // 2 do
+        local r = f.r * (0.52 + 0.4 * math.sin(a + j))
+        c:draw(d, v.art.shield, f.x, j * 0.8, f.z, { sx = r, sz = r, roll = math.sin(a + j) * 0.22, yaw = a })
+      end
+    end
   end
   for _, e in ipairs(g.fx) do
     local t = 1 - e.life / e.max
@@ -116,7 +125,7 @@ function F.draw(v, g)
       })
     else
       local r = e.r * (0.25 + 0.75 * t)
-      local h = (1 - t) * (g.form.id == "spine" and 8 or 2.6)
+      local h = (1 - t) * (2.4 + g.tier * 0.54)
       c:draw(d, v.parts.shock, e.x, 0, e.z, { sx = r, sy = h, sz = r, yaw = t * 0.45 })
       local x, y, _, ok = c:project(e.x, 1, e.z)
       if ok then d:glow(math.floor(x), math.floor(y), 28, color, 0.35 * (1 - t)) end

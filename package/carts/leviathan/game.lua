@@ -1,4 +1,5 @@
 local City = require("city")
+local D = require("difficulty")
 local Interceptor = require("interceptor")
 local Army, Combat, E = require("army"), require("combat"), require("evolution")
 local Game = { range = 65, radius = 7 }
@@ -8,6 +9,14 @@ local function distance(a, b) return sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) end
 local function enter(g, stage, random)
   g.stage, g.mode, g.time = stage, "play", 0
   g.buildings, g.targets = City.build(stage, random)
+  g.phase = 0
+  g.airKills = 0
+  g.plan = D.plan(stage, g.difficulty)
+  g.quota = math.ceil(#g.buildings / 2)
+  for _, b in ipairs(g.targets) do
+    b.hp = math.ceil(b.hp * g.plan.tower)
+    b.max = b.hp
+  end
   g.remaining = #g.targets
   g.x, g.z, g.yaw, g.walk = 0, -45, 0, 0
   g.strikes, g.chunks, g.events = {}, {}, {}
@@ -15,11 +24,11 @@ local function enter(g, stage, random)
   g.swing, g.dash, g.cool, g.hurt, g.shake, g.chain, g.combo, g.comboTime = 0, 0, 0, 0, 0, 0, 0, 0
   g.jet, g.scramble, g.beam, g.intercept = nil, 2.5, nil, 0
   g.fx, g.fields, g.pitch, g.cast, g.chainTime = {}, {}, 0, 0, 0
-  Army.deploy(g)
+  Army.deploy(g, random)
 end
 
-function Game.new(random, profile, stage, siege)
-  local g = { siege = siege or false, power = 20, score = 0, ruins = 0 }
+function Game.new(random, profile, stage, difficulty)
+  local g = { difficulty = difficulty or 2, power = 20, score = 0, ruins = 0 }
   E.apply(g, profile or E.load())
   enter(g, stage or 1, random)
   if not stage then g.mode = "title" end
@@ -34,8 +43,9 @@ function Game.nearest(g)
       target, dist = b, d
     end
   end
-  if not target and g.siege then
-    for _, u in ipairs(g.units) do
+  if not target then
+    local list = (g.kills + g.airKills < g.plan.quota or g.ruins == #g.buildings) and g.units or g.buildings
+    for _, u in ipairs(list) do
       local d = distance(g, u)
       if u.hp > 0 and d < dist then
         target, dist = u, d
@@ -68,11 +78,10 @@ local function hit(g, b, power, skill)
   b.flash = 0.12
   g.events.hit = true
   g.shake = max(g.shake, 0.09)
-  if not skill then g.power = min(100, g.power + 4 + 2 * g.rank[5]) end
-  if g.form.id == "blade" and not skill and b.unit then g.hp = min(g.max, g.hp + 1 + g.rank[9]) end
+  if not skill then g.power = min(100, g.power + g.charge) end
+  if g.form.id == "blade" and not skill and b.unit then g.hp = min(g.max, g.hp + 1) end
   if b.hp > 0 then return end
   if b.unit then
-    g.hp = min(g.max, g.hp + g.rank[10])
     g.kills = g.kills + 1
     g.score = g.score + (b.kind == "hero" and 2500 or 150)
     g.power = min(100, g.power + (skill and 2 or 6))
@@ -87,7 +96,7 @@ local function hit(g, b, power, skill)
   g.comboTime = 4
   g.score = g.score + min(5, g.combo) * (b.kind == "block" and 100 or 500)
   g.power = min(100, g.power + (skill and 2 or 16))
-  g.hp = min(g.max, g.hp + (g.siege and 1 or 2))
+  g.hp = min(g.max, g.hp + 1)
   b.fall = 1
   burst(g, b)
   if b.kind == "block" then return end
@@ -111,7 +120,7 @@ local function move(g, dt, input)
   if input.rush and g.cool <= 0 then Combat.dash(g) end
   g.pitch = min(3.2, max(-3.2, g.pitch + (input.pitch or 0)))
   local side = input.side or 0
-  local speed = 12 * (1 + g.rank[4] * 0.05) / max(1, sqrt(input.forward ^ 2 + side ^ 2))
+  local speed = g.speed / max(1, sqrt(input.forward ^ 2 + side ^ 2))
   side = g.dash > 0 and 0 or side * speed
   speed = g.dash > 0 and (g.form.id == "arc" and 118 or 39) or input.forward * speed
   local function bound(x) return min(City.limit, max(-City.limit, x)) end
@@ -148,12 +157,13 @@ local function bombard(g, dt)
   if g.nextStrike <= 0 then
     local boss = g.remaining == 1 and g.targets[#g.targets].kind == "heart"
     g.salvo = g.salvo + 1
-    g.nextStrike = boss and 1.55 or g.siege and 2.6 - g.stage * 0.13 or 4.1 - g.stage * 0.24
+    g.nextStrike = boss and math.min(1.8, g.plan.interval) or g.plan.interval
     local function mark(dx, dz) g.strikes[#g.strikes + 1] = { x = g.x + dx, z = g.z + dz, t = 1.55 } end
     mark(0, 0)
     -- 双塔开始封锁前路。核心暴露后同时覆盖后方，鼓励侧转或冲撞突围。
-    if g.stage > 1 and (boss or g.salvo % 2 == 0) then
-      mark(12 * sin(g.yaw), 12 * cos(g.yaw))
+    if g.stage > 1 and (boss or g.salvo % 2 == 0 or (g.difficulty == 3 and g.stage >= 5)) then
+      local ahead = g.difficulty == 3 and g.stage >= 5 and 16 or 12
+      mark(ahead * sin(g.yaw), ahead * cos(g.yaw))
       if boss then mark(-12 * sin(g.yaw), -12 * cos(g.yaw)) end
     end
     g.events.alert = true
@@ -164,8 +174,8 @@ local function bombard(g, dt)
     if s.t <= 0 and not s.fired then
       s.fired = true
       g.events.blast = true
-      if distance(s, g) < Game.radius and g.dash <= 0 and g.hurt <= 0 then
-        g.hp = max(0, g.hp - 17 - min(g.stage, 3) * 3)
+      if distance(s, g) < Game.radius and g.dash <= 0 and g.phase == 0 and g.hurt <= 0 then
+        g.hp = max(0, g.hp - math.ceil((16 + g.stage) * g.plan.attack))
         g.hurt, g.shake = 0.62, 0.32
         g.events.hurt = true
       end
@@ -184,6 +194,7 @@ local function animate(g, dt)
     "shake",
     "comboTime",
     "intercept",
+    "phase",
     "cast",
     "chainTime",
   }) do
@@ -209,30 +220,29 @@ end
 
 function Game.step(g, dt, input)
   g.events = {}
-  if g.mode ~= "play" and g.mode ~= "clear" then return end
-  g.time = g.time + dt
-  animate(g, dt)
-  if g.mode == "clear" then
-    if g.time >= g.finish then
-      g.mode = "won"
-      g.events.finish = true
-    end
+  if g.mode ~= "play" then return end
+  if g.secured and input.settle then
+    g.mode = "won"
+    g.events.finish = true
     return
   end
+  g.time = g.time + dt
+  animate(g, dt)
   move(g, dt, input)
   Combat.step(g, dt, input, hit)
-  local secured = not g.siege or Army.secured(g, dt)
-  if g.remaining == 0 and secured then
-    g.mode, g.finish = "clear", g.time + 1.15
-    g.strikes, g.jet = {}, nil
-  else
-    Army.step(g, dt)
+  Army.step(g, dt)
+  if not g.secured then
     bombard(g, dt)
     local wreck = Interceptor.step(g, dt)
     if wreck then burst(g, { x = wreck.x, z = wreck.z, h = wreck.y }) end
-    if g.hp <= 0 then
-      g.mode, g.events.lost = "lost", true
-    end
+  end
+  if not g.secured and g.remaining == 0 and g.ruins >= g.quota and g.kills + g.airKills >= g.plan.quota then
+    g.secured, g.events.open = true, true
+    g.strikes, g.jet = {}, nil
+  end
+  if g.hp <= 0 then
+    g.mode = g.secured and "won" or "lost"
+    g.events[g.secured and "finish" or "lost"] = true
   end
 end
 

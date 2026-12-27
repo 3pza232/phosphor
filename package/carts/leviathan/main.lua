@@ -13,9 +13,9 @@ local function page(id)
   phos.sys.capture_escape(id ~= "title")
 end
 local function start()
-  g = Game.new(random, p, m.stage, m.siege)
+  g = Game.new(random, p, m.stage, p.difficulty)
   page("play")
-  Sound.music(g.stage, g.siege)
+  Sound.music(g.stage, g.difficulty == 3)
   Sound.play({ wake = true })
 end
 local function home(id)
@@ -51,11 +51,16 @@ function init()
   end
   fields.mode = function() return m.page == "play" and g.mode or m.page end
   fields.route = function() return p.route end
-  fields.points = function() return E.free(p) end
+  fields.points = function() return p.dna end
   fields.wave = function() return g.wave end
   fields.enemies = function() return #g.units - g.kills end
   fields.unlocked = function() return p.stage end
-  fields.siege = function() return g.siege end
+  fields.difficulty = function() return p.difficulty end
+  fields.talent = function() return p.talent end
+  fields.secured = function() return g.secured or false end
+  fields.quota = function() return g.quota end
+  fields.required = function() return g.plan.quota end
+  fields.airKills = function() return g.airKills end
   fields.capture = function() return I.mouse().captured end
   fields.target = function()
     local b, d = Game.nearest(g)
@@ -66,6 +71,16 @@ function init()
   fields.jet = function() return g.jet end
   fields.warnings = function() return #g.strikes end
   phos.observe(fields)
+end
+local function finish(leave)
+  E.reward(p, g)
+  save()
+  if leave then
+    home("title")
+  else
+    page(g.mode)
+    Sound.music()
+  end
 end
 local function menu()
   local old = m.index
@@ -78,36 +93,39 @@ local function menu()
   local sound = "menu"
   if action == "play" then
     start()
+  elseif action == "settle" or action == "leave" then
+    Game.step(g, 0, { settle = true })
+    finish(action == "leave")
   elseif action == "resume" then
     page("play")
-  elseif action == "next" then
-    if g.mode == "won" and g.stage < 6 then m.stage = g.stage + 1 end
-    start()
-  elseif action == "siege" then
-    m.siege = not m.siege
   elseif action == "pick" then
     m.stage = value
-    page("title")
-  elseif action == "title" or action == "tree" or action == "stages" then
+  elseif action == "title" or action == "tree" or action == "stages" or action == "common" then
     if g.mode ~= "title" then
       home(action)
     else
       page(action)
     end
-  elseif action == "deny" then
-    sound = "deny"
   else
+    local ok = false
     if action == "route" then
-      p.route = value
-    elseif action == "node" then
-      sound = E.buy(p, value) and "upgrade" or "deny"
-    elseif action == "refund" then
-      E.reset(p)
+      ok = E.choose(p, value)
+    elseif action == "talent" then
+      ok = E.buy(p, value)
     elseif action == "sense" then
       p.sensitivity = p.sensitivity % 5 + 1
+      ok = true
+    elseif action == "difficulty" then
+      p.difficulty = value
+      ok = true
     end
-    E.apply(g, p)
-    if sound ~= "deny" then save() end
+    if ok then
+      E.apply(g, p)
+      save()
+      sound = "upgrade"
+    else
+      sound = "deny"
+    end
   end
   Sound.play({ [sound] = true })
 end
@@ -152,15 +170,10 @@ function update(dt)
     lock = down("c") or down("mouse3"),
     claw = down("mouse1") or pressed("mouse1") or down("j"),
     beam = pressed("mouse2") or pressed("k"),
+    settle = pressed("f"),
     rush = pressed("space") or pressed("select"),
   })
   Sound.play(g.events, g.form.id)
-  if g.mode == "clear" then I.capture_mouse(false) end
-  if g.events.finish or g.events.lost then
-    g.gain = E.reward(p, g)
-    save()
-    page(g.mode)
-    Sound.music()
-  end
+  if g.events.finish or g.events.lost then finish(false) end
 end
 function draw() View.draw(view, g, p, m) end

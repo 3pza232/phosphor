@@ -288,7 +288,7 @@ function Scenery.effects(m, cam, dst, g, ray)
       b.x + sin(b.yaw) * d,
       5.8,
       b.z + cos(b.yaw) * d,
-      { yaw = b.yaw, sx = b.life * 4, sy = b.life * 4, sz = d * 2 }
+      { yaw = b.yaw, sx = b.life * (g.tier >= 1 and 7 or 4), sy = b.life * 4, sz = d * 2 }
     )
     cam:draw(dst, m.flare, b.x, 6.1, b.z, { sx = 4, sz = 4 })
   end

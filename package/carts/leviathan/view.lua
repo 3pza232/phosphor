@@ -1,5 +1,5 @@
 local Beast, Scenery, Hud = require("beast"), require("scenery"), require("hud")
-local Menu, Forces = require("menu"), require("forces")
+local dashboard, Forces = require("dashboard"), require("forces")
 local W, H = 400, 225
 local View = {}
 function View.new()
@@ -53,7 +53,7 @@ function View.draw(v, g, p, m)
   if m.page == "play" then
     Hud.draw(v, g)
   else
-    Menu.draw(v, g, p, m)
+    dashboard(v, g, p, m)
   end
   v.dst:present("world")
 end

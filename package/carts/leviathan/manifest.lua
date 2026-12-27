@@ -3,7 +3,7 @@ return {
   name = { zh = "终末灾兽", en = "CATACLYSM" },
   entry = "main.lua",
   author = "PHOSPHOR",
-  version = "2.0.0",
+  version = "3.0.0",
   phos_api = 13,
   save = true,
   desc = {

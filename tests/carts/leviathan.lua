@@ -1,6 +1,6 @@
--- 从仓库根运行。仅使用规则层，不依赖窗口、存档与音频。
+-- 从仓库根运行。只使用规则层，不需要窗口和存档。
 package.path = "package/carts/leviathan/?.lua;" .. package.path
-local Game, E, Army = require("game"), require("evolution"), require("army")
+local Game, E, D = require("game"), require("evolution"), require("difficulty")
 local function low(a) return a end
 local function step(g, input)
   input = input or {}
@@ -8,65 +8,101 @@ local function step(g, input)
   Game.step(g, 1 / 60, input)
 end
 local p = E.load()
-assert(not E.buy(p, 9))
-assert(E.buy(p, 1) and E.buy(p, 4) and E.buy(p, 5))
-assert(E.tier(p.ranks[1]) == 3 and not E.buy(p, 7))
-E.reset(p)
-assert(E.free(p) == 3 and E.tier(p.ranks[1]) == 0)
-local g = Game.new(low, p, 1)
+assert(p.route == "base" and p.dna == 0 and p.talent == 0)
+assert(not E.choose(p, "flux") and not E.buy(p, 1))
+p.dna, p.talent = 200, 15
+assert(not E.choose(p, "flux"), "must unlock parent")
+for rank = 1, 5 do
+  assert(E.buy(p, 1))
+end
+assert(p.talent == 0 and p.dna == 200 and not E.buy(p, 1))
+for _, row in ipairs(E.tree) do
+  for j = 2, 3 do
+    p.dna = 74
+    local branch, id = row[1], row[j]
+    assert(E.choose(p, branch))
+    assert(E.choose(p, id) and p.levels[id] == 0)
+    for tier, cost in ipairs(E.cost) do
+      local before = p.dna
+      assert(E.choose(p, id) and before - p.dna == cost)
+      assert(p.levels[id] == tier)
+    end
+    assert(not E.choose(p, id))
+    p = E.load(p)
+    assert(p.route == id and p.levels[id] == 6)
+    local a = Game.new(low, p, 2)
+    assert(a.tier == 6 and a.max == a.form.hp + 40)
+    a.power = a.cost - 1
+    step(a, { beam = true })
+    assert(not a.events.beam)
+    a.power = a.cost
+    step(a, { beam = true })
+    assert(a.events.beam and a.cast > 0)
+    step(a, { rush = true })
+    assert(a.events.rush)
+    for _ = 1, 150 do
+      step(a)
+    end
+  end
+end
+local old = E.load({ earned = 18, stage = 4, records = { 900 }, siege = { 800 }, route = 3 })
+assert(old.route == "base" and old.dna == 18 and old.records[2][1] == 900 and old.records[3][1] == 800)
+for i = 1, 6 do
+  local prev
+  for diff = 1, 3 do
+    local g = Game.new(low, p, i, diff)
+    local plan = D.plan(i, diff)
+    assert(#g.units == plan.count and g.quota == math.ceil(#g.buildings / 2))
+    if prev then assert(plan.total > prev.total and plan.armor > prev.armor and plan.attack > prev.attack) end
+    if i > 1 then
+      assert(plan.quota >= D.plan(i - 1, diff).quota and plan.total > D.plan(i - 1, diff).total)
+    end
+    prev = plan
+  end
+end
+local g = Game.new(low, p, 1, 1)
 g.strikes = { { x = g.x, z = g.z, t = 0.01 }, { x = g.x, z = g.z, t = 0.01 } }
 step(g)
-assert(g.hp == 135, "simultaneous impacts")
+assert(g.hp == g.max - math.ceil(17 * g.plan.attack))
 g.hurt = 0
 g.strikes = { { x = g.x, z = g.z, t = 0.01 } }
 step(g, { rush = true })
-assert(g.hp == 135 and g.dash > 0)
-g = Game.new(low, p, 1)
-step(g, { side = -1, look = math.pi / 2, pitch = 1 })
-assert(g.z > -45 and g.pitch == 1)
-g = Game.new(low, p, 3)
-local core = g.targets[3]
-g.x, g.z = 0, core.z - 7
-g.power = 100
+assert(g.dash > 0 and g.hurt == 0)
+g = Game.new(low, p, 3, 1)
+local core = g.targets[#g.targets]
+g.x, g.z, g.power = 0, core.z - 7, 100
 step(g, { claw = true, beam = true })
-assert(core.hp == core.max and core.shield and Game.nearest(g) ~= core)
-for i = 1, 2 do
-  local target = g.targets[i]
-  g.x, g.z = target.x, target.z - 7
-  for _ = 1, 190 do
-    step(g, { claw = true })
-  end
-  assert(target.hp == 0)
+assert(core.shield and core.hp == core.max and Game.nearest(g) ~= core)
+local function ready()
+  local a = Game.new(low, p, 1, 2)
+  a.remaining, a.ruins, a.kills = 0, a.quota, a.plan.quota
+  a.score = 4000
+  return a
 end
-assert(g.remaining == 1 and not core.shield and Game.nearest(g) == core)
-
-g = Game.new(low, p, 1, true)
-for wave = 1, 3 do
-  assert(g.wave == wave)
-  g.kills = #g.units
-  assert(Army.secured(g, 0) == (wave == 3))
+for _, key in ipairs({ "remaining", "ruins", "kills" }) do
+  local a = ready()
+  a[key] = a[key] + (key == "remaining" and 1 or -1)
+  step(a, { settle = true })
+  assert(not a.secured and a.mode == "play", key)
 end
-g.mode, g.score = "won", 1000
-local gain = E.reward(p, g)
-assert(gain > 0 and p.siege[1] == 1000 and p.records[1] == 0)
-assert(E.reward(p, g) == gain - 3)
-for route = 1, #E.forms do
-  local save = E.load({ earned = 30, route = route })
-  for i = 1, 10 do
-    for _ = 1, 3 do
-      assert(E.buy(save, i))
-    end
-    assert(not E.buy(save, i))
-  end
-  local a = Game.new(low, E.load(save), 2)
-  assert(a.tier == 5 and E.free(save) == 0)
-  a.power = a.cost - 1
-  step(a, { beam = true })
-  assert(not a.events.beam)
-  a.power = a.cost
-  step(a, { beam = true })
-  assert(a.events.beam and a.cast > 0)
-  step(a, { rush = true })
-  assert(a.events.rush)
+g = ready()
+step(g)
+for i = 1, 100 do
+  step(g)
 end
+assert(g.secured and g.mode == "play")
+step(g, { settle = true })
+assert(g.mode == "won" and g.events.finish)
+step(g, { settle = true })
+assert(not g.events.finish)
+E.reward(p, g)
+assert(p.stage == 2 and p.records[2][1] == 4000 and p.records[1][1] == 0)
+local gain = g.gain
+g = ready()
+step(g)
+g.hp = 0
+step(g)
+assert(g.mode == "won", "secured city must stay won")
+E.reward(p, g)
+assert(g.gain == gain - 2, "first clear bonus awarded twice")
 print("CATACLYSM rules OK")
