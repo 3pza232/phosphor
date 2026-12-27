@@ -122,6 +122,10 @@ void check_boot(PackReport& report, const std::string& dir) {
         add(report, PackSeverity::error, cartridge.error());
         return;
     }
+    if (!cartridge.update(1.0f / kLogicFps) || !cartridge.draw()) {
+        add(report, PackSeverity::error, cartridge.error());
+        return;
+    }
     // 与主机同一套时长解析：过短会被钳到 0.5s，写在这里提醒作者
     if (cartridge.declared_seconds(kBootDuration) < 0.5f)
         add(report, PackSeverity::warning, "开机时长小于 0.5s（主机会钳到 0.5s）");

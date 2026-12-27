@@ -22,8 +22,10 @@
   calligraphy   CALLIGRAPHY：翰墨——毛笔逐笔书写产品名，湿墨渐干、落朱砂印
   clockwork     CLOCKWORK：上发条 → 齿轮咬合走时 → 表盘开启露出产品名
 
-动画是一段 Lua 脚本（main.lua），用 phos.screen / phos.color / phos.ui 逐帧作画，
-能力与游戏卡带完全相同 —— 想做多夸张都行。
+入口为 main.lua。纯字符用 phos.screen，像素场景参考 globe，混排参考 waveform。
+在 init 中创建图层和画布。在 update(dt) 中推进时间，在 draw 中清空画布、
+绘制并 present 到图层。640×360 画布下，一个字符格对应 8×8 像素。
+使用 phos.color 跟随主机皮肤。
 
 音效：动画可用 phos.audio.beep/note/perc 自己发声（音频设备在开机动画之前就已就绪，
       所以开机第一秒就有声音）。此外主机还会播放音效包的 boot 事件音
@@ -33,7 +35,8 @@
       `function duration() ... end`），未声明则用出厂 3.2 秒。动画期按 **A 或 Esc** 跳过；
       内置文字自检屏按 Enter 或 Esc 跳过。
 
-怎么做：复制 default 文件夹（或 static-rain），改名，编辑 main.lua。
+怎么做：复制 default 文件夹，改名，编辑 main.lua。构建后在 build 运行
+      ./phosphor.exe --check-packs 验证首帧，python ../tools/theme_smoke.py 验证播放。
       脚本接口见 docs/content-packs.md 与 docs/api-reference.md。
 
 兜底：本目录下没有任何动画时，回退主机内置的文字自检动画。

@@ -20,14 +20,16 @@ def config(skin, boot="default"):
 
 
 def capture(skin, boot, frames, label):
-    image = OUT / (label + ".png")
+    output = ["--screenshot", str(OUT / (label + ".png"))] if label else ["--dump-screen"]
     result = subprocess.run(["./phosphor.exe", "--config", config(skin, boot), "--headless",
                              "--frames", str(frames), "--seed", "1", "--recent", str(OUT / "recent.txt"),
                              "--save-dir", str(OUT / "saves"),
-                             "--screenshot", str(image)], text=True, encoding="utf-8",
+                             *output], text=True, encoding="utf-8",
                             capture_output=True, timeout=25)
     if result.returncode or f"boot: {boot} " not in result.stderr or "failed" in result.stderr.lower():
-        raise RuntimeError(f"{label}: {result.stderr}")
+        raise RuntimeError(f"{label or boot}: {result.stderr}")
+    if not label and "ARCHIVE" not in result.stdout:
+        raise RuntimeError(f"{boot} did not reach the window shelf")
 
 
 def check_cart(skin, game, keys):
@@ -81,6 +83,7 @@ def main():
         capture(skin, "default", 264, skin)
     for i, boot in enumerate(boots):
         capture(skins[i % len(skins)], boot, 131, "boot-" + boot)
+        capture("inkstone", boot, 451, None)
     for game, keys in GAMES.items():
         reference = check_cart("default", game, keys)
         for skin in ("inkstone", "bare"):

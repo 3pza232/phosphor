@@ -46,14 +46,21 @@ function update(dt)
   end
 end
 
+local film
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
+end
+
 function draw()
+  film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
   for y=9,37,4 do
     S.back_rect(4,y,W-8,1,C.mix(C.background,C.muted,.10))
   end
   S.print(3, 1, L.title, C.gray)
-  if locked then S.print(math.max(3, W - #L.lock - 4), 1, L.lock, C.green) end
+  if locked then S.print(math.max(3, W - phos.text.width(L.lock) - 4), 1, L.lock, C.green) end
 
   -- 背景刻度（横向细线）
   for y = TOP, BASE, 6 do
@@ -82,6 +89,14 @@ function draw()
   if locked then
     S.print(W // 2 - #LOGO // 2, TOP - 3, LOGO, C.white)
   end
+  for i,b in ipairs(bars) do
+    local x=(X0+i-1)*8
+    local y=math.floor((BASE+1-b.h*SPAN)*8)
+    film:rect(x+1,y,6,2,C.warning)
+    film:rect(x+2,y+3,4,math.max(0,(BASE+1)*8-y-3),C.accent,.22)
+    film:glow(x+4,y,8,C.warning,.3)
+  end
+  film:present("film")
 end
 
 duration = 4.6   -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s

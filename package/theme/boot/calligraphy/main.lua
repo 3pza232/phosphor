@@ -185,7 +185,14 @@ function update(dt)
 end
 
 -- ---------------------------------------------------------------- draw
+local film
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
+end
+
 function draw()
+  film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
   -- 纸帘的竖纹与装裱边。
@@ -340,4 +347,23 @@ function draw()
   S.print(W - 3 - phos.text.width(vt), 1, vt, C.dark_gray)
   local pct = math.min(100, math.floor(revealed / math.max(1, NCELL) * 100))
   S.print(3, H - 2, string.format("INK %3d%%", pct), C.gray)
+  for i=1,revealed do
+    local c=PLAN[i]
+    local x,y=c.x*8+4,c.y*8+4
+    film:disc(x,y,4,C.text,.32)
+    film:plot(x+i%9-4,y+5,C.text,.35)
+    if i==revealed and t<WRITE_END then
+      film:line(x,y,x+15,y-26,C.text)
+      film:line(x+1,y,x+16,y-26,C.muted)
+      film:disc(x,y,2,C.danger)
+    end
+  end
+  if t>=SEAL_T then
+    local x,y=SEAL_X*8,SEAL_Y*8
+    for _,k in ipairs({0,63}) do
+      film:line(x,y+k,x+63,y+k,C.red)
+      film:line(x+k,y,x+k,y+63,C.red)
+    end
+  end
+  film:present("film")
 end

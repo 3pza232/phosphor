@@ -1,98 +1,87 @@
--- GLOBE：线框地球
--- 一颗旋转的线框球：经线随自转向右流动、纬线为横向椭圆；陆地以亮点扫出；
--- 一圈轨道卫星掠过，最后产品名在球下方亮起。
-local t = 0
-local W, H = 80, 45
-do
-  local _, _, pw, ph_ = phos.screen.playfield()
-  if pw and pw > 8 then W, H = pw, ph_ end
-end
-local LOGO = phos.sys.product()
-local TXT = { zh = { title = "全球链路" }, en = { title = "UPLINK" } }
-local L = phos.lang.dict(TXT)
-
-local CX, CY = W // 2, 17
-local RX, RY = 20, 10                 -- 椭圆半径：字符格近正方形，纵向压半
-local ROT = 0.5                       -- 自转速度
-
--- 陆地：在球面上撒一批点（经度 lon、纬度 lat，弧度）
+-- 全球链路。经纬网和陆地共用正交投影，卫星在背面时被球体遮挡。
+duration = 5.6
+local S, C = phos.screen, phos.color
+local t, film = 0
+local cx, cy, radius = 320, 165, 114
+local cos, sin, floor = math.cos, math.sin, math.floor
 local land = {}
-for i = 1, 26 do
-  land[i] = { lon = phos.sys.random(0, 628) / 100, lat = phos.sys.random(-900, 900) / 1000 * 1.1 }
-end
+local title = phos.lang.pick({ zh = "全球链路", en = "UPLINK" })
 
-local sat = { a = 0 }
+function init()
+  phos.layer.create("orbit")
+  film = phos.gfx.canvas(640, 360)
+  for lat = -1.44, 1.45, .045 do
+    for lon = 0, 2*math.pi, .045/cos(lat) do
+      -- 低频轮廓叠加海岸碎片，固定在球面坐标上。
+      local h = cos(lon*3+lat*4) + sin(5*lon-3*lat) + .5*cos(9*lat+lon)
+              + .3*sin(13*lon+11*lat) + .2*cos(27*lat-17*lon)
+      if h > .35 then
+        land[#land+1] = { lon = lon, y = sin(lat), r = cos(lat), high = h > 1.45 }
+      end
+    end
+  end
+end
 
 function update(dt)
   t = t + dt
-  sat.a = sat.a + dt * 1.1
+end
+
+local function orbit(angle)
+  local x = 234*cos(angle)
+  return floor(cx+x), floor(cy+47*sin(angle)-.26*x)
+end
+
+local function satellite(a)
+  local x,y = orbit(a)
+  film:glow(x,y,23,C.warning,.58)
+  film:rect(x-12,y-3,25,7,C.background)
+  film:rect(x-11,y-2,7,5,C.warning)
+  film:rect(x+5,y-2,7,5,C.warning)
+  film:rect(x-2,y-4,5,9,C.text)
 end
 
 function draw()
-  local S, C = phos.screen, phos.color
   S.clear()
-  -- 轨道测距环。
-  local orbit = C.mix(C.background,C.accent,.22)
-  for i=0,127 do
-    local a=i*math.pi/64
-    S.back(CX+math.floor(32*math.cos(a)),CY+math.floor(6*math.sin(a)-5*math.cos(a)),orbit)
+  film:clear()
+  local a = t*1.24
+  local spin = .55*t
+  for i=1,155 do
+    film:plot((i*137)%640, (i*i*23)%353, C.muted, .45+.32*sin(t+i))
   end
-  S.print(3, 1, L.title, C.muted)
-  S.print(math.max(3, W - 16), 1, string.format("LAT %+03d", math.floor(math.sin(t) * 60)), C.dark_gray)
-
-  -- 纬线：几条横向椭圆
-  for k = -3, 3 do
-    local lat = k * 0.32
-    local y = math.floor(CY + RY * math.sin(lat) + 0.5)
-    local r = RX * math.cos(lat)
-    for a = 0, 40 do
-      local ang = a / 40 * math.pi * 2
-      local x = math.floor(CX + r * math.cos(ang) + 0.5)
-      if x >= 0 and x < W then S.put(x, y, ".", C.dark_gray) end
+  film:glow(cx,cy,163,C.cyan,.48)
+  for i=180,359 do
+    local x,y = orbit(i*math.pi/180)
+    film:plot(x,y,C.muted)
+  end
+  if sin(a)<0 then satellite(a) end
+  film:disc(cx,cy,radius+1,C.cyan)
+  film:disc(cx,cy,radius,C.background)
+  for j=-radius,radius do
+    local r = floor(math.sqrt(radius*radius-j*j))
+    film:line(cx-r,cy+j,cx+r,cy+j,C.cyan,.035+.12*(1-j/radius))
+    if j%19==0 then film:line(cx-r,cy+j,cx+r,cy+j,C.cyan,.44) end
+    for k=0,8 do
+      film:plot(cx+floor(r*sin(spin+k*math.pi/9)), cy+j, C.cyan, .5)
     end
   end
-
-  -- 经线：竖椭圆，相位随自转右移（用 sin 表现"转到侧面的经线被压扁"）
-  for m = 0, 5 do
-    local lon = m * math.pi / 6 + t * ROT
-    local w = math.cos(lon) * RX              -- 该经线的横向半宽
-    if math.abs(w) > 0.6 then
-      for a = 0, 30 do
-        local ang = a / 30 * math.pi * 2
-        local x = math.floor(CX + w * math.sin(ang) + 0.5)
-        local y = math.floor(CY + RY * math.cos(ang) + 0.5)
-        if x >= 0 and x < W and y >= 0 and y < H then S.put(x, y, "|", C.dark_gray) end
-      end
+  for _,p in ipairs(land) do
+    local lon = p.lon+spin
+    local z = cos(lon)
+    if z > 0 then
+      local x,y = floor(cx+radius*p.r*sin(lon)),floor(cy+radius*p.y)
+      film:rect(x-1,y-1,3,3,p.high and C.text or C.green,.36+.62*z)
     end
   end
-
-  -- 陆地：只画朝向观察者那一面（cos(lon+t) > 0）
-  for _, p in ipairs(land) do
-    local lon = p.lon + t * ROT
-    local face = math.cos(lon)
-    if face > 0 then
-      local x = math.floor(CX + RX * math.cos(p.lat) * math.sin(lon) + 0.5)
-      local y = math.floor(CY + RY * math.sin(p.lat) + 0.5)
-      if x >= 0 and x < W and y >= 0 and y < H then
-        S.put(x, y, face > 0.7 and "#" or "+", face > 0.7 and C.green or C.dark_gray)
-      end
-    end
+  for i=0,180 do
+    local x,y = orbit(i*math.pi/180)
+    film:plot(x,y,C.text,.9)
   end
-
-  -- 轨道卫星：绕球一圈，带一小段尾迹
-  local ox, oy = RX + 8, RY + 5
-  for k = 0, 2 do
-    local a = sat.a - k * 0.08
-    local x = math.floor(CX + ox * math.cos(a) + 0.5)
-    local y = math.floor(CY + oy * math.sin(a) + 0.5)
-    if x >= 0 and x < W and y >= 0 and y < H then S.put(x, y, k == 0 and "*" or ".", k == 0 and C.white or C.dark_gray) end
-  end
-
-  if t > 2.6 then
-    local lit = math.floor((t - 2.6) * 12)
-    local lx = CX - #LOGO // 2
-    for k = 1, math.min(lit, #LOGO) do S.put(lx + k - 1, CY + RY + 4, LOGO:sub(k, k), C.white) end
-  end
+  if sin(a)>=0 then satellite(a) end
+  S.print(4,3,title,C.text)
+  S.print(65,3,string.format("LAT %+03d", floor(sin(a)*60)),C.cyan)
+  local label = t<3 and "P-01  /  RX" or phos.sys.product()
+  S.print(40-#label//2,39,label,C.text)
+  film:rect(228,328,184,2,C.muted,.35)
+  film:rect(228,328,floor(184*math.min(1,t/3)),2,C.warning)
+  film:present("orbit")
 end
-
-duration = 5.6   -- 本动画自报时长（秒）

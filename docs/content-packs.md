@@ -61,13 +61,13 @@ theme/skin/rust-cabinet/
 
 ### 可选：API 世代声明 `phos_api`
 
-每种内容包的主脚本都可在**顶层**声明 `phos_api = <整数>`：表示"这个包用到的最低主机
+支持版本检查的内容包可在主脚本**顶层**声明 `phos_api = <整数>`：表示"这个包用到的最低主机
 API 世代"，语义与卡带 `manifest.lua` 的 `phos_api` 相同。
 
 - 返回表的主脚本（`skin.lua` / `palette.lua` / `sounds.lua` / `font.lua`）：写在返回表顶层。
 - `shelf.lua`：与 `name` / `cols` 一样写**顶层变量**（该脚本的声明是全局，不返回表）。
 - `boot/main.lua`：**当前不读取**（启动脚本在完整宿主里执行，包扫描只做结构检查）；
-  boot 包暂不支持该字段，需要版本门槛的开机动画请等后续。
+  `--check-packs` 额外执行启动动画首帧的 update 和 draw。
 - 缺省 = 不限制（兼容旧包）。`1`..当前主机世代（`kPhosApiVersion`，当前 11）可用；
   **高于主机** → 主机跳过该包并 log warning（附带 requires / 主机版本），`--check-packs`
   报 error；**非法类型或 <1** → 忽略声明并 warning（`--check-packs` 报 warning，
@@ -201,7 +201,9 @@ return {
 
 - 文件：只需 `main.lua`
 - 脚本与卡带同构：`update(dt)` / `draw()`，可用 `phos.screen` / `phos.color` /
-  `phos.ui` / `phos.sys` / `phos.audio`
+  `phos.ui` / `phos.sys` / `phos.audio`。像素绘制见 [globe](../package/theme/boot/globe/main.lua)，
+  字符与像素混排见 [waveform](../package/theme/boot/waveform/main.lua)。在 init 里创建图层和画布，
+  每帧 clear、绘制、present。开机动画和机台外壳分开绘制，动画不需要计算外框尺寸。
 - **时长由动画自己决定**：脚本顶层可写 `duration = <秒>`（或 `function duration()`），
   未声明用出厂 3.2 秒；按 A 或 Esc 跳过
 - **动画可以自带音效**：音频设备在开机动画之前就已就绪，

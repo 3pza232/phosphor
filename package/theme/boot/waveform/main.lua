@@ -49,7 +49,14 @@ function update(dt)
   end
 end
 
+local film
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
+end
+
 function draw()
+  film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
   local grid=C.mix(C.background,C.green,.10)
@@ -68,31 +75,26 @@ function draw()
     S.put(x, mid, "-", C.dark_gray)
   end
 
-  -- 波形：逐列取两个半格采样，用 ▀ / ▄ / █ 表达到半格精度
-  local prev = nil
-  for x = 0, PW - 1 do
-    local v1 = sample(x * 2)
-    local v2 = sample(x * 2 + 1)
-    local y1 = mid - math.floor(v1 * (PH // 2 - 1) + 0.5)
-    local y2 = mid - math.floor(v2 * (PH // 2 - 1) + 0.5)
-    local lo, hi = math.min(y1, y2), math.max(y1, y2)
-    local col = (lock() >= 1) and C.green or C.yellow
-    for y = lo, hi do
-      local top_half = (y == hi)
-      local bot_half = (y == lo)
-      local ch = (top_half and bot_half) and "█" or (top_half and "▀" or "▄")
-      if y >= PY and y <= PY + PH then S.put(PX + x, y, ch, col) end
-    end
-    prev = v2
+  -- 每像素采样一次，准星跟踪同一条曲线。
+  local col = lock() >= 1 and C.green or C.yellow
+  local function ordinate(x)
+    return mid*8+4-math.floor(sample(x/4)*(PH//2-1)*8+.5)
   end
-
-  -- 游标：沿波推进的采样头，不画在波形上时也留一个刻度
-  local cx = PX + (math.floor(t * 26) % PW)
-  local cy = mid - math.floor(sample(cx - PX) * (PH // 2 - 1) + 0.5)
+  local prev = ordinate(0)
+  for x=1,PW*8-1 do
+    local y = ordinate(x)
+    local u = PX*8+x
+    film:line(u-1,prev+2,u,y+2,col,.25)
+    film:line(u-1,prev,u,y,col)
+    prev = y
+  end
+  local u = math.floor(t * 208) % (PW*8)
+  local x,y = PX*8+u, ordinate(u)
+  local cx,cy = x//8,y//8
   for y = PY, PY + PH do
     if y ~= cy then S.put(cx, y, ":", C.dark_gray) end
   end
-  S.put(cx, cy, "+", C.white)
+  film:line(x-5,y,x+5,y,C.text)
 
   -- 读数：标题 / 通道 / 频率 / 状态
   S.print(PX, 2, L.title, C.green)
@@ -111,6 +113,9 @@ function draw()
     S.put(PX + 2 + i, H - 5, on and "#" or "-", on and C.green or C.dark_gray)
   end
   S.print(PX + 2 + w + 2, H - 5, string.format("%3d%%", pct), C.gray)
+  film:glow(x, y, 17, C.green, .45)
+  film:disc(x, y, 2, C.text)
+  film:present("film")
 end
 
 duration = 4.8   -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s

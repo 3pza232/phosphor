@@ -1,9 +1,6 @@
 -- CART LOADER：卡带装载
--- 动效：进度条从左向右推进，走过的格子逐一点亮，右端有闪烁的读写头；
---       下方逐块校验灯按节奏点亮，全部点亮后标题闪一下
-
+-- 每完成一个区块就点亮对应触点，读写头与提示音共用 progress。
 local t = 0
-local W, H = 80, 45
 local BLOCKS = 12
 
 -- 文案跟随机器界面语言（与卡带同一套约定：phos.lang.dict，新增语言加一列）
@@ -49,72 +46,57 @@ function update(dt)
   end
 end
 
-function draw()
-  local S, C = phos.screen, phos.color
-  S.clear()
-  S.back_rect(7,16,W-14,15,C.surface)
-  for i=0,15 do
-    local ink = C.mix(C.background,C.accent,.15+.43*i/15)
-    S.back_rect(9+i*4,13,2,1,ink)
-  end
-
-  local bar_w = 56
-  local bar_x = (W - bar_w) // 2
-  local bar_y = 26
-
-  -- 进度：0.2s 启动延迟后线性推进到 3.0s
-  local p = (t - 0.2) / 2.8
-  if p < 0 then p = 0 end
-  if p > 1 then p = 1 end
-  local filled = math.floor(p * bar_w)
-
-  S.print(bar_x, 18, text.loading, C.green)
-  S.print(bar_x, 20, string.format(text.block, math.min(BLOCKS, math.floor(p * BLOCKS) + 1), BLOCKS), C.gray)
-
-  -- 进度条
-  for i = 0, bar_w - 1 do
-    local ch = i < filled and "#" or "-"
-    local col = i < filled and C.green or C.dark_gray
-    S.put(bar_x + i, bar_y, ch, col)
-  end
-  S.put(bar_x - 1, bar_y, "[", C.gray)
-  S.put(bar_x + bar_w, bar_y, "]", C.gray)
-
-  -- 读写头：在进度末端闪烁
-  if filled < bar_w then
-    local head_x = bar_x + filled
-    if math.floor(t * 12) % 2 == 0 then
-      S.put(head_x, bar_y, ">", C.white)
-    end
-    -- 头部微光：用**调色板**里的颜色。皮肤配色（accent 之类）是主机界面专用的，
-    -- 卡带与内容包拿不到也不该拿——那会把机台配色带进游戏画面
-    S.put(head_x - 1, bar_y, "=", C.cyan)
-  end
-
-  -- 百分比
-  local pct = string.format("%3d%%", math.floor(p * 100))
-  S.print(bar_x + bar_w // 2 - 2, bar_y + 2, pct, C.yellow)
-
-  -- 校验灯：BLOCKS 个方块，按进度逐个点亮
-  local lit = math.floor(p * BLOCKS + 0.0001)
-  local led_x = bar_x + bar_w // 2 - BLOCKS
-  for i = 0, BLOCKS - 1 do
-    if i < lit then
-      S.put(led_x + i * 2, bar_y + 5, "#", C.green)
-    else
-      S.put(led_x + i * 2, bar_y + 5, ".", C.dark_gray)
-    end
-  end
-
-  -- 完成：标题闪一下
-  if p >= 1 then
-    local flash = math.floor((t - 3.0) * 6) % 2 == 0
-    local title = phos.sys.product() .. " v" .. phos.sys.version()  -- 版本由主机 API 提供
-    local col = flash and C.white or C.green
-    -- 居中按**显示宽度**算：中英字数不同，拿 #title（字节数）居中会歪
-    S.print(W // 2 - phos.text.width(title) // 2, 36, title, col)
-    S.print(W // 2 - phos.text.width(text.ready) // 2, 38, text.ready, C.gray)
-  end
+local film
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
 end
 
-duration = 4.4   -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s
+function draw()
+  film:clear()
+  local S, C = phos.screen, phos.color
+  S.clear()
+  local p = progress()
+  local lit = math.floor(p*BLOCKS)
+  local case = C.mix(C.background,C.muted,.42)
+  local edge = C.mix(C.background,C.text,.45)
+  -- 双层卡壳、压筋、标签和触点。
+  film:rect(201,48,238,137,case)
+  film:rect(204,50,232,131,C.surface)
+  film:rect(203,48,234,2,edge)
+  film:rect(215,185,210,23,edge)
+  film:rect(217,185,206,21,C.background)
+  for _,x in ipairs({209,408}) do
+    for y=67,144,7 do
+      film:rect(x,y,23,3,case)
+      film:rect(x,y,23,1,edge)
+    end
+    film:disc(x+11,162,5,case)
+    film:rect(x+8,162,7,1,C.background)
+  end
+  film:rect(242,59,156,108,case)
+  film:rect(245,62,150,102,C.background)
+  for i=0,148 do
+    local y = math.floor(126+8*math.sin(i*.15)+18*math.cos(i*.044))
+    film:line(246+i,y,246+i,163,C.cyan,.32)
+    film:plot(246+i,y,C.cyan)
+  end
+  film:disc(358,96,17,C.warning)
+  S.print(32,9,phos.sys.product(),C.text)
+  for i=0,BLOCKS-1 do
+    local x = 226+i*16
+    film:rect(x,186,12,18,i<lit and C.warning or case)
+    if i==lit then film:glow(x+6,195,15,C.warning,.72) end
+  end
+  local x = 128+math.floor(384*p)
+  film:rect(128,252,384,5,case)
+  film:rect(128,252,x-128,5,C.green)
+  film:glow(x,254,16,C.green,.6)
+  S.print(16,29,p<1 and text.loading or text.ready,C.text)
+  S.print(60,29,string.format("%3d%%",math.floor(p*100)),C.warning)
+  local label = p<1 and string.format(text.block,lit+1,BLOCKS) or "V "..phos.sys.version()
+  S.print(40-phos.text.width(label)//2,35,label,C.muted)
+  film:present("film")
+end
+
+duration = 4.4

@@ -98,7 +98,14 @@ function update(dt)
   end
 end
 
+local film
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
+end
+
 function draw()
+  film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
   local band = math.floor(t*13)%H
@@ -142,6 +149,12 @@ function draw()
   S.print(2, 1, L.title, C.green)
   S.print(W - 2 - phos.text.width("v" .. phos.sys.version()), 1,
           "v" .. phos.sys.version(), C.dark_gray)
+  if head then
+    local x=8*(OX+math.max(0,math.min(WORD_W-1,head-1)))+4
+    for i=0,23 do film:rect(x-i,OY*8-10,1,80,C.green,.36*(1-i/24)^2) end
+    film:line(x,OY*8-10,x,OY*8+69,C.text,.76)
+  end
+  film:present("film")
 end
 
 duration = 5.4   -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s

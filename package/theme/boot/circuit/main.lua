@@ -40,27 +40,36 @@ for i, w in ipairs(wires) do LENS[i] = seg_len(w) end
 
 function update(dt) t = t + dt end
 
--- 沿走线取第 d 段之后的点（用于逐段点亮）
-local function plot(S, C, wire, upto)
-  local acc = 0
-  for i = 2, #wire do
-    local ax, ay = wire[i - 1][1], wire[i - 1][2]
-    local bx, by = wire[i][1], wire[i][2]
-    local len = math.abs(bx - ax) + math.abs(by - ay)
-    if acc < upto then
-      local x0, x1 = math.min(ax, bx), math.max(ax, bx)
-      local y0, y1 = math.min(ay, by), math.max(ay, by)
-      for x = x0, x1 do for y = y0, y1 do
-        if x >= 0 and x < W and y >= 0 and y < H then S.put(x, y, "-", C.dark_gray) end
-      end end
-      -- 拐角焊盘
-      S.put(ax, ay, "o", C.gray)
+-- 按走线累计长度裁切亮段。跨拐点时，拖尾留在上一段。
+local function trace(d, wire, start, stop, color, alpha)
+  local offset = 0
+  for j=2,#wire do
+    local a,b = wire[j-1],wire[j]
+    local dx,dy = b[1]-a[1],b[2]-a[2]
+    local len = math.abs(dx)+math.abs(dy)
+    local lo,hi = math.max(0,start-offset),math.min(len,stop-offset)
+    if len>0 and hi>=lo then
+      local function at(u)
+        return math.floor(8*(a[1]+dx*u/len)+4),math.floor(8*(a[2]+dy*u/len)+4)
+      end
+      local x,y = at(lo)
+      local u,v = at(hi)
+      d:line(x,y,u,v,color,alpha)
+      if lo==0 then d:disc(x,y,2,color,alpha) end
+      if offset+len>=stop then return u,v end
     end
-    acc = acc + len
+    offset=offset+len
   end
 end
 
+local film
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
+end
+
 function draw()
+  film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
   local pad = C.mix(C.background,C.accent,.12)
@@ -72,28 +81,15 @@ function draw()
 
   for i, wire in ipairs(wires) do
     local total = LENS[i]
-    local prog = math.min(total, t * (total / 2.4) - i * 2)     -- 各线略有先后
+    local prog = t * (total / 2.4) - i * 2     -- 各线略有先后
+    trace(film,wire,0,total,C.muted,.32)
     if prog > 0 then
-      plot(S, C, wire, prog)
-      -- 沿线的"电流"亮点：把已走过的段再打亮一截
-      local acc = 0
-      local pulse = 6
-      for j = 2, #wire do
-        local ax, ay = wire[j - 1][1], wire[j - 1][2]
-        local bx, by = wire[j][1], wire[j][2]
-        local len = math.abs(bx - ax) + math.abs(by - ay)
-        -- 亮点位置：以 4 格/秒向前跑，循环
-        local p = (t * 6) % total
-        if p >= acc and p < acc + len then
-          local off = math.floor(p - acc)
-          local x = ax + ((bx > ax) and math.min(off, len) or 0)
-          local y = ay + ((by > ay) and math.min(off, len) or 0)
-          for k = 0, pulse - 1 do
-            local xx, yy = x - ((bx > ax) and k or 0), y - ((by > ay) and k or 0)
-            if xx >= 0 and xx < W and yy >= 0 and yy < H then S.put(xx, yy, "=", C.green) end
-          end
-        end
-        acc = acc + len
+      trace(film,wire,0,math.min(prog,total),C.green,.78)
+      local head = prog % total
+      local x,y = trace(film,wire,head-5,head,C.warning,1)
+      if x then
+        film:glow(x,y,15,C.warning,.5)
+        film:disc(x,y,2,C.text)
       end
     end
   end
@@ -103,6 +99,8 @@ function draw()
     local lx = W // 2 - #LOGO // 2
     for k = 1, math.min(lit, #LOGO) do S.put(lx + k - 1, H - 4, LOGO:sub(k, k), C.white) end
   end
+
+  film:present("film")
 end
 
 duration = 5.0   -- 本动画自报时长（秒）

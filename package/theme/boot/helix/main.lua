@@ -19,7 +19,14 @@ local ZIP_T = 2.6                       -- 两链并拢的时刻
 
 function update(dt) t = t + dt end
 
+local film
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
+end
+
 function draw()
+  film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
   for x=4,W-4,4 do
@@ -63,6 +70,18 @@ function draw()
       S.put(lx + k - 1, MID, LOGO:sub(k, k), k >= lit and C.yellow or C.white)
     end
   end
+  for i=0,(X1-X0)*8 do
+    local a=phase+i/((X1-X0)*8)*math.pi*3.2
+    local y=math.floor(amp*8*math.sin(a))
+    local x=X0*8+4+i
+    local front=math.cos(a)>0
+    if zip<1 then
+      film:plot(x,MID*8+4-y,front and C.green or C.cyan,.88)
+      film:plot(x,MID*8+4+y,front and C.cyan or C.green,.88)
+      if i%32==0 then film:glow(x,MID*8+4+(front and -y or y),11,C.cyan,.5) end
+    end
+  end
+  film:present("film")
 end
 
 duration = 5.2   -- 本动画自报时长（秒）

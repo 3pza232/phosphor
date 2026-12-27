@@ -51,14 +51,6 @@ local function colof(C, name)
   elseif name == "gray" then return C.gray elseif name == "dark_gray" then return C.dark_gray
   else return C.green end
 end
-local function dir_char(dx, dy)
-  local ax, ay = math.abs(dx), math.abs(dy)
-  if ax > ay * 1.6 then return "-" end
-  if ay > ax * 1.6 then return "|" end
-  if dx * dy > 0 then return "\\" end
-  return "/"
-end
-
 -- 齿列：三只啮合轮（居中在表盘下方），逐级反向、转速比 = 齿数反比
 -- 模数统一为 π：N = 2r ⇒ 节圆齿距相等，方可咬合
 local train = {
@@ -94,49 +86,31 @@ local function wind_amount()
   return s
 end
 
--- 一只齿轮
-local function draw_gear(S, C, g)
-  local col = colof(C, g.col)
-  local rim = C.dark_gray
-  -- 轮缘环
-  local n = math.max(36, g.teeth * 3)
-  for k = 0, n - 1 do
-    local a = TAU * k / n
-    local x, y = px(g.cx + g.r * math.cos(a)), px(g.cy + g.r * math.sin(a))
-    if inb(x, y) then S.put(x, y, ".", rim) end
-  end
-  -- 轮齿：沿轮缘两格，0 号齿用亮色标相位
-  for k = 0, g.teeth - 1 do
-    local a = g.rot + TAU * k / g.teeth
-    local ca, sa = math.cos(a), math.sin(a)
-    local key = (k == 0)
-    local ch = key and "#" or dir_char(ca, sa)
-    local cc = key and C.white or col
-    for rr = g.r + 0.5, g.r + 1.5 do
-      local x, y = px(g.cx + rr * ca), px(g.cy + rr * sa)
-      if inb(x, y) then S.put(x, y, ch, cc) end
+local film
+local function draw_gear(C, g)
+  local x,y,r = g.cx*8+4,g.cy*8+4,g.r*8
+  local metal = colof(C,g.col)
+  local rim = C.mix(C.background,metal,.57)
+  local function spoke(angle, start, stop, width)
+    local u,v = math.cos(angle),math.sin(angle)
+    for i=-width,width do
+      local color = i==-width and C.text or (i==width and C.background or rim)
+      film:line(px(x+u*start-v*i),px(y+v*start+u*i),
+                px(x+u*stop-v*i),px(y+v*stop+u*i),color)
     end
   end
-  -- 轮毂环
-  for k = 0, 11 do
-    local a = TAU * k / 12
-    local x, y = px(g.cx + 2.2 * math.cos(a)), px(g.cy + 2.2 * math.sin(a))
-    if inb(x, y) then S.put(x, y, ".", rim) end
-  end
-  -- 轮辐（随 rot 旋转）
-  for s = 0, g.spokes - 1 do
-    local a = g.rot + TAU * s / g.spokes
-    local ca, sa = math.cos(a), math.sin(a)
-    local ch = dir_char(ca, sa)
-    for rr = 2, g.r - 1 do
-      local x, y = px(g.cx + rr * ca), px(g.cy + rr * sa)
-      if inb(x, y) then S.put(x, y, ch, col) end
-    end
-  end
-  S.put(px(g.cx), px(g.cy), "@", C.gray)   -- 轴心
+  film:disc(x,y,r-2,C.background)
+  film:disc(x,y,r-4,metal)
+  film:disc(x,y,r-5,rim)
+  film:disc(x,y,r-11,C.background)
+  for k=0,g.teeth-1 do spoke(g.rot+TAU*k/g.teeth,r-7,r+4,5) end
+  for k=0,g.spokes-1 do spoke(g.rot+TAU*k/g.spokes,0,r-10,3) end
+  film:disc(x,y,10,metal)
+  film:disc(x,y,8,rim)
+  film:disc(x,y,4,C.background)
+  film:disc(x-1,y-1,2,C.text)
 end
 
--- 发条螺旋：圈数随 wind 由松盘到紧，半径线性张开（阿基米德螺线）
 local function draw_spring(S, C, wind)
   local turns = 1.6 + wind * 2.2
   local n = math.max(28, math.floor(turns * 30))
@@ -191,22 +165,14 @@ local function draw_dial(S, C, appear)
 end
 
 -- 一根指针：正方向长身 + 反方向配重尾巴；tip 处点一个亮头
-local function draw_hand(S, C, ang, len, col, tip_col)
-  local ca, sa = math.cos(ang), math.sin(ang)
-  local ch = dir_char(ca, sa)
-  for r = 1, len do
-    local x, y = px(CX + r * ca), px(CY + r * sa)
-    if inb(x, y) then S.put(x, y, ch, col) end
-  end
-  for r = 1, math.floor(len * 0.3) do
-    local x, y = px(CX - r * ca), px(CY - r * sa)
-    if inb(x, y) then S.put(x, y, ch, C.dark_gray) end
-  end
-  local tx, ty = px(CX + (len + 1) * ca), px(CY + (len + 1) * sa)
-  if inb(tx, ty) then S.put(tx, ty, "#", tip_col) end
+local function draw_hand(ang, len, col, tip_col)
+  local x,y = CX*8+4,CY*8+4
+  local u,v = math.cos(ang),math.sin(ang)
+  local tx,ty = px(x+len*8*u),px(y+len*8*v)
+  film:line(px(x-16*u),px(y-16*v),tx,ty,col)
+  film:disc(tx,ty,2,tip_col)
 end
 
--- 揭秘：表盘中央开启 + 铜绿铭牌 + 名号逐字印出 + 扩散环
 local function draw_reveal(S, C)
   local op = clamp01((t - REVEAL_T) / 0.55)
   local lw = phos.text.width(LOGO)
@@ -291,17 +257,15 @@ function update(dt)
   end
 end
 
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
+end
+
 function draw()
+  film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
-  -- 黄铜刻度，长短交错。
-  for i=0,59 do
-    local a = i*math.pi/30
-    local r = i%5==0 and 15 or 14
-    S.back(CX+math.floor(2*r*math.cos(a)),CY+math.floor(r*math.sin(a)),
-      C.mix(C.background,C.warning,i%5==0 and .42 or .16))
-  end
-
   -- 顶部标题 + 当前段状态（切段时短暂闪白，作过渡）
   S.print(2, 1, L.title, C.gray)
   local cap, capcol, seg_start
@@ -323,7 +287,7 @@ function draw()
   -- 齿列（表盘下方，机芯）
   for i = 1, #train do
     local g = train[i]
-    if t >= g.born then draw_gear(S, C, g) end
+    if t >= g.born then draw_gear(C, g) end
   end
   -- 表盘中心到齿列的短连杆（暗示机芯驱动指针）
   if appear > 0.5 then
@@ -343,12 +307,27 @@ function draw()
     local ang = -math.pi / 2 + TAU * 2 * e
     local locked = t >= LOCK_T
     local tick = locked and (math.floor((t - LOCK_T) * 8) % 2 == 0) and C.red or C.white
-    draw_hand(S, C, -math.pi / 2 + (ang + math.pi / 2) / 12, 6, C.gray, C.gray)  -- 短针（1/12 速）
-    draw_hand(S, C, ang, 10, C.yellow, tick)                                     -- 长针（走时主针）
+    draw_hand(-math.pi / 2 + (ang + math.pi / 2) / 12, 6, C.gray, C.gray)  -- 短针（1/12 速）
+    draw_hand(ang, 10, C.yellow, tick)                                     -- 长针（走时主针）
     S.put(CX, CY, "@", C.white)                                                  -- 中心帽
   end
 
   if t >= REVEAL_T then draw_reveal(S, C) end
+  local amount=math.min(1,t/WIND_END)
+  for i=0,119 do
+    local a=i*TAU/120
+    local r=DR*8
+    local len=i%10==0 and 9 or (i%5==0 and 5 or 2)
+    local function tick(radius)
+      return math.floor(CX*8+4+radius*math.cos(a)), math.floor(CY*8+4+radius*math.sin(a))
+    end
+    local x,y=tick(r+4)
+    local u,v=tick(r+4+len)
+    film:line(x,y,u,v,i%10==0 and C.warning or C.muted,amount)
+  end
+  film:disc(CX*8+4,CY*8+4,5,C.warning,amount)
+  film:disc(CX*8+4,CY*8+4,2,C.background,amount)
+  film:present("film")
 end
 
 duration = 5.4   -- 本动画自报时长（秒）

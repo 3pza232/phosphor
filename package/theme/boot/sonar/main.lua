@@ -211,7 +211,14 @@ function update(dt)
   end
 end
 
+local film
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
+end
+
 function draw()
+  film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
   for r=5,20,5 do
@@ -362,7 +369,7 @@ function draw()
     local sw = phos.text.width(SUB)
     local sx = CX - sw // 2
     local np = math.floor(clamp01((t - REVEAL_T - 0.55) / 0.7) * sw + 0.5)
-    if np > 0 then S.print(sx, name_y + 3, SUB:sub(1, np), C.cyan) end
+    if np > 0 then S.print(sx, name_y + 3, phos.text.truncate(SUB,np), C.cyan) end
 
     -- 深度 / 就绪读数（缓入）
     if t >= REVEAL_T + 0.75 then
@@ -371,4 +378,27 @@ function draw()
       S.print(math.max(1, CX - rw // 2), name_y + 4, readout, C.green)
     end
   end
+  if t>=PING_T and t<REVEAL_T then
+    local a=(t-PING_T)*2*math.pi/3
+    local fade=math.min(1,(REVEAL_T-t)*2)
+    for r=36,144,36 do
+      for i=0,719 do
+        local b=i*math.pi/360
+        film:plot(math.floor(324+r*math.cos(b)),math.floor(180+r*math.sin(b)),C.cyan,fade*.58)
+      end
+    end
+    for i=0,32 do
+      local b=a-i*.012
+      local x,y=math.floor(324+144*math.cos(b)),math.floor(180+144*math.sin(b))
+      film:line(324,180,x,y,C.cyan,fade*(i==0 and .85 or .09*(1-i/33)))
+    end
+    for i=0,71 do
+      local b=i*math.pi/36
+      local l=i%6==0 and 8 or 3
+      local x,y=math.cos(b),math.sin(b)
+      film:line(math.floor(324+x*144),math.floor(180+y*144),
+                math.floor(324+x*(144+l)),math.floor(180+y*(144+l)),C.muted,fade)
+    end
+  end
+  film:present("film")
 end

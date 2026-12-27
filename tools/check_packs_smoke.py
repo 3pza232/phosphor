@@ -62,7 +62,13 @@ def main() -> int:
         sound.mkdir(parents=True)
         (sound / "sounds.lua").write_text(
             'return { insert = { file = "hit.wav" } }\n', encoding="utf-8")
+        boot = scratch / "theme" / "boot" / "broken"
+        boot.mkdir(parents=True)
+        (boot / "main.lua").write_text(
+            'function update(dt) end\nfunction draw() error("broken-first-frame") end\n',
+            encoding="utf-8")
         bad = run(["--check-packs", "--root", str(scratch)])
+        check("开机首帧绘制错误", "broken-first-frame" in bad.stdout)
         check("坏包退出码 2", bad.returncode == 2, f"exit={bad.returncode}")
         check("坏包被点名", "error" in bad.stdout and "skin.lua" in bad.stdout,
               (bad.stdout.strip().splitlines()[-1] if bad.stdout.strip() else "(empty)"))

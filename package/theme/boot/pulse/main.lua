@@ -68,7 +68,14 @@ function update(dt)
   end
 end
 
+local film
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
+end
+
 function draw()
+  film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
   local radial=C.mix(C.background,C.accent,.16)
@@ -120,4 +127,15 @@ function draw()
   else
     S.put(CX, CY, "+", C.green)
   end
+  for _,r in ipairs(rings) do
+    local radius=r.r*8
+    for i=1,360 do
+      local a=i*math.pi/180
+      local x=math.floor(CX*8+4+math.cos(a)*radius)
+      local y=math.floor(CY*8+4+math.sin(a)*radius)
+      film:plot(x,y,C.accent,.85)
+      if i%45==0 then film:glow(x,y,9,C.cyan,.44) end
+    end
+  end
+  film:present("film")
 end

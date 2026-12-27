@@ -1,5 +1,4 @@
 -- 上电、行同步、显像管点亮。预绘制图像只在开机时生成一次。
-phos_api = 11
 duration = 3.8
 local t = 0
 local ticks = 9
@@ -147,8 +146,13 @@ function draw()
     d:clear(C.background)
     d:blit(image,0,180-h,{y=180-h,w=640,h=h*2})
     if open<1 then
-        d:rect(0,179,640,2,C.background)
+        if open==0 then d:rect(0,179,640,2,C.background) end
         d:rect(320-w,179,2*w,2,C.text,1-open)
+        for i=1,6 do
+            local a=(1-open)*(.3-i*.04)
+            d:rect(320-w,179-i,2*w,1,C.cyan,a)
+            d:rect(320-w,180+i,2*w,1,C.cyan,a)
+        end
         d:glow(320,180,34,C.warning,1-open)
     else
         local stage=math.min(ticks,1+floor((t-.7)/.28))

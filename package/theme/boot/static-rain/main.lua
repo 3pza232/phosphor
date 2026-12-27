@@ -91,11 +91,18 @@ function update(dt)
   if tear_y >= H + 4 then tear_y = -2 end
 end
 
+local film
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
+end
+
 function draw()
+  film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
-  local film=C.mix(C.background,C.green,.055)
-  for x=2,W-1,7 do S.back_rect(x,0,1,H,film) end
+  local tint=C.mix(C.background,C.green,.055)
+  for x=2,W-1,7 do S.back_rect(x,0,1,H,tint) end
 
   local s = signal()
   local noise = 1 - s
@@ -150,16 +157,16 @@ function draw()
   -- 副标题：锁定后打字机打出；未锁定前显示"正在搜索信号"
   if s >= 1 then
     local line = sub.prefix .. phos.sys.version() .. sub.tail
-    local n = math.min(#line, math.floor((t - FULL_T) * 22))
-    S.print(cx - #line // 2, SUB_ROW, line:sub(1, n), C.green)
+    local n = math.min(phos.text.width(line), math.floor((t - FULL_T) * 22))
+    S.print(cx - phos.text.width(line) // 2, SUB_ROW, phos.text.truncate(line,n), C.green)
     if n < #line and math.floor(t * 4) % 2 == 0 then
       S.put(cx - #line // 2 + n, SUB_ROW, "_", C.white)
     end
   else
     local wait = sub.wait
-    local x = cx - #wait // 2
+    local x = cx - phos.text.width(wait) // 2
     S.print(x, SUB_ROW, wait, C.dark_gray)
-    if math.floor(t * 3) % 2 == 0 then S.put(x + #wait + 1, SUB_ROW, ".", C.gray) end
+    if math.floor(t * 3) % 2 == 0 then S.put(x + phos.text.width(wait) + 1, SUB_ROW, ".", C.gray) end
   end
 
   -- 余韵：单点掉帧 + 缓慢下移的撕裂线
@@ -174,6 +181,28 @@ function draw()
       end
     end
   end
+  for x=0,W-1 do
+    local drop=drops[x]
+    if drop.alive then
+      local y=math.floor(drop.y*8)
+      film:line(x*8+3,y,x*8+3,y-drop.len*12,C.green,noise*.5)
+      film:glow(x*8+3,y,7,C.cyan,noise*.65)
+    end
+  end
+  -- 接收机的锁相框随干扰收紧。
+  local span=math.floor(68+160*noise)
+  for _,side in ipairs({-1,1}) do
+    local x=320+side*span
+    for _,dir in ipairs({-1,1}) do
+      local y=172+dir*36
+      film:line(x,y,x-13*side,y,C.green)
+      film:line(x,y,x,y-9*dir,C.green)
+    end
+  end
+  for i=1,32 do
+    film:rect(219+i*6,228,4,3,i<=32*s and C.green or C.surface)
+  end
+  film:present("film")
 end
 
 duration = 4.6   -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s

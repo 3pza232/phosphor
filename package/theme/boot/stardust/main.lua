@@ -57,7 +57,14 @@ function update(dt)
   end
 end
 
+local film
+function init()
+  phos.layer.create("film")
+  film = phos.gfx.canvas(640, 360)
+end
+
 function draw()
+  film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
   for y=WATER_Y,H-1 do
@@ -99,6 +106,31 @@ function draw()
       S.put(lx + k - 1, WATER_Y - 2, LOGO:sub(k, k), C.white)
     end
   end
+  for _,r in ipairs(ripples) do
+    for i=0,239 do
+      local a=i*math.pi/120
+      film:plot(math.floor(CX*8+4+8*r.r*math.cos(a)),
+                math.floor(WATER_Y*8+4+3.2*r.r*math.sin(a)),C.cyan,1/(1+r.age))
+    end
+  end
+  local fall=math.min(1,math.max(0,(t-GATHER_T)/(DROP_T-GATHER_T)))
+  local y=math.floor(4+8*(GATHER_Y+fall*(WATER_Y-GATHER_Y)))
+  film:glow(CX*8+4,y,34,C.warning,math.min(1,t/GATHER_T)*math.exp(-math.max(0,t-DROP_T)))
+  local horizon = WATER_Y*8
+  for i=1,130 do
+    film:plot((i*173)%640, (i*i*37)%horizon, C.text, .36+.26*math.cos(i+t*2))
+  end
+  for x=0,639,2 do
+    local hill = math.floor((.25+math.abs(x-320)/320)*
+                 (48+19*math.sin(x*.034)+7*math.sin(x*.09)+4*math.cos(x*.44)))
+    film:rect(x,horizon-hill,2,hill,C.cyan,.16)
+    film:rect(x,horizon,2,hill//2,C.cyan,.07)
+  end
+  for i=1,60 do
+    local ripple = math.floor(6*math.sin(i+t*3)+math.sin(i*53)*i)
+    film:rect(310+ripple,horizon+i*2,3+i%17,1,C.warning,fall*(1-i/60)*.68)
+  end
+  film:present("film")
 end
 
 duration = 5.8   -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s
