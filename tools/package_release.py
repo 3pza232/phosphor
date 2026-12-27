@@ -132,6 +132,12 @@ def collect(build: Path) -> list[tuple[Path, str]]:
                 continue
             if name == "carts" and "dev" in rel.parts[:-1]:
                 continue
+            if name == "carts" and rel.suffix.lower() == ".phos":
+                raise PackageError(f"出厂卡带应使用源码目录，请移出单卡包：{display(source)}")
+            if name == "carts" and len(rel.parts) > 1:
+                manifest = source_root / rel.parts[0] / "manifest.lua"
+                if not manifest.is_file():
+                    raise PackageError(f"卡带目录缺少清单：{display(manifest)}")
             path = root / rel
             if not path.is_file() or sha256_of(path) != sha256_of(source):
                 raise PackageError(f"运行副本缺失或与源码不同：{display(path)}。请比对改动并重建。")
@@ -168,7 +174,7 @@ def readme_text(version: str, count: int, total: int) -> str:
         "  LICENSE       许可证",
         "",
         "内容",
-        "  carts/    出厂卡带（卡带架扫描这里）",
+        "  carts/    每张出厂卡带包含 Lua 源码和运行资源，无需另外下载 .phos 文件。",
         "  theme/    内容包：cabinet / skin / palette / boot / shelf / sound / font / icon",
         "  devkit/   卡带模板、示例、phos.lua 注解和 Python 控制客户端",
         "  mods/     覆盖层 Mod",
@@ -217,7 +223,9 @@ def main() -> int:
     args = parser.parse_args()
 
     build = Path(args.build).resolve() if args.build else REPO / "build"
-    version = args.version or source_version()
+    version = source_version()
+    if args.version and args.version != version:
+        raise PackageError(f"指定版本 {args.version} 与源码版本 {version} 不一致")
     out = Path(args.out).resolve() if args.out else REPO / "dist" / f"phosphor-{version}-win64.zip"
     if out.exists() and not args.force:
         raise PackageError(f"{display(out)} 已存在（拒绝覆盖；确认要换就加 --force）")
@@ -235,6 +243,11 @@ def main() -> int:
     print(f"  ok   phosphor.exe 可执行，版本 {version}（与 src/core/version.hpp 一致）")
 
     items = collect(build)
+    carts = [name for _, name in items if name.startswith("carts/") and name.endswith("/manifest.lua")
+             and name.count("/") == 2]
+    if not carts:
+        raise PackageError("出厂卡带清单为空")
+    print(f"  ok   {len(carts)} 张出厂卡带（源码目录及运行资源）")
     dlls = sum(1 for _, arcname in items if arcname.endswith(".dll"))
     print(f"  ok   收集 {len(items)} 个文件（{dlls} 个 dll）")
     print(f"       排除 {' '.join(EXCLUDED)}，以及日志/临时物/*.a/CMake 产物/仓库构建脚本（白名单收集）")

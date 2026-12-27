@@ -52,6 +52,21 @@ def main():
             files = dict(release.collect(build)).values()
             assert "carts/obsolete" not in files
             assert "devkit/phos.py" in files
+            cart = src / "carts/demo"
+            (cart / "resources").mkdir(parents=True)
+            for name in ("manifest.lua", "main.lua", "resources/board.png"):
+                (cart / name).write_bytes(b"demo")
+            sync()
+            files = set(dict(release.collect(build)).values())
+            assert {"carts/demo/manifest.lua", "carts/demo/main.lua", "carts/demo/resources/board.png"} <= files
+            (src / "carts/demo.phos").touch()
+            sync()
+            try:
+                release.collect(build)
+            except release.PackageError as exc:
+                assert "demo.phos" in str(exc)
+            else:
+                raise AssertionError("未拦截混入出厂目录的单卡包")
         finally:
             release.REPO = old
     print("package sync OK")

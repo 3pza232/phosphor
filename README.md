@@ -61,7 +61,7 @@ python ../tools/run_checks.py
 日常运行入口是 `build/phosphor.exe`，测试输出统一在 `build/tests-out/`。
 `dev` 和 `ci` 构建 Release 及单元测试，`release` 复用同一目录，只构建运行所需目标。
 第三方依赖随仓库放在 `extern/`。分发时从仓库根执行 `python tools/package_release.py`，
-主机 ZIP 在 `dist/`，独立卡带在 `dist/carts/`。旧版本和临时构建归入 `.cache/`。
+仓库的 `dist/` 只保留当前主机发行 ZIP。解压后，所有出厂卡带均在 `carts/<id>/`，包含 Lua 源码和运行资源。单独分享卡带时可用 `--pack` 导出 `.phos`。同一 ID 只安装一种格式。
 
 **内容改哪里**：改卡带/主题/文档改 `package/` 与 `docs/` 下的源文件，构建时同步进 `build/`。
 改完内容包可跑 `phosphor --check-packs` 提前看坏包原因（只读，不初始化窗口/音频、不写配置/存档）。

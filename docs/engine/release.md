@@ -27,6 +27,13 @@
 仓库根的 `LICENSE` / `CHANGELOG.md` / `README.md` 由 `tools/package_release.py` 一并放进发行 zip。
 CI 和 release_check 使用无头门禁。本地可在 build/ 执行 `python ../tools/run_checks.py --gui` 补测窗口。
 
+## 版本与交付
+
+- GitHub Release 的唯一自制附件是 `dist/phosphor-<版本>-win64.zip`。每张出厂卡带以 `carts/<id>/` 目录交付，含清单、Lua 源码和运行资源，不重复附带 `.phos`。单卡导出仅用于独立分享或测试。
+- 主机版本取自 `src/core/version.hpp`。新增能力时升次版本，修复版升补丁版本。API 世代用于判断最低主机能力，卡带版本用于标识单个游戏，两者独立于主机版本。
+- 将未发行记录归入对应版本，提交后在干净工作树构建并验收。解压核实后用 `v<版本>` 标记同一提交，保留已发布的历史标签和包。旧 ZIP 归档到 `.cache/releases/<版本>/`。
+- 在仓库验证单卡时显式指定 `--out build/tests-out/<专项>/<id>.phos`。发行包用户可在解压目录使用默认导出路径。
+
 ## 打包（发行 zip）
 
 把 `build/` 里的运行包收成一个可直接分发的 zip（只读收集，不改 `build/`；输出在 `dist/`）：
