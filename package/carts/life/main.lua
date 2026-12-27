@@ -1,27 +1,10 @@
--- main.lua —— 康威生命游戏（卡带入口：装配模块 + 生命周期粘合）
---
--- 操作（键位与 keyboard 一一对应，见 phos.input.key_name）：
---   方向键   移动光标
---   A        切换光标处的细胞（画图）
---   B        在光标处盖上当前图案
---   Y        切换图案
---   X        单步一代（暂停时用）
---   Enter    运行 / 暂停
---   Shift    清空棋盘
---   Esc      主机暂停菜单（卡带看不到）
-
 local Board = require("board")
 local Patterns = require("patterns")
 local Panel = require("panel")
 local Music = require("music")
 
--- 界面文案：跟随机器的界面语言（新增语言只需加一列）
-local Text = {zh = {zone = "第 7 区"}, en = {zone = "ZONE 7"}}
--- 取当前语言那一列：查表规则在引擎里（`phos.lang.dict`，缺 en 回落中文）
-local function L() return phos.lang.dict(Text) end
-
--- 棋盘在内容区中的位置：留出边框与顶部标题
-local OX, OY = 2, 3
+local View = require("view")
+local checkpoint
 local SOUP_DENSITY = 28     -- 初始随机汤密度（%）
 local GENERATION_TIME = 0.12  -- 每代用时（秒），约 8 代/秒
 
@@ -41,7 +24,9 @@ function init()
   local _, pattern_err = Patterns.load()
   if pattern_err then print("[life] " .. pattern_err) end
   board = Board.new(Board.W, Board.H)
-  board:soup(SOUP_DENSITY)
+  board:soup(SOUP_DENSITY, phos.sys.random)
+  checkpoint=board:checkpoint()
+  View.init()
   cursor_x, cursor_y = math.floor(Board.W / 2), math.floor(Board.H / 2)
   pattern_index = 1
   running = true
@@ -53,6 +38,7 @@ function init()
                     { min = 0.02, max = 1.0, step = 0.01 })
   phos.audio.music(Music)  -- 缓慢环境音（主机在换卡/拔卡时会自动停）
   phos.observe{
+    rule = function() return Board.rules[board.rule].name end,
     generation = function() return board.generation end,
     population = function() return board.population end,
     running = function() return running end,
@@ -67,6 +53,20 @@ function init()
 end
 
 function update(dt)
+  local pressed=phos.input.pressed
+  if pressed("z") then
+    board.rule=board.rule%#Board.rules+1
+    running=false
+  elseif pressed("c") then
+    checkpoint=board:checkpoint()
+    phos.ui.toast(phos.lang.pick({zh="已记录实验起点",en="Sample recorded"}))
+  elseif pressed("h") then
+    board:restore(checkpoint)
+    running=false
+  elseif pressed("space") then
+    board:soup(SOUP_DENSITY, phos.sys.random)
+    running=false
+  end
   -- 光标
   if phos.input.pressed("left") then cursor_x = (cursor_x - 1) % Board.W end
   if phos.input.pressed("right") then cursor_x = (cursor_x + 1) % Board.W end
@@ -114,40 +114,9 @@ function update(dt)
 end
 
 function draw()
-  local C, S = phos.color, phos.screen
-  S.clear()
-
-  -- 棋盘边框（与系统界面同套原语）
-  phos.ui.frame(OX - 1, OY - 1, Board.W + 2, Board.H + 2, L().zone)
-
-  for y = 0, Board.H - 1 do
-    for x = 0, Board.W - 1 do
-      local alive = board:get(x, y)
-      if alive then
-        S.put(OX + x, OY + y, "#", C.green)
-      elseif x % 8 == 0 and y % 4 == 0 then
-        S.put(OX + x, OY + y, ".", C.dark_gray)  -- 稀疏网格点，便于观察位移
-      end
-    end
-  end
-
-  -- 光标：暂停时高亮显示，运行中只在棋盘边缘给个指示
-  local cx, cy = OX + cursor_x, OY + cursor_y
-  if not running then
-    local ch = board:get(cursor_x, cursor_y) and "#" or "+"
-    S.put(cx, cy, ch, C.black, C.yellow)
-  else
-    S.put(OX + cursor_x, OY - 1, "v", C.yellow)
-    S.put(OX - 2, cy, ">", C.yellow)
-  end
-
-  phos.ui.frame(OX - 1, OY + Board.H + 0, Board.W + 2, 4, "")
-  S.print(OX + 1, OY + Board.H + 1,
-          string.format("%s | GEN %d | POP %d | %s", running and "RUNNING" or "PAUSED",
-                        board.generation, board.population, Patterns.label(Patterns.get(pattern_index))),
-          running and C.green or C.orange)
-
+  View.draw(board, cursor_x, cursor_y, running, checkpoint.generation)
   Panel.draw({
+    rule=Board.rules[board.rule].name,
     generation = board.generation,
     population = board.population,
     running = running,

@@ -4,10 +4,10 @@ local Panel = {}
 
 local Text = {
   zh = {level = "关卡", lives = "生命", ghosts = "幽灵", legend = "图例",
-        dot = "· 豆子", power = "● 能量豆", fruit = "♥ 水果", keys = "操作",
+        dot = "· 豆子", power = "● 能量豆", fruit = "● 水果", keys = "操作",
         move = "[←↑↓→] 移动", scared = "吓退", eaten = "回巢", pause = "暂停"},
   en = {level = "LEVEL", lives = "LIVES", ghosts = "GHOSTS", legend = "LEGEND",
-        dot = "· dot", power = "● power", fruit = "♥ fruit", keys = "KEYS",
+        dot = "· dot", power = "● power", fruit = "● fruit", keys = "KEYS",
         move = "[←↑↓→] MOVE", scared = "scared", eaten = "eaten", pause = "PAUSE"},
 }
 local function L() return phos.lang.dict(Text) end
@@ -57,7 +57,7 @@ function Panel.draw(game, board)
   rows[#rows + 1] = { kind = "spacer", grow = 1 }
   rows[#rows + 1] = { kind = "text", text = t.legend, dim = true }
   rows[#rows + 1] = { kind = "text", text = t.dot, dim = true }
-  rows[#rows + 1] = { kind = "text", text = t.power, fg = "yellow" }
+  rows[#rows + 1] = { kind = "text", text = t.power, fg = "cyan" }
   rows[#rows + 1] = { kind = "text", text = t.fruit, fg = "red" }
   rows[#rows + 1] = { kind = "divider", fg = "dark_gray" }
   rows[#rows + 1] = { kind = "text", text = t.keys, dim = true }

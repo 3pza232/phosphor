@@ -265,6 +265,7 @@ end
 -- ---------- 能量调度器（§4） ----------
 
 function World:advance_tick()
+  self.riposte = false
   self.turn = self.turn + 1
   self.p.energy = self.p.energy - 100
   if self.flash > 0 then
@@ -340,6 +341,11 @@ function World:monster_strike(m, ranged)
     self:emit("miss")
     return
   end
+  if self.guard and not ranged then
+    self.guard, self.riposte = false, true
+    dmg = dmg // 2
+    self:say(phos.lang.pick({zh="格挡！下回合近战伤害翻倍。",en="Guard! Double melee damage next turn."}), "orange")
+  end
   self.p.hp = self.p.hp - dmg
   if ranged then
     self:say(string.format(t.ranged, phos.lang.pick(m.name), dmg), "red")
@@ -413,8 +419,11 @@ function World:move(dx, dy)
   return true
 end
 
+-- 遮灯等待仅抵挡本轮首次近战命中。反击机会在下一次行动结算时过期。
 function World:wait()
+  self.guard = self.hood
   self:advance_tick()
+  self.guard = false
   return true
 end
 
@@ -423,6 +432,7 @@ function World:player_attack(m)
   local D = Combat.eff_def(m)
   local hit, dmg = Combat.roll(A, D, Rng)
   if hit then
+    if self.riposte then dmg = dmg*2 end
     m.hp = m.hp - dmg
     m.awake = true
     self:say(string.format(L().hit, you(), phos.lang.pick(m.name), dmg), "white")
@@ -654,7 +664,7 @@ function World:debug()
       x = self.p.x, y = self.p.y, hp = self.p.hp, max_hp = self.p.max_hp,
       atk = Combat.eff_atk(self.p), def = Combat.eff_def(self.p),
       level = self.p.level, xp = self.p.xp, fuel = self.p.fuel,
-      hood = self.hood, flash = self.flash, light_radius = self.radius or 0, gold = self.p.gold,
+      riposte = self.riposte or false, hood = self.hood, flash = self.flash, light_radius = self.radius or 0, gold = self.p.gold,
       weapon = self.p.weapon and self.p.weapon.id or "none",
       armor = self.p.armor and self.p.armor.id or "none",
       inv = inv,

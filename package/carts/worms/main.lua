@@ -1,16 +1,4 @@
--- main.lua —— 总装配：模式菜单 + 两队虫子 + 瞄准发射 + 相机 + 回合流转 + AI
---
--- 分工（见 DESIGN.md 第 9 节）：玩法判断在各自模块里，这里只做三件事——
--- 把输入翻成"意图"、把模块串起来、把状态画出来。
--- 坐标一律是**子格**（1 字符格 = 2x2 子格），只有绘制前沿才换算成字符格。
---
--- 操作（对局中，按 K 会在画面中央弹出完整键位表）：
---   ←→ 走 / 蓄力时调力度      ↑↓ 调角度（按住可连调，最小 -60°）
---   A  进出蓄力状态（蓄力时走不动，再按一次退出、力度留着）
---   空格 按当前力度发射        X 下一件武器 / Z 上一件
---   B 跳跃                    , . 镜头左右平移（可看到视野外的敌人）
---   ' / 镜头上下平移（可看到地下的深处）
-
+-- 战斗、菜单和联机帧同步。世界坐标以子格计，每个字符格覆盖 2×2 子格。
 local Terrain = require("terrain")
 local Camera = require("camera")
 local Physics = require("physics")
@@ -40,23 +28,18 @@ local function refresh_regions()
 	end
 	-- 底层也走区域：于是所有绘制函数都拿到"一块画布"，
 	-- 内部统一用冒号调用（phos.screen 的方法是普通函数，区域的方法是方法，包一层就统一了）
-	if not r_base then
-		r_base = phos.ui.region(0, 0, pw, ph_)
-	end
+	r_base = phos.ui.region(0, 0, pw, ph_)
 	r_fx = phos.ui.region(0, 0, pw, ph_, { layer = "fx" })
 	r_aim = phos.ui.region(0, 0, pw, ph_, { layer = "aim" })
 	r_actors = phos.ui.region(0, 0, pw, ph_, { layer = "actors" })
 	r_weather = phos.ui.region(0, 0, pw, ph_, { layer = "weather" })
 	r_hud = phos.ui.region(0, 0, pw, ph_, { layer = "hud" })
 end
-local BYTE_ONE = string.byte("1")
+local Lobby = require("lobby")
+local Scene = require("scene")
 local HIT_R2 = Worms.HIT_RADIUS * Worms.HIT_RADIUS
 local DEFAULT_POWER = 0.75 -- 开局力度：满力度也不是无敌，七成半正好上手
 local ANGLE_MIN, ANGLE_MAX = -60, 180
--- 瞄准线的采样：AIM_STEP_SUB 子格走一步（正好 1 字符格）；
--- 前 AIM_NEAR_SUB 子格算"近身段"，逐格点，让炮口朝向看得准
-local AIM_STEP_SUB, AIM_NEAR_SUB = 2, 24
-
 -- 瞄准手感：**点一下走一格，按住才加速**。点按负责精准、长按负责跨度，两者共用一个键。
 -- 基准速率刻意压低、RAMP_T 拉长：一次"轻按"（约 0.1~0.2 秒）只该动 1~2 度 / 1~2%，
 -- 要大幅度就按住等它加速到位——否则微调会被按住的几帧推过头
@@ -132,7 +115,7 @@ local map_open = false -- M：地图总览（不暂停）
 -- `mode` 只决定"菜单怎么往这张表里填"：PVE=红队人+蓝队AI；PVP=两队都人。
 --   human   —— 这队是否有人操作（PVE 的蓝队 = false）
 --   ally_ai —— 队友（非队长）是否交给 AI（沿用原有"队友交给 AI"，现在每队各有）
-local mode = "pve" -- pve / pvp（lan 见后续阶段）
+local mode = "pve" -- pve / pvp / lan
 local teams = {
 	[1] = { count = 4, human = true, ally_ai = false },  -- 红队
 	[2] = { count = 4, human = false, ally_ai = false }, -- 蓝队
@@ -164,10 +147,6 @@ local function in_pressed(k)
 	if netframe.active then return netframe.down[k] == true and netframe.prev[k] ~= true end
 	return phos.input.pressed(k)
 end
-local function in_released(k)
-	if netframe.active then return netframe.down[k] ~= true and netframe.prev[k] == true end
-	return phos.input.released(k)
-end
 local function in_duration(k)
 	if netframe.active then return (netframe.dur[k] or 0) / 60 end
 	return phos.input.duration(k)
@@ -178,136 +157,7 @@ local DIFFS = { "easy", "normal", "hard" }
 -- MAP_KEYS 只用来取本地化名字（小 / 中 / 大）
 local MAPS = { 0.5, 1, 2 }
 local MAP_KEYS = { "small", "normal", "large" }
--- ─── 界面文案 ────────────────────────────────────────────────────────────
--- 所有写给玩家看的句子都从这里取：主机语言是英文时，写死的中文会原样显示。
--- 排版一律用 phos.text.width 量宽度 —— 汉字 2 列、字母 1 列，
--- 给中文写死的列号在英文下必然错位
-local Text = {
-	zh = {
-		subtitle = "回合制炮击 · 用有限弹药把对面轰进海里",
-		menu_title = "选择模式",
-		mode = { pve = "PVE 人机对战", pvp = "PVP 同机对战", lan = "局域网联机" },
-		label = { mode = "模式", red = "红队人数", blue = "蓝队人数",
-		          red_ai = "红队队友 AI", blue_ai = "蓝队队友 AI",
-		          hp = "生命值", diff = "难度", map = "地图宽窄" },
-		start = "开始游戏",
-		menu_hint = "↑↓ 选择   ←→ 调整   回车 确定",
-		yes = "是", no = "否",
-		diff = { easy = "简单", normal = "普通", hard = "困难" },
-		map = { small = "小", normal = "中", large = "大" },
-		help_title = "键位说明（K 关闭）",
-		help_head = "对局中",
-		help = {
-			{ "←→", "走路；蓄力时调力度" },
-			{ "↑↓", "调角度（可到 -60° 朝下）" },
-			{ "A", "进出蓄力状态（力度保留）" },
-			{ "空格", "按当前力度发射" },
-			{ "C", "普通 / 集束弹：切换空爆时间" },
-			{ "N", "跳过本回合（不开炮）" },
-			{ "X Z", "下一件 / 上一件武器" },
-			{ "B", "跳跃" },
-			{ ", .", "镜头左右平移" },
-			{ "' /", "镜头上下平移" },
-			{ "K", "开关这张表（暂停）" },
-			{ "退格", "回选择模式菜单" },
-			{ "Esc", "返回卡带架" },
-		},
-		map_title = "地图总览",
-		map_info = "回合 %d    风 %s    轮到 %s    空中 %d",
-		side = { "红队", "蓝队" },
-		flying = "弹药飞行中",
-		win = { "红队胜利", "蓝队胜利" },
-		win_hint = "按退格 回选择菜单",
-		no_ammo = "没弹药了",
-		no_tp = "无法传送",
-		drowned = "落海",
-		raised = "地形 +%d",
-		orbital = "天基炮!",
-		burning = "燃烧",
-		death = "阵亡爆炸",
-		got = "%s x%d",
-		-- 局域网大厅（见 DESIGN.md §13）
-		lan = {
-			nick = "昵称", create = "创建房间", search = "搜索房间", overview = "房间总览",
-			nick_empty = "先取个名字才能联机",
-			create_title = "创建房间", red_cap = "红队上限", blue_cap = "蓝队上限",
-			search_title = "搜索房间", code_prompt = "房间码",
-			overview_title = "房间总览", no_room = "没有找到房间", searching = "搜索中…",
-			room_title = "房间", red = "红队", blue = "蓝队", you = "（你）",
-			start = "开始游戏", start_hint = "",
-			disband = "退格 解散", leave = "退格 退出房间", leave_team = "退格 退出队伍",
-			join_hint = "← → 选队   回车 加入", waiting = "等待房主开始…",
-			joined = "已加入 %s 队",
-			enter = "回车 搜索", refresh = "R 刷新", players = "人",
-			host_tag = "房主", in_game = "房间游戏中，无法加入", wait_teams = "等待所有玩家入队",
-			busy = "游戏中",
-			paused_title = "菜单", resume = "继续游戏", leave_room = "退出房间",
-			paused_hint = "↑↓ 选择   回车 确定",
-		},
-	},
-	en = {
-		subtitle = "Turn-based artillery: shell the other team into the sea",
-		menu_title = "MATCH SETUP",
-		mode = { pve = "PVE vs CPU", pvp = "PVP hot-seat", lan = "LAN play" },
-		label = { mode = "MODE", red = "RED SQUAD", blue = "BLUE SQUAD",
-		          red_ai = "RED ALLY AI", blue_ai = "BLUE ALLY AI",
-		          hp = "HP", diff = "DIFFICULTY", map = "MAP WIDTH" },
-		start = "START MATCH",
-		menu_hint = "↑↓ SELECT   ←→ CHANGE   ENTER OK",
-		yes = "YES", no = "NO",
-		diff = { easy = "EASY", normal = "NORMAL", hard = "HARD" },
-		map = { small = "SMALL", normal = "NORMAL", large = "LARGE" },
-		help_title = "CONTROLS (K closes)",
-		help_head = "IN MATCH",
-		help = {
-			{ "←→", "walk; adjust power while charging" },
-			{ "↑↓", "aim angle (down to -60°)" },
-			{ "A", "enter / leave charging (power kept)" },
-			{ "SPACE", "fire with current power" },
-			{ "C", "shell / cluster: timed burst" },
-			{ "N", "skip your shot (pass the turn)" },
-			{ "X Z", "next / previous weapon" },
-			{ "B", "jump" },
-			{ ", .", "pan camera left / right" },
-			{ "' /", "pan camera up / down" },
-			{ "K", "toggle this panel (pauses)" },
-			{ "BACKSPACE", "back to mode menu" },
-			{ "Esc", "eject to cartridge shelf" },
-		},
-		map_title = "MAP OVERVIEW",
-		map_info = "TURN %d    WIND %s    %s    AIRBORNE %d",
-		side = { "RED", "BLUE" },
-		flying = "SHELL IN FLIGHT",
-		win = { "RED WINS", "BLUE WINS" },
-		win_hint = "PRESS BACKSPACE FOR MENU",
-		no_ammo = "NO AMMO",
-		no_tp = "CANNOT TELEPORT",
-		drowned = "DROWNED",
-		raised = "TERRAIN +%d",
-		orbital = "ORBITAL!",
-		burning = "BURNING",
-		death = "KIA BLAST",
-		got = "%s x%d",
-		lan = {
-			nick = "NAME", create = "CREATE ROOM", search = "FIND ROOM", overview = "ROOMS",
-			nick_empty = "Pick a name first",
-			create_title = "CREATE ROOM", red_cap = "RED CAP", blue_cap = "BLUE CAP",
-			search_title = "FIND ROOM", code_prompt = "ROOM CODE",
-			overview_title = "ROOMS", no_room = "No rooms found", searching = "searching…",
-			room_title = "ROOM", red = "RED", blue = "BLUE", you = "(you)",
-			start = "START", start_hint = "",
-			disband = "BACKSPACE disband", leave = "BACKSPACE leave", leave_team = "BACKSPACE leave team",
-			join_hint = "← → pick team   ENTER join", waiting = "Waiting for host…",
-			joined = "JOINED %s",
-			enter = "ENTER search", refresh = "R refresh", players = "p",
-			host_tag = "host", in_game = "Room in progress, cannot join", wait_teams = "waiting for all players",
-			busy = "in game",
-			paused_title = "MENU", resume = "RESUME", leave_room = "LEAVE ROOM",
-			paused_hint = "↑↓ select   ENTER ok",
-		},
-	},
-}
--- 取当前语言那一列：查表规则在引擎里（`phos.lang.dict`，缺 en 回落中文）
+local Text = require("text")
 local function L() return phos.lang.dict(Text) end
 
 
@@ -450,6 +300,7 @@ local function refresh_view()
 end
 
 function init()
+	Scene.init()
 	Info = phos.cart.info()
 	-- 可调参数交给 `~` 调试台（phos.debug.number）：常挂心的数挂上，边打边调（中英双语，随界面语言切换）
 	-- 顶层：虫子自己的几个数
@@ -744,6 +595,12 @@ local function ensure_weapon(w)
 end
 
 local function player_input(dt)
+	-- 限定在发射后的下一帧起，避免同帧调引信和发射时误引爆。
+	if in_pressed("c") then
+		for _, p in ipairs(projectiles) do
+			if p.weapon.id == "grenade" then p.fuse = p.t end
+		end
+	end
 	local w = current_worm()
 	if not w or not w.alive or turn.phase ~= "aim" or turn.shots_left <= 0 or winner then
 		return
@@ -1979,315 +1836,6 @@ end
 
 -- ---------- 绘制 ----------
 
-local function in_view(i, j)
-	return i >= 0 and i < VIEW_CW and j >= 0 and j < VIEW_CH
-end
-
--- 世界坐标（子格）画一格
-local function put_at(S, wx, wy, ch, col)
-	local i, j = camera:cell_of(wx, wy)
-	if in_view(i, j) then
-		S:put(i, j, ch, col)
-		return true
-	end
-	return false
-end
-
--- 天空：整块交给 weather.lua —— 天色、日月、星、云都由**游戏内时钟**与天气推出来，
--- 这里只把相机原点递过去，不再自己摊一遍。风痕、降水与闪电不在这里：
--- 它们是前景（要压在人与地形上），画在天气层，见 draw
-local function draw_sky(S, C)
-	local cx, cy = camera:origin()
-	weather:draw_sky(S, C, cx, cy)
-end
-
-local function draw_world(S, C)
-	local cx, cy = camera:origin()
-	local rows = terrain.rows
-	-- 取格法与 camera:cell_of 必须**同一套**：视口格 i 覆盖子格 2i 与 2i+1。
-	-- 差一格（例如写成 2*i+1）就会"画的是一处、判的是另一处"——
-	-- "看着还有空间却走不过去""贴着墙能挤进去半格"都是这么来的
-	for j = 0, VIEW_CH - 1 do
-		local y0 = cy + 2 * j
-		local r0, r1 = rows[y0], rows[y0 + 1]
-		local water = y0 >= terrain.WATER_Y
-		-- 深处逐格变暗：整屏一个颜色太单调，硬造一条分界线又会留下接缝，
-		-- 所以按行做**连续**过渡（同一条渐变，看不出台阶）
-		local t = math.max(0, math.min(1, (terrain.WATER_Y - y0) / (terrain.WATER_Y - 30)))
-		local col = C.mix(C.background, C.green, .13 + t*.19)
-		local lip = C.mix(C.background, C.green, .53)
-		local seam = C.surface
-		for i = 0, VIEW_CW - 1 do
-			local x = cx + 2 * i
-			local bits = 0
-			if r0 then
-				if r0:byte(x) == BYTE_ONE then
-					bits = bits + 1
-				end
-				if r0:byte(x + 1) == BYTE_ONE then
-					bits = bits + 2
-				end
-			end
-			if r1 then
-				if r1:byte(x) == BYTE_ONE then
-					bits = bits + 4
-				end
-				if r1:byte(x + 1) == BYTE_ONE then
-					bits = bits + 8
-				end
-			end
-			if bits > 0 then
-				-- bits == 15 表示这一格的四个半格**全是土**：把底色也设成土色。
-				-- 只设前景色的话，这格登记的底色仍然是天空色；之后在它上面画只写字形、
-				-- 不动背景的字（血条、浮字、力度读数），天空色就被镶进土里，
-				-- 看上去像地形被"镂"掉一块。**地形是底图，底图必须把底色也占住**。
-				-- 只填满格而不填半格：地表那圈半格要留出天空，否则轮廓会变方
-				if bits == 15 then
-					local edge = not terrain:solid(x, y0-1)
-					local strata = (y0 + math.floor(3*math.sin(x*.14))) % 13
-					local soil = edge and lip or strata < 2 and seam or col
-					S:fill(i, j, 1, 1, " ", soil, soil)
-				else
-					-- 位序与字形表都在引擎（phos.screen.quadrant）：卡带只报"这一格
-					-- 哪几个子位是土"，字形与位序不许有第二份副本
-					S:put(i, j, phos.screen.quadrant(bits), lip)
-				end
-			elseif water then
-				S:put(i, j, "≈", phos.color.blue)
-			end
-		end
-	end
-end
-
--- 空投箱：吊着降落伞往下飘，落地后伞收掉、只剩箱子。
--- 落地后一闪一闪——它是有时限的东西，"还剩多久"要一眼看得出来
-local function draw_crate(S, C)
-	local c = supply and supply.crate
-	if not c then
-		return
-	end
-	if not c.landed then
-		-- 伞：三个点当伞盖，两根绳连到箱子（一格一个字形，这样就读得出是降落伞）
-		put_at(S, c.x - 2, c.y - 8, ".", C.gray)
-		put_at(S, c.x, c.y - 8, "-", C.gray)
-		put_at(S, c.x + 2, c.y - 8, ".", C.gray)
-		for k = 0, 4 do
-			put_at(S, c.x - 2, c.y - 6 + k, "|", C.gray)
-			put_at(S, c.x + 2, c.y - 6 + k, "|", C.gray)
-		end
-	end
-	local lit = (not c.landed) or (math.floor(flash * 3) % 2 == 0)
-	local tone = lit and C.yellow or C.orange
-	put_at(S, c.x - 3, c.y, "[", tone)
-	put_at(S, c.x - 1, c.y, "#", tone)
-	put_at(S, c.x + 1, c.y, "#", tone)
-	put_at(S, c.x + 3, c.y, "]", tone)
-end
-
-local function draw_effects(S, C)
-	draw_crate(S, C)
-	for _, f in ipairs(fx) do
-		local k = 1 - f.t / f.life -- 0 生 → 1 灭
-		if f.kind == "ring" then
-			local r = f.r * (0.35 + 0.85 * k)
-			local col = (k > 0.66) and C.red or (k > 0.33 and C.orange or phos.color.warning)
-			for a = 0, 15 do
-				local ang = a * math.pi / 8
-				put_at(S, f.x + math.cos(ang) * r, f.y + math.sin(ang) * r, "*", col)
-			end
-		elseif f.kind == "spark" then
-			-- 前半程是亮点，后半程变成被掀起来的土块，落回地面色
-			put_at(S, f.x, f.y, (k > 0.5) and "*" or "#", (k > 0.5) and phos.color.warning or phos.color.green)
-		else
-			put_at(S, f.x, f.y, "·", phos.color.muted)
-		end
-	end
-	for _, f in ipairs(fires) do
-		for d = -f.radius, f.radius, 2 do
-			put_at(S, f.x + d, f.y, "~", C.orange)
-		end
-	end
-	-- 天基炮：等待期画闪烁的落点标记（要让人有机会跑开），释放期画贯天光柱
-	for _, s in ipairs(strikes) do
-		local half = (s.spec.width or 6) / 2
-		if s.t > 0 then
-			if math.floor(flash * 8) % 2 == 0 then
-				-- 落点标记：比光柱窄一格（两端各收一个子格）。**纯外观** ——
-				-- 挖地与判伤用的是 s.x0/s.x1 那一对世界子格，与这里无关
-				for d = -half + 1, half - 1, 1 do
-					put_at(S, s.x + d, s.y, (d == 0) and "V" or "-", C.cyan)
-				end
-			end
-		else
-			-- 光柱：从世界顶端贯到**柱尖此刻所在** —— 画的就是它扫下来的位置。
-			-- 逐**格**画、每格同样的一笔：按子格画的话一格里会写两次，后一笔盖掉前一笔。
-			-- 半格（世界格与屏幕格错开半格时）暂时不画 —— 那要引擎提供子格绘制，
-			-- 卡带自己凑屏幕列只会越凑越歪（这一版就是这么错的）
-			local tip = math.max(1, math.floor(s.tip))
-			local c0, c1 = s.c0, s.c1
-			if c0 and c1 then
-				for c = c0, c1 do
-					for wy = 1, tip do
-						put_at(S, c * 2, wy, "|", C.cyan)
-					end
-				end
-				-- 柱尖正在破开的那一层画一根亮横线：它跟着往下走，"下落"就看得见
-				for c = c0 - 1, c1 + 1 do
-					put_at(S, c * 2, tip, "=", C.white)
-				end
-			end
-		end
-	end
-	-- 弹迹：越靠近弹体的点越亮（黄 → 橙 → 烟灰），尾端用底色收尾。
-	-- 一律用灰白的话，白天与雨雪里压在亮背景上就整条看不见了
-	for _, p in ipairs(projectiles) do
-		local n = #p.trail
-		for k, pt in ipairs(p.trail) do
-			local t = k / math.max(1, n)
-			local col = (t > 0.75 and C.yellow) or (t > 0.45 and C.orange) or phos.color.muted
-			put_at(S, pt[1], pt[2], "·", col)
-		end
-	end
-end
-
--- 炮口符号：ASCII 表达方向就靠 - | / \ 四个（屏幕 y 向下，所以"往右上"是 /）
-local function slope_glyph(ux, uy)
-	if math.abs(ux) >= math.abs(uy) * 2 then
-		return "-"
-	end
-	if math.abs(uy) >= math.abs(ux) * 2 then
-		return "|"
-	end
-	return (ux * uy < 0) and "/" or "\\"
-end
-
--- 瞄准线：从**炮口**沿瞄准方向点一条虚线，近密远疏，长度随力度长。
--- 它**只是一条直线**，不是弹道预测——角度看得清、落点还得自己算（DESIGN 第 7 节）。
--- 两档密度是刻意的：一个字符格 = 2x2 子格，本来就看不细；近身这一段要是也
--- 隔好几格才点一下，"炮口朝哪"就只能靠猜。
---   近身 AIM_NEAR_SUB：逐格点 + 白色，微调一度都看得出来
---   远处：隔一格点 + 武器色，只作方向示意，不去把整屏点满
--- 地形那一段**照画**，但换字形与颜色：整段跳过的话，地形会把后半条线吃掉——
--- 玩家就看不出炮口指向哪、这一炮会不会撞山。
--- 现在土里用暗色的 +、空中用亮色的 ·（一格仍只放一个字形），"线钻进山体"看得见。
--- （末端的 > < 是"力度标尺"而不是路径，所以照画、不跳过）
-local function draw_aim(S, C)
-	local w = current_worm()
-	if not w or not w.alive or winner or not human_turn() then
-		return
-	end
-	if turn.phase ~= "aim" then
-		return
-	end
-	local a = math.rad(w.angle)
-	local ux, uy = math.cos(a) * w.facing, -math.sin(a)
-	local ox, oy = Physics.muzzle_of(w)
-	local col = charge_mode and C.yellow or C.orange
-
-	-- 炮口那格先点一个斜率符号：再密的虚线也不如一个 / 或 \ 把朝向说得清楚
-	put_at(S, ox, oy, slope_glyph(ux, uy), charge_mode and C.yellow or C.white)
-
-	local len = 12 + aim_power * 96
-	for d = AIM_STEP_SUB, len, AIM_STEP_SUB do
-		local x, y = ox + ux * d, oy + uy * d
-		local near = d <= AIM_NEAR_SUB
-		if near or (d / AIM_STEP_SUB) % 2 == 1 then
-			local buried = terrain:solid(math.floor(x), math.floor(y))
-			-- 钻进地形的那一段照画：换字形（+）+ 暗色，与空中的 · 一眼分得开，
-			-- 地形也不再"盖住"后半条线
-			put_at(S, x, y, buried and "+" or "·", buried and C.gray or (near and C.white or col))
-		end
-	end
-	put_at(S, ox + ux * len, oy + uy * len, w.facing > 0 and ">" or "<", col)
-
-	-- 读数贴在虫子旁边并用底色垫住：角度与力度必须是"扫一眼就知道"的东西
-	local i, j = camera:cell_of(w.x, w.y - 1)
-	local bar_w = 14
-	local filled = math.floor(aim_power * bar_w + 0.5)
-	local spec = selected_weapon()
-	if spec and (spec.id == "shell" or spec.id == "cluster") then
-		-- 复用实际积分器，只读碰撞。仅显示前半秒，远距离仍须估风。
-		local ghost = Weapons.fire(spec, w)
-		for frame = 1, 30 do
-			local hit = Physics.step(ghost, 1/60, turn.wind, probe)
-			if hit then break end
-			if frame % 4 == 0 then put_at(S, ghost.x, ghost.y, ".", C.cyan) end
-		end
-		local fuse = (w.burst_time or 0) > 0 and string.format("%.1fs", w.burst_time)
-			or phos.lang.pick({zh="触地", en="IMPACT"})
-		S:print(math.max(0, math.min(i-7, VIEW_CW-16)), math.min(j+4, VIEW_CH-1),
-			phos.input.key_name("c") .. phos.lang.pick({zh=" 引信 ", en=" FUSE "}) .. fuse, C.cyan)
-	end
-	local left = spec and (w.ammo[spec.id] or 0) or 0
-	local ammo_txt = (left < 0) and "∞" or tostring(left)
-	local label =
-		string.format("%4d° %3d%%  x%s", math.floor(w.angle + 0.5), math.floor(aim_power * 100 + 0.5), ammo_txt)
-	local bar = "[" .. string.rep("#", filled) .. string.rep(".", bar_w - filled) .. "]"
-	local lx = math.max(0, math.min(VIEW_CW - #bar - 1, i - 7))
-	local ly = math.min(VIEW_CH - 2, j + 2)
-	-- 两行都**不垫底板**：省略底色 = 保留该格原有的底（世界自己的色），于是读数
-	-- 只是"压在画面上的一层字"，既不会挖出一块块黑方块，也没有"底比字身宽一格"
-	-- 这件事。可读性靠配色：白/黄/绿与地形（偏绿、偏暗）拉得开
-	S:print(lx, ly, label, charge_mode and C.yellow or C.white)
-	S:print(lx, ly + 1, bar, charge_mode and C.yellow or C.green)
-end
-
-local function draw_actors(S, C)
-	local ox, oy = camera:origin()
-	for _, w in ipairs(worms.list) do
-		if w.alive then
-			local col = team_color(C, w.team, turn.team == w.team)
-			-- 角色是**半格小人**：宽 1 子格、高 2 子格（与身体判定同一个尺寸）。
-			-- 画法：把身体真正占的**两个子位**按所属的格分组，每格用 quadrant 合成字形。
-			-- 只画它占的那两个子位 —— 用"整格高"的半块去画"只占半格"的身体，
-			-- 多出来的半格会盖在土上（看着像陷进地形），脚落在格上半的角色还会比别的矮半格
-			local vx2, vy2 = math.floor(w.x - ox), math.floor(w.y - oy)
-			local cells = {}
-			for row = vy2 - 1, vy2 do
-				local gx, gy, bit = phos.screen.cell_of(vx2, row)
-				if in_view(gx, gy) then
-					local key = gx .. "," .. gy
-					local cell = cells[key]
-					if not cell then
-						cell = { gx = gx, gy = gy, bits = 0 }
-						cells[key] = cell
-					end
-					cell.bits = cell.bits + bit
-				end
-			end
-			for _, cell in pairs(cells) do
-				-- 不垫底板：blend 只落这一笔，笔画之外透出世界（土层/天空色）
-				S:blend(cell.gx, cell.gy, phos.screen.quadrant(cell.bits), col)
-			end
-			-- 选标与血条都画在角色**上方**（血条，再上是选标）：压在角色身上会看成"角色变高了"
-			local i, j = camera:cell_of(w.x, w.y)
-			if in_view(i, j) then
-				Hud.hp_bar(S, C, i, j - 2, w.hp / Worms.MAX_HP)
-				if w == current_worm() and human_turn() then
-					local blink = (math.floor(flash * 4) % 2 == 0)
-					S:put(i, j - 3, blink and "V" or "^", C.white)
-				end
-			end
-		end
-	end
-	for _, p in ipairs(projectiles) do
-		-- 弹体**不垫底板**：只写字形、不动背景。白天与雪天靠"亮色 + 弹迹尾巴 +
-		-- 高速弹的气浪"来保证看得见；在战况里挖黑方块比看不见更难看
-		local i, j = camera:cell_of(p.x, p.y)
-		if in_view(i, j) then
-			S:put(i, j, "*", C.white)
-			-- 高速弹的**气浪**：沿速度方向在弹体后面点两格，越远越淡。
-			-- 慢速高抛弹不画——它本来就不"破空"，画了只会糊
-			local sp = math.sqrt((p.vx or 0) ^ 2 + (p.vy or 0) ^ 2)
-			if sp > 60 then
-				local ux, uy = (p.vx or 0) / sp, (p.vy or 0) / sp
-				put_at(S, p.x - ux * 3, p.y - uy * 3, "~", C.white)
-				put_at(S, p.x - ux * 6, p.y - uy * 6, "'", C.gray)
-			end
-		end
-	end
-end
-
 -- 在区域里画一个框（边框 + 嵌在上边的标题）：边线斜角用 + 补齐。
 -- 一律用**区域局部坐标**，越界由区域自己夹住；边框只写字形、不动背景，
 -- 于是它压在本区域刚铺好的底板上——与"先整块铺底、再画边框"的先后同义
@@ -2400,9 +1948,9 @@ local function draw_help(C)
 	box(r, t.help_title, C.white)
 	r:print(2, 1, t.help_head, C.yellow)
 	-- 键名列按**显示宽度**补齐："空格"（4 列）与 "SPACE"（5 列）都对齐到同一列
-	local KEY_W = 7
+	local KEY_W = 10
 	for i, line in ipairs(t.help) do
-		r:print(2, 2 + i, phos.text.pad(line[1], KEY_W), C.white)
+		r:print(2, 2 + i, phos.text.pad(line[1]=="C" and phos.input.key_name("c") or line[1], KEY_W), C.white)
 		r:print(3 + KEY_W, 2 + i, phos.text.fit(line[2], w - KEY_W - 5), C.gray)
 	end
 end
@@ -2411,151 +1959,8 @@ end
 -- menu.mode=="lan" 时模式菜单显示 昵称 / 创建 / 搜索 / 总览；选中后 screen=="lobby"，
 -- 由 lan 表驱动面板。房主与加入者共用同一套房间面板（权限不同）。
 -- **只做传输编排**：房间码 = 主机端口，房主广播名册，加入者按名册选队。
-local LAN_CODE_MIN, LAN_CODE_MAX = 20000, 60000
-
 local function nick()
 	return (menu.field and menu.field.value) or ""
-end
-
-local function lan_blank(phase)
-	return {
-		phase = phase, host = false, code = 0, my_team = nil, pick_team = 1,
-		caps = { 5, 5 }, hp = menu.hp, map = menu.map,
-		create_row = 1, search = "", rooms = {}, room_sel = 1, refresh_t = 0,
-		discover_for = nil, discover_next = nil, search_code = nil,
-		roster = {}, remote = {}, rstate = nil, err = "", start_req = nil, leave = false,
-		pending = {}, -- 开局前收到的帧包（大厅阶段），开局时交给 mnet
-	}
-end
-
--- 名册：房主在自身前面补红队（房主默认红队），其余按 remote 里已入队的人
-local function lan_build_roster(self)
-	local list = { { peer = phos.net.self_id(), name = nick(), team = 1 } }
-	for peer, info in pairs(self.remote) do
-		if info.team then
-			list[#list + 1] = { peer = peer, name = info.name, team = info.team }
-		end
-	end
-	return list
-end
-
-local function lan_caps(self)
-	return self.host and self.caps or ((self.rstate and self.rstate.caps) or { 5, 5 })
-end
-local function lan_hp(self)
-	return self.host and self.hp or ((self.rstate and self.rstate.hp) or 100)
-end
-local function lan_map(self)
-	return self.host and self.map or ((self.rstate and self.rstate.map) or 2)
-end
-local function lan_count(self, team)
-	local n = 0
-	for _, e in ipairs(self.roster) do if e.team == team then n = n + 1 end end
-	return n
-end
-local function lan_full(self, team)
-	return lan_count(self, team) >= lan_caps(self)[team]
-end
-
--- 能否开局：两队各 ≥1 人，且**所有已连接的对端都已入队** —— 否则那个没选队的人会被落下。
--- 房主据此灰掉"开始游戏"，并给出原因（等待所有人入队）
-local function lan_can_start(self)
-	if not self.host then return false end
-	local connected = #phos.net.peers()
-	local teamed = lan_count(self, 1) + lan_count(self, 2) - 1 -- 名册里的对端数（减去房主自己）
-	return connected <= teamed and lan_count(self, 1) >= 1 and lan_count(self, 2) >= 1
-end
-
-local function lan_host_state(self)
-	local caps = self.caps
-	phos.net.broadcast("wns.state",
-	                   { caps = { caps[1], caps[2] }, hp = self.hp, map = self.map, code = self.code })
-end
-local function lan_host_roster(self)
-	phos.net.broadcast("wns.roster", { list = self.roster })
-end
-
--- 收包与连接事件：房主维护名册并广播；加入者按名册推断自己的队伍
-local function lan_recv(self)
-	for _, e in ipairs(phos.net.events()) do
-		if self.host then
-			if e.type == "connected" then
-				self.remote[e.peer] = { name = "?", team = nil }
-				lan_host_state(self)
-				lan_host_roster(self)
-			elseif e.type == "disconnected" then
-				self.remote[e.peer] = nil
-				self.roster = lan_build_roster(self)
-				lan_host_roster(self)
-			end
-		elseif e.type == "disconnected" then
-			self.leave = true -- 房主掉线 / 被断开：回家
-		elseif e.type == "connect_failed" then
-			self.err = "join failed"
-			self.leave = true -- 连接没建立：回菜单重试
-		end
-	end
-	for _, m in ipairs(phos.net.poll()) do
-		local d = m.data or {}
-		if m.kind == "wns.state" then
-			self.rstate = { caps = d.caps, hp = d.hp, map = d.map, code = d.code }
-			if d.code then self.code = d.code end
-		elseif m.kind == "wns.roster" then
-			self.roster = d.list or {}
-		elseif m.kind == "wns.join" and self.host then
-			if not self.remote[m.from] then self.remote[m.from] = { name = "?" } end
-			self.remote[m.from].name = d.name or "?"
-			self.remote[m.from].team = (d.team and not lan_full(self, d.team)) and d.team or nil
-			self.roster = lan_build_roster(self)
-			lan_host_roster(self)
-		elseif m.kind == "wns.leave" and self.host then
-			-- 队员主动退出队伍（回到选队）：把他从名册里摘出那队，再广播
-			if self.remote[m.from] then self.remote[m.from].team = nil end
-			self.roster = lan_build_roster(self)
-			lan_host_roster(self)
-		elseif m.kind == "wns.start" then
-			self.start_req = d
-		elseif m.kind == "wns.in" and d.f then
-			-- 开局前（大厅阶段）先到的帧包先存着：否则接收端会"错过第 0 帧"而卡死
-			local pm = self.pending[m.from]
-			if not pm then pm = {}; self.pending[m.from] = pm end
-			pm[d.f] = d.k or {}
-		end
-	end
-	-- 加入者：以名册为准认自己的队伍（房主可能把我放进别队 / 拒绝）
-	if not self.host and self.phase == "room" then
-		local me = phos.net.self_id()
-		self.my_team = nil
-		for _, e in ipairs(self.roster) do
-			if e.peer == me then self.my_team = e.team end
-		end
-	end
-end
-
-local function lan_try_host(self)
-	for _ = 1, 8 do
-		local code = phos.sys.random(LAN_CODE_MIN, LAN_CODE_MAX)
-		if phos.net.host({ port = code, name = nick() }) then
-			self.host, self.code, self.my_team, self.remote = true, code, 1, {}
-			self.roster = lan_build_roster(self)
-			self.phase = "room"
-			return true
-		end
-	end
-	self.err = "no free port"
-	return false
-end
-
-local function lan_try_join(self, room)
-	-- 异步连接：不阻塞主线程；成功/失败都通过 phos.net.events() 通知（见 lan_recv）
-	if not phos.net.join_async(room.address, { port = room.port, name = nick() }) then
-		self.err = "join failed"
-		return false
-	end
-	self.host, self.code, self.my_team, self.pick_team = false, room.port, nil, 1
-	self.phase = "room"
-	self.err = ""
-	return true
 end
 
 -- 名册 → 队伍 → 起局（联机）。**先播种、再随机**：两端用同一 seed，于是随机左右、
@@ -2634,46 +2039,6 @@ function menu_lan_input(dt)
 	end
 end
 
--- 异步发现：发起一次后台扫描（一次在途；忙时把下一次排进 discover_next）
-local function lan_discover(self, mode, seconds)
-	if self.discover_for then
-		self.discover_next = { mode, seconds }
-		return false
-	end
-	if not phos.net.discover_async(seconds) then return false end
-	self.discover_for = mode
-	return true
-end
-
--- 取异步发现结果：按发起时的用途分派（搜索房间 / 刷新列表）
-local function lan_poll_discover(self)
-	local rooms = phos.net.discover_poll()
-	if not rooms then return false end
-	local mode = self.discover_for
-	self.discover_for = nil
-	if mode == "search" then
-		local found
-		for _, room in ipairs(rooms) do
-			if room.port == self.search_code then found = room break end
-		end
-		self.search_code = nil
-		if found and not found.open then
-			self.err = L().lan.in_game
-		elseif found then
-			lan_try_join(self, found)
-		else
-			self.err = L().lan.no_room
-		end
-	else
-		self.rooms = rooms
-		if self.room_sel > #self.rooms then self.room_sel = math.max(1, #self.rooms) end
-	end
-	local queued = self.discover_next
-	self.discover_next = nil
-	if queued then lan_discover(self, queued[1], queued[2]) end
-	return true
-end
-
 function lan_enter(phase)
 	-- 昵称是联机的"门牌"：空着不许进大厅（明确提示，不静默失败）
 	if nick() == "" then
@@ -2682,20 +2047,20 @@ function lan_enter(phase)
 		return
 	end
 	menu.nick_err = false
-	lan = lan_blank(phase)
+	lan = Lobby.new(phase, menu)
 	screen = "lobby"
 	phos.panel.resize(0)
 	if phase == "overview" then
 		lan.rooms = {}
-		lan_discover(lan, "rooms", 0.4)
+		Lobby.discover(lan, "rooms", 0.4)
 	end
 end
 
 function lan_update(dt)
 	local self = lan
 	if not self then screen = "menu"; return end
-	lan_recv(self)
-	lan_poll_discover(self)
+	Lobby.recv(self)
+	Lobby.poll_discover(self, L().lan)
 	if self.leave then
 		phos.net.stop(); lan = nil; screen = "menu"; return
 	end
@@ -2728,7 +2093,7 @@ function lan_update(dt)
 			elseif self.create_row == 4 then self.map = ((self.map - 1 + step) % #MAPS) + 1 end
 		end
 		if back then leave() return end
-		if a and self.create_row == 5 then lan_try_host(self) end
+		if a and self.create_row == 5 then Lobby.try_host(self) end
 	elseif self.phase == "search" then
 		for digit in string.gmatch(phos.input.text(), "[0-9]") do
 			if #self.search < 5 then self.search = self.search .. digit end
@@ -2741,7 +2106,7 @@ function lan_update(dt)
 			local code = tonumber(self.search)
 			if code then
 				self.search_code = code
-				lan_discover(self, "search", 0.4)
+				Lobby.discover(self, "search", 0.4)
 			end
 		end
 	elseif self.phase == "overview" then
@@ -2749,11 +2114,11 @@ function lan_update(dt)
 		self.refresh_t = self.refresh_t - dt
 		if self.refresh_t <= 0 and not self.discover_for then
 			self.refresh_t = 1.5
-			lan_discover(self, "rooms", 0.12)
+			Lobby.discover(self, "rooms", 0.12)
 		end
 		if phos.input.pressed("r") and not self.discover_for then
 			self.refresh_t = 1.5
-			lan_discover(self, "rooms", 0.3)
+			Lobby.discover(self, "rooms", 0.3)
 			phos.audio.beep(480, 0.03, { wave = "square", volume = 0.12 })
 		end
 		if d and #self.rooms > 0 then self.room_sel = math.min(#self.rooms, self.room_sel + 1) end
@@ -2764,13 +2129,13 @@ function lan_update(dt)
 			if room and not room.open then
 				self.err = L().lan.in_game
 			elseif room then
-				lan_try_join(self, room)
+				Lobby.try_join(self, room)
 			end
 		end
 	elseif self.phase == "room" then
 		if self.host then
 			if back then leave() return end
-			if a and lan_can_start(self) then
+			if a and Lobby.can_start(self) then
 				phos.net.set_room({ open = false }) -- 开局后不再接受加入（搜索方会看到"游戏中"）
 				local p = { hp = self.hp, map = self.map, caps = { self.caps[1], self.caps[2] },
 				            roster = self.roster, seed = phos.sys.random(1, 999999999) }
@@ -2787,7 +2152,7 @@ function lan_update(dt)
 		else
 			if back then leave() return end
 			if l or r then self.pick_team = (self.pick_team == 1) and 2 or 1 end
-			if a and not lan_full(self, self.pick_team) then
+			if a and not Lobby.full(self, self.pick_team) then
 				phos.net.send(1, "wns.join", { team = self.pick_team, name = nick() })
 			end
 		end
@@ -2853,9 +2218,9 @@ function lan_draw()
 		local r, w = panel(lanT.room_title .. " #" .. self.code, 18)
 		local me = phos.net.self_id()
 		local colw = math.floor((w - 3) / 2)
-		local caps = lan_caps(self)
-		r:print(2, 2, string.format("%s (%d/%d)", lanT.red, lan_count(self, 1), caps[1]), C.red)
-		r:print(2 + colw, 2, string.format("%s (%d/%d)", lanT.blue, lan_count(self, 2), caps[2]), C.blue)
+		local caps = Lobby.caps(self)
+		r:print(2, 2, string.format("%s (%d/%d)", lanT.red, Lobby.count(self, 1), caps[1]), C.red)
+		r:print(2 + colw, 2, string.format("%s (%d/%d)", lanT.blue, Lobby.count(self, 2), caps[2]), C.blue)
 		local y1, y2 = 3, 3
 		for _, e in ipairs(self.roster) do
 			local line = e.name .. ((e.peer == me) and lanT.you or "")
@@ -2865,8 +2230,8 @@ function lan_draw()
 		end
 		if self.host then
 			local connected = #phos.net.peers()
-			local teamed = lan_count(self, 1) + lan_count(self, 2) - 1
-			local ok = lan_can_start(self)
+			local teamed = Lobby.count(self, 1) + Lobby.count(self, 2) - 1
+			local ok = Lobby.can_start(self)
 			r:print(2, 15, (ok and "> " or "  ") .. lanT.start, ok and C.yellow or C.gray)
 			if not ok and connected > teamed then r:print(2, 16, lanT.wait_teams, C.dark_gray) end
 			r:print(2, 17, lanT.disband, C.dark_gray)
@@ -2875,7 +2240,7 @@ function lan_draw()
 			-- 左右选队要有**看得见的反馈**：当前选的那队用 ">" + 高亮，满员的暗一档
 			local function team_opt(x, team)
 				local sel = (self.pick_team == team)
-				local full = lan_full(self, team)
+				local full = Lobby.full(self, team)
 				local name = (team == 1) and lanT.red or lanT.blue
 				local col = (team == 1) and C.red or C.blue
 				local label = (sel and ">" or " ") .. " " .. name .. (full and " (full)" or "  ")
@@ -2918,8 +2283,8 @@ function lan_match_over()
 			for _, pr in ipairs(phos.net.peers()) do if pr.id == peer then alive = true end end
 			if not alive then lan.remote[peer] = nil end
 		end
-		lan.roster = lan_build_roster(lan)
-		lan_host_roster(lan)
+		lan.roster = Lobby.build_roster(lan)
+		Lobby.host_roster(lan)
 		phos.net.set_room({ open = true })
 	end
 	screen = "lobby"
@@ -3027,19 +2392,14 @@ function draw()
 		draw_menu()
 		return
 	end
-	-- 底层：天空与地形照旧直接写 screen（这一层由主机画、也由主机清）
-	draw_sky(r_base, C)
-	draw_world(r_base, C)
-	-- 前景一层：特效、瞄准、角色、雨雪。它们之间的先后仍在代码里（同一层内先写先叠），
-	-- 只是整体压在世界之上——这样"谁在谁上面"就不必再靠注释互相提醒
-	draw_effects(r_fx, C)
-	-- 瞄准线、预测线、力度读数只在"轮到我、还没开炮"时出现：一发射立刻收掉，
-	-- 免得玩家盯着上一炮的刻度去瞄下一炮。
-	-- 它画在**角色之前**：高抛时线会穿过自己的头顶，压在血条与选标下面才不会糊成一团
-	if turn.phase == "aim" and human_turn() and not winner then
-		draw_aim(r_aim, C)
-	end
-	draw_actors(r_actors, C)
+	Scene.draw({
+		w = VIEW_CW, h = VIEW_CH, camera = camera, weather = weather, terrain = terrain,
+		base = r_base, fx = r_fx, aim = r_aim, actors = r_actors,
+		turn = turn, current = current_worm(), weapon = selected_weapon(), human = human_turn(),
+		worms = worms, team_color = team_color, power = aim_power, charge = charge_mode,
+		flash = flash, supply = supply, particles = fx, fires = fires, strikes = strikes,
+		projectiles = projectiles, probe = probe, winner = winner,
+	})
 	-- 风痕与雨雪画在**角色之后**：它们是前景，要落在人与地形之上；日月云星留在地形之前，
 	-- 于是它们天然只出现在山坡上方的空处，不必逐格判断。
 	-- "雨滴落在地形上"能同格共存：层是**像素级**叠上去的（见 Renderer::draw_layers），
@@ -3096,6 +2456,7 @@ function draw()
 		red_side = red_side,
 		weapons = Weapons.LIST,
 		current = weapon,
+		remote = projectiles[1] and projectiles[1].weapon.id == "grenade",
 		active = w,
 		human = human_turn(),
 		-- 每只虫归谁操作由这里一处判定（与对局逻辑同源）；侧栏据此画 * / A 记号
@@ -3236,6 +2597,7 @@ function debug_state()
 		alive1 = worms and worms:alive_count(1) or 0,
 		alive2 = worms and worms:alive_count(2) or 0,
 		projectiles = #(projectiles or {}),
+		remote = projectiles and projectiles[1] and projectiles[1].weapon.id == "grenade" or false,
 		charge = charge_mode,
 		fuse_time = (current_worm() or {}).burst_time or 0,
 		-- 相机原点（世界子格）：核对"世界 → 屏幕"换算要看它 —— 原点是奇数时，

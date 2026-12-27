@@ -1,10 +1,17 @@
--- manifest.lua —— 俄罗斯方块
 return {
   colors = {
-    black = {18, 25, 42}, white = {230, 240, 254}, gray = {161, 178, 204},
-    dark_gray = {66, 85, 118}, red = {247, 106, 112}, green = {141, 231, 149},
-    blue = {112, 150, 248}, yellow = {247, 217, 103}, cyan = {85, 217, 235},
-    magenta = {238, 133, 198}, orange = {248, 159, 80}, purple = {182, 148, 248},
+    black = { 18, 25, 42 },
+    white = { 230, 240, 254 },
+    gray = { 161, 178, 204 },
+    dark_gray = { 66, 85, 118 },
+    red = { 247, 106, 112 },
+    green = { 141, 231, 149 },
+    blue = { 112, 150, 248 },
+    yellow = { 247, 217, 103 },
+    cyan = { 85, 217, 235 },
+    magenta = { 238, 133, 198 },
+    orange = { 248, 159, 80 },
+    purple = { 182, 148, 248 },
   },
   id = "tetris",
   name = { zh = "俄罗斯方块", en = "TETRIS" },
@@ -16,11 +23,9 @@ return {
   },
   entry = "main.lua",
   sidebar = { w = 18 },
-  save = true,   -- 最高分存档
+  save = true,
 
-  -- 本卡带用了 phos.layer（第二代接口）：声明 2，旧主机在卡带架上就明确拒绝，
-  -- 而不是运行到建层那一行才出错
-  phos_api = 7,
+  phos_api = 10,
 
   icon = {
     "..ccccc....",

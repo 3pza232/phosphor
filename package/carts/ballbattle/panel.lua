@@ -1,3 +1,4 @@
+local Game = require("game")
 -- panel.lua —— 右侧栏：排行榜 / 小地图 / 最高纪录（颜色全用卡带色板）。
 --
 -- 排行榜与键位用声明式组件；小地图必须逐格画，由卡带在预留的固定区域内自绘
@@ -5,7 +6,6 @@
 local Panel = {}
 
 local RANK_MAX = 15
-local MAP_LABEL_Y = 21  -- "地图"标题所在行（排在排行榜之后）
 local MAP_TOP = 22      -- 小地图起始行
 local MAP_H = 10
 
@@ -73,7 +73,8 @@ function Panel.draw(game, cart, best)
   end
   line(game.endless and phos.lang.pick({zh="无尽生存",en="ENDLESS"})
     or phos.lang.pick({zh="限时争第一",en="TIMED RACE"}), "cyan")
-  line(phos.lang.pick({zh="* 营养潮",en="* BLOOM"}), "yellow")
+  line(game.tide.gold >= Game.QUOTA and phos.lang.pick({zh="能量已补给",en="RECHARGED"})
+    or phos.lang.pick({zh="集金 +50 能量",en="GOLD +50 ENERGY"}), "yellow")
   line(t.best .. " " .. best, "orange")
   rows[#rows+1] = {kind="divider", fg="dark_gray"}
   line(t.move)

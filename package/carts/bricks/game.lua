@@ -35,44 +35,28 @@ local LAYOUT = {
   "11111111111111",
 }
 
-local TIER_COLOR = {
-  [1] = "dark_gray",
-  [2] = "blue",
-  [3] = "cyan",
-  [4] = "green",
-  [5] = "yellow",
-  [6] = "red",
+local FORMATIONS = {
+  LAYOUT,
+  { "60660666606606", "50550500505505", "44044400444044", "03300333300330", "22022000022022", "10100111100101" },
+  { "60000666600006", "55005000050055", "04440044004440", "00330333303300", "22002200220022", "11110000001111" },
 }
 
 local TIER_SCORE = { [1] = 10, [2] = 20, [3] = 30, [4] = 40, [5] = 50, [6] = 60 }
 
-local function clock(time)
-  local m = math.floor(time / 60)
-  local s = math.floor(time % 60)
-  return string.format("%d:%02d", m, s)
-end
-
-Game.clock = clock
-
 function Game.new()
   local self = setmetatable({}, Game)
-  self.score = 0
-  self.lives = Game.LIVES
-  self.level = 1
-  self.time = 0
-  self.paddle_x = math.floor((Game.W - PADDLE_W) / 2)
-  self:reset_ball()
-  self:build_bricks()
-  self.state = "ready"   -- ready | playing | dead | cleared | gameover
-  self.hold = 0
-  self.ball_h = 0        -- 球的水平分速度（格/秒）
-  self.ball_v = 0
-  self.events = {}
+  self:restart()
   return self
 end
 
+function Game:overdrive()
+  if self.state ~= "playing" or self.charge < 3 then return false end
+  self.charge, self.pierce = 0, 3
+  return true
+end
+
 function Game:ball_speed()
-  return BASE_BALL_SPEED * (LEVEL_SPEEDUP ^ (self.level - 1))
+  return math.min(58, BASE_BALL_SPEED * LEVEL_SPEEDUP ^ (self.level - 1))
 end
 
 function Game:reset_ball()
@@ -83,10 +67,11 @@ function Game:reset_ball()
 end
 
 function Game:build_bricks()
+  local layout = FORMATIONS[1 + (self.level-1) % #FORMATIONS]
   self.bricks = {}
   self.bricks_left = 0
   for row = 1, BRICK_ROWS do
-    local line = LAYOUT[row] or ""
+    local line = layout[row] or ""
     for col = 1, BRICK_COLS do
       local tier = tonumber(string.sub(line, col, col)) or 0
       if tier > 0 then
@@ -114,13 +99,12 @@ function Game:launch()
   -- 发射角固定（不用随机数）：横向分量决定了整局的确定性
   self.ball_h = self:ball_speed() * LAUNCH_ANGLE
   self.ball_v = -self:ball_speed() * math.sqrt(1 - LAUNCH_ANGLE * LAUNCH_ANGLE)
-  self.events.launch = true
   return true
 end
 
 function Game:hit_paddle()
   -- 打中挡板的位置决定反弹角度：越靠边角度越斜
-  local offset = (self.ball_x - (self.paddle_x + PADDLE_W / 2)) / (PADDLE_W / 2)
+  local offset = (self.ball_x - (self.paddle_x + (PADDLE_W - 1) / 2)) / (PADDLE_W / 2)
   offset = math.max(-1, math.min(1, offset))
   local angle = offset * MAX_BOUNCE_ANGLE
   local speed = self:ball_speed()
@@ -131,6 +115,7 @@ end
 
 function Game:lose_life()
   self.lives = self.lives - 1
+  self.pierce = 0
   self.events.dead = true
   if self.lives <= 0 then
     self.state = "gameover"
@@ -171,8 +156,13 @@ function Game:step_ball(dt)
     if brick then
       self.bricks[key] = nil
       self.bricks_left = self.bricks_left - 1
-      self.score = self.score + (TIER_SCORE[brick] or 10) * 1
-      self.ball_v = -self.ball_v
+      self.score = self.score + TIER_SCORE[brick]
+      if self.pierce > 0 then
+        self.pierce = self.pierce - 1
+      else
+        self.charge = math.min(3, self.charge + 1)
+        self.ball_v = -self.ball_v
+      end
       self.events.brick = brick
       if self.bricks_left <= 0 then
         self.state = "cleared"
@@ -232,6 +222,8 @@ function Game:move_paddle(dir, dt)
 end
 
 function Game:restart()
+  self.charge, self.pierce = 0, 0
+  self.hold, self.events = 0, {}
   self.score = 0
   self.lives = Game.LIVES
   self.level = 1
@@ -240,10 +232,6 @@ function Game:restart()
   self:build_bricks()
   self.state = "ready"
   self:reset_ball()
-end
-
-function Game:color_of(tier)
-  return TIER_COLOR[tier] or "white"
 end
 
 Game.PADDLE_W, Game.PADDLE_ROW = PADDLE_W, PADDLE_ROW

@@ -1,10 +1,17 @@
--- manifest.lua —— 打砖块
 return {
   colors = {
-    black = {22, 22, 41}, white = {255, 243, 218}, gray = {176, 170, 198},
-    dark_gray = {81, 74, 114}, red = {255, 98, 116}, green = {123, 227, 155},
-    blue = {124, 161, 250}, yellow = {255, 215, 97}, cyan = {101, 218, 225},
-    magenta = {250, 133, 179}, orange = {254, 152, 92}, purple = {187, 145, 241},
+    black = { 22, 22, 41 },
+    white = { 255, 243, 218 },
+    gray = { 176, 170, 198 },
+    dark_gray = { 81, 74, 114 },
+    red = { 255, 98, 116 },
+    green = { 123, 227, 155 },
+    blue = { 124, 161, 250 },
+    yellow = { 255, 215, 97 },
+    cyan = { 101, 218, 225 },
+    magenta = { 250, 133, 179 },
+    orange = { 254, 152, 92 },
+    purple = { 187, 145, 241 },
   },
   id = "bricks",
   name = { zh = "打砖块", en = "BRICKS" },
@@ -16,8 +23,8 @@ return {
   },
   entry = "main.lua",
   sidebar = { w = 18 },
-  save = true,   -- 最高分存档
-  phos_api = 7,
+  save = true,
+  phos_api = 10,
   icon = {
     "ppp.ooo.ccc",
     "ppp.ooo.ccc",

@@ -115,7 +115,11 @@ function Panel.draw(ctx)
   local function hint(key, label)
     rows[#rows+1] = {kind="text", text="["..phos.input.key_name(key).."] "..label, dim=true}
   end
-  hint("c", phos.lang.pick({zh="空爆引信",en="FUSE"}))
+  if ctx.remote or (ctx.current and ctx.current.id == "grenade") then
+    hint("c", phos.lang.pick({zh="飞行中引爆",en="DETONATE"}))
+  elseif ctx.current and (ctx.current.id == "shell" or ctx.current.id == "cluster") then
+    hint("c", phos.lang.pick({zh="空爆引信",en="FUSE"}))
+  end
   hint("m", t.map)
   hint("k", t.help)
 

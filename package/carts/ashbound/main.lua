@@ -89,6 +89,7 @@ local function commit(op)
 end
 
 function init()
+  require("art").init()
   refresh()
   phos.audio.music(require("music"))
   phos.observe({

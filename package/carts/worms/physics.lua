@@ -38,7 +38,7 @@ function Physics.velocity(angle_deg, power, facing)
   return v * math.cos(a) * facing, -v * math.sin(a)
 end
 
--- 炮口：弹药**出生的位置**，也是瞄准线的起点。贴着身体（见 main 的 draw_actors），
+-- 炮口：弹药**出生的位置**，也是瞄准线的起点。贴着身体（见 scene.lua 的 draw_actors），
 -- 不悬在头顶 —— 出生点比虫标高出半格的话，"炮口到第一个落点"这一段就永远是歪的。
 -- 绘制、发射、AI 评分共用它：改了其中一处，就会出现"线画在一个地方、弹从另一个地方飞出来"。
 -- 出生点贴着身体，所以命中判定必须**跳过射手本人**（见 step 的第三个参数）

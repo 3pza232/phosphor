@@ -44,7 +44,39 @@ local function trace(S, px, py, x0, y0, x1, y1, ch, alt, color)
 	end
 end
 
-function View.draw(game, C)
+-- 像素图只承载战术标尺，地形、单位和受击文字保持独立可读。
+local radar
+
+function View.init()
+	phos.layer.create("radar")
+	radar = phos.gfx.canvas(640, 360)
+end
+
+local function arc(x, y, radius, color, dashed)
+	if not radius or radius <= 0 then return end
+	local count = math.ceil(radius*8*math.pi*2)
+	for i=1,count do
+		if not dashed or i%8 < 3 then
+			local a = i*math.pi*2/count
+			radar:plot(x+math.floor(radius*8*math.cos(a)),y+math.floor(radius*8*math.sin(a)),
+				color,dashed and .55 or .85)
+		end
+	end
+end
+
+local function target(x, y, color)
+	radar:glow(x,y,15,color,.33)
+	for dx=-1,1,2 do
+		for dy=-1,1,2 do
+			local u,v = x+6*dx,y+6*dy
+			radar:line(u,v,u-dx*3,v,color)
+			radar:line(u,v,u,v-dy*3,color)
+		end
+	end
+end
+
+function View.draw(game, C, show)
+	radar:clear()
 	local S = phos.screen
 	local px, py = S.playfield()
 	local map = game.map
@@ -67,20 +99,29 @@ function View.draw(game, C)
 		end
 	end
 
-	-- ── 供电光圈（常驻）：电源（反应堆 / 基地磁芯）周围一圈很淡的蓝，标出供电范围 ──
-	-- 用 ring()（稀疏采样 = "淡"），与光标处的 range_ring（更密）区分；画在地形之上、棋子之下。
-	-- 反应堆的光圈随其 `range`（4/5/6）涨——升级扩张供电范围在这里一眼可见。
 	local core = map.core
-	if game.boost > 0 then
-		ring(S, px, py, game.bx, game.by, game.BOOST_RADIUS, "+", C.yellow)
-		ring(S, px, py, game.bx, game.by, (1 - game.boost % 1) * game.BOOST_RADIUS, ".", C.orange)
+	local ox, oy = px*8+4, py*8+4
+	local function source(x,y,radius)
+		local u, v = ox+8*x, oy+8*y
+		arc(u,v,radius,C.blue,true)
+		radar:glow(u,v,18,C.cyan,.45)
 	end
-	ring(S, px, py, core.x + 0.5, core.y + 0.5, Towers.CORE_RADIUS, "\u{00B7}", C.blue)
-	for _, t in ipairs(game.towers) do
-		if Towers.TYPES[t.type].kind == "reactor" then
-			local _, sr = Towers.stats(t, t.aura)
-			ring(S, px, py, t.x + 0.5, t.y + 0.5, sr, "\u{00B7}", C.blue)
+	source(core.x,core.y,Towers.CORE_RADIUS)
+	for _, tower in ipairs(game.towers) do
+		if Towers.TYPES[tower.type].kind == "reactor" then
+			local _, radius = Towers.stats(tower,tower.aura)
+			source(tower.x,tower.y,radius)
 		end
+		if tower.hp < tower.max_hp then
+			local x,y = ox+8*tower.x-4,oy+8*tower.y+3
+			radar:rect(x,y,8,1,C.black)
+			radar:rect(x,y,math.ceil(tower.hp/tower.max_hp*8),1,C.green)
+		end
+	end
+	if game.boost > 0 then
+		local x,y = ox+8*game.bx,oy+8*game.by
+		arc(x,y,game.BOOST_RADIUS,C.yellow)
+		arc(x,y,(1-game.boost%1)*game.BOOST_RADIUS,C.orange,true)
 	end
 
 	-- ── 建造光标：空心框 + 范围轮廓 + 非法标记 ──
@@ -104,36 +145,15 @@ function View.draw(game, C)
 		range = r
 		ring_col = (Towers.TYPES[name].kind == "reactor") and C.blue or C.dark_gray
 	end
-	-- 画一圈射程点（同一段代码画"当前圈"与"下一级虚圈"）
-	local function range_ring(rr, ch, col)
-		if not (rr and rr > 0) then return end
-		local x0 = math.max(0, math.floor(cx - rr - 1))
-		local x1 = math.min(game.MW - 1, math.ceil(cx + rr + 1))
-		local y0 = math.max(0, math.floor(cy - rr - 1))
-		local y1 = math.min(game.MH - 1, math.ceil(cy + rr + 1))
-		for y = y0, y1 do
-			for x = x0, x1 do
-				local d = math.sqrt((x - cx) ^ 2 + (y - cy) ^ 2)
-				if math.abs(d - rr) < 0.5 then
-					S.blend(px + x, py + y, ch, col)
-				end
-			end
-		end
-	end
-	range_ring(range, "\u{00B7}", ring_col)
+	local u,v = ox+8*cx,oy+8*cy
+	arc(u,v,range,ring_col)
 	-- 未满级：再叠一圈"下一级射程"的虚圈（更淡的 +），升级能涨多少一目了然
 	if tsel and tsel.level < 3 then
 		local _, nr = Towers.stats({ type = tsel.type, level = tsel.level + 1,
 			aura_range = tsel.aura_range, aura_rate = tsel.aura_rate }, tsel.aura)
-		if nr and nr > range then range_ring(nr, "+", C.dark_gray) end
+		if nr and nr > range then arc(u,v,nr,C.gray,true) end
 	end
-	-- 光标框：亮色（旧版 dark_gray 太不显眼），用 blend 叠加，不覆盖格子里的塔/敌人字形
-	local box = { { -1, -1, "+" }, { 0, -1, "-" }, { 1, -1, "+" },
-		{ -1, 0, "|" }, { 1, 0, "|" },
-		{ -1, 1, "+" }, { 0, 1, "-" }, { 1, 1, "+" } }
-	for _, b in ipairs(box) do
-		S.blend(px + cx + b[1], py + cy + b[2], b[3], C.white)
-	end
+	target(u,v,C.white)
 	if not game:can_build(cx, cy) and not game:tower_at(cx, cy) then
 		S.blend(px + cx, py + cy, "x", C.red)
 	end
@@ -340,6 +360,7 @@ function View.draw(game, C)
 
 	-- ── 空袭预警：落点闪 X（DESIGN §6.5）──
 	for _, s in ipairs(game.strikes) do
+		target(ox+8*s.x,oy+8*s.y,C.red)
 		local blink = (math.floor(s.t * 10) % 2 == 0)
 		if blink then
 			S.put(px + s.x, py + s.y, "X", C.red)
@@ -347,6 +368,7 @@ function View.draw(game, C)
 			S.put(px + s.x, py + s.y, "X", C.yellow)
 		end
 	end
+	if show then radar:present("radar") end
 end
 
 return View

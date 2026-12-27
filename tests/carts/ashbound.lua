@@ -160,3 +160,12 @@ end
 assert(waveDamage(false) == 10 and waveDamage(true) == 20)
 enemy.broken, enemy.stun = true, 1
 assert(waveDamage(false) == 30)
+
+-- 下劈命中落火预警区域，移除危险区并开启反击。
+local trial = F.new(G.new(),1,false,false)
+trial.hazard = {x=trial.x,time=.8}
+F.step(trial,1/60,{dx=0,jump=true})
+for i=1,8 do F.step(trial,1/60,{dx=0}) end
+F.step(trial,1/60,{dx=0,dive=true})
+for i=1,8 do F.step(trial,1/60,{dx=0}) end
+assert(trial.hazard==nil and trial.riposte>2 and trial.quenched>0)

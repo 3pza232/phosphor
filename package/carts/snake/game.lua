@@ -1,12 +1,3 @@
--- game.lua —— 蛇的玩法状态机（不碰输入、绘制、音频与存档）
---
--- 与 bricks / life 同一套分层（见 docs/devkit.md）：玩法模块只认规则。
--- 输入由 main.lua 读键盘后经 turn() 传进来，画面由 main.lua 自己画——
--- 这样"哪个键转向"和"蛇长什么样"改动时都碰不到规则本身。
---
--- update(dt) 只回报"发生了什么"（事件表），由 main.lua 决定如何响应
--- （放音效、记分数）：玩法不知道有音效与存档这回事。
-
 local ARENA = { x = 0, y = 1, w = 59, h = 39 }
 local MOVE_INTERVAL = 0.09
 
@@ -25,7 +16,8 @@ function Game:reset()
   local cx, cy = ARENA.w // 2, ARENA.h // 2
   self.body = { { cx, cy }, { cx - 1, cy }, { cx - 2, cy } }
   self.dx, self.dy = 1, 0
-  self.pdx, self.pdy = 1, 0
+  self.turns = {}
+  self.won, self.chain, self.window = false, 1, 0
   self.acc, self.score, self.alive = 0, 0, true
   self:place_food()
 end
@@ -34,70 +26,71 @@ function Game:length()
   return #self.body
 end
 
--- 转向意图：main.lua 读到方向键后调用。禁止 180 度掉头——
--- 那是玩法规则，不该散落在输入层（输入层只需回答"哪个键按下去了"）
+-- 两次连续拐弯按入队方向校验，防止同一移动间隔内第二次输入吞掉第一次。
 function Game:turn(dx, dy)
-  if dx ~= 0 and self.dx == -dx then return end
-  if dy ~= 0 and self.dy == -dy then return end
-  self.pdx, self.pdy = dx, dy
+  local last = self.turns[#self.turns]
+  local x, y = self.dx, self.dy
+  if last then x, y = last[1], last[2] end
+  if #self.turns < 2 and dx*x + dy*y == 0 then
+    self.turns[#self.turns + 1] = {dx, dy}
+  end
 end
 
+-- 在所有空格中等概率选择一个，即使只剩最后一格也能有界完成。
 function Game:place_food()
-  while true do
-    local fx = phos.sys.random(0, ARENA.w - 1)
-    local fy = phos.sys.random(0, ARENA.h - 1)
-    local on_body = false
-    for _, seg in ipairs(self.body) do
-      if seg[1] == fx and seg[2] == fy then on_body = true break end
-    end
-    if not on_body then
-      self.food = { fx, fy }
-      return
+  local free = ARENA.w * ARENA.h - #self.body
+  if free == 0 then
+    self.won, self.alive = true, false
+    return
+  end
+  local occupied = {}
+  for _, seg in ipairs(self.body) do occupied[seg[2]*ARENA.w + seg[1]] = true end
+  local target = phos.sys.random(1, free)
+  for i = 0, ARENA.w * ARENA.h - 1 do
+    if not occupied[i] then
+      target = target - 1
+      if target == 0 then
+        self.food = {i % ARENA.w, i // ARENA.w}
+        return
+      end
     end
   end
 end
 
 function Game:step()
-  self.dx, self.dy = self.pdx, self.pdy
-
-  local head = { self.body[1][1] + self.dx, self.body[1][2] + self.dy }
-  local out_of_bounds = head[1] < 0 or head[2] < 0 or
-                        head[1] >= ARENA.w or head[2] >= ARENA.h
-  local self_hit = false
-  for _, seg in ipairs(self.body) do
-    if seg[1] == head[1] and seg[2] == head[2] then self_hit = true break end
+  local turn = table.remove(self.turns, 1)
+  if turn then self.dx, self.dy = turn[1], turn[2] end
+  local x, y = self.body[1][1] + self.dx, self.body[1][2] + self.dy
+  local eat = x == self.food[1] and y == self.food[2]
+  if x < 0 or y < 0 or x >= ARENA.w or y >= ARENA.h then return "died" end
+  -- 未进食时尾巴会同时腾出。
+  for i = 1, #self.body - (eat and 0 or 1) do
+    if self.body[i][1] == x and self.body[i][2] == y then return "died" end
   end
-
-  if out_of_bounds or self_hit then
-    self.alive = false
-    return "died"
+  table.insert(self.body, 1, {x, y})
+  if not eat then
+    table.remove(self.body)
+    self.window = math.max(0, self.window - 1)
+    if self.window == 0 then self.chain = 1 end
+    return
   end
-
-  table.insert(self.body, 1, head)
-  if head[1] == self.food[1] and head[2] == self.food[2] then
-    self.score = self.score + 10
-    self:place_food()
-    return "eaten"
-  end
-  table.remove(self.body)
-  return nil
+  self.chain = self.window > 0 and math.min(5, self.chain + 1) or 1
+  self.score = self.score + 10 * self.chain
+  self:place_food()
+  if self.won then return "won" end
+  -- 最短路径外额外留出数步容错，连锁越长余量越小。
+  self.window = math.abs(self.food[1]-x) + math.abs(self.food[2]-y) + 12 - self.chain*2
+  return "eaten"
 end
 
--- 推进一帧；返回事件表 { eaten=?, died=? }
--- 死亡后不再推进（重开由入口决定：那个键属于输入层，不属于规则）
 function Game:update(dt)
   local events = {}
-  if not self.alive then return events end
-
   self.acc = self.acc + dt
-  while self.acc >= self.move_interval do
+  while self.alive and self.acc >= self.move_interval do
     self.acc = self.acc - self.move_interval
-    local what = self:step()
-    if what == "eaten" then events.eaten = true end
-    if what == "died" then
-      events.died = true
-      return events
-    end
+    local event = self:step()
+    if event then events[event] = true end
+    if event == "died" then self.alive = false end
   end
   return events
 end

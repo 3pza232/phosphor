@@ -9,12 +9,12 @@ local K = {
 }
 
 local Text = {
-  zh = {title = "生命游戏", rule = "B3/S23  环面", generation = "代", alive = "存活",
+  zh = {title = "生命游戏", rule = "规则", record="记录", restore="复原", random="随机", generation = "代", alive = "存活",
         status = "状态", pattern = "图案", cursor = "光标 %d,%d",
         running = "运行中", paused = "已暂停", swap = "切换", stamp = "盖印",
         next_pattern = "下一图案", step = "单步", run_pause = "运行/暂停", clear = "清空",
         move = "方向键移动", menu = "ESC 暂停"},
-  en = {title = "LIFE", rule = "B3/S23  torus", generation = "GEN", alive = "ALIVE",
+  en = {title = "LIFE", rule = "rule", record="record", restore="restore", random="soup", generation = "GEN", alive = "ALIVE",
         status = "STATE", pattern = "PATTERN", cursor = "cursor %d,%d",
         running = "RUNNING", paused = "PAUSED", swap = "swap", stamp = "stamp",
         next_pattern = "next pattern", step = "step", run_pause = "run/pause", clear = "clear",
@@ -31,7 +31,7 @@ function Panel.draw(state)
   local rows = {
     { kind = "text", text = t.title, accent = true },
     { kind = "divider", fg = "dark_gray" },
-    { kind = "text", text = t.rule, dim = true },
+    { kind = "text", text = state.rule, accent = true },
     { kind = "stat", text = t.generation, value = tostring(state.generation), label_w = 7 },
     { kind = "stat", text = t.alive, value = tostring(state.population), label_w = 7, accent = true },
     { kind = "stat", text = t.status, value = state.running and t.running or t.paused,
@@ -42,6 +42,10 @@ function Panel.draw(state)
     { kind = "spacer", grow = 1 },
     { kind = "text", text = K.a .. " " .. t.swap .. "   " .. K.b .. " " .. t.stamp, dim = true },
     { kind = "text", text = K.y .. " " .. t.next_pattern, dim = true },
+    { kind = "text", text = phos.input.key_name("z").." "..t.rule, dim = true },
+    { kind = "text", text = phos.input.key_name("space").." "..t.random, dim = true },
+    { kind = "text", text = phos.input.key_name("c").." "..t.record, dim = true },
+    { kind = "text", text = phos.input.key_name("h").." "..t.restore, dim = true },
     { kind = "text", text = K.x .. " " .. t.step, dim = true },
     { kind = "text", text = K.start .. " " .. t.run_pause, dim = true },
     { kind = "text", text = K.select .. " " .. t.clear, dim = true },

@@ -73,6 +73,10 @@ function Panel.draw(world, cart)
     end
   end
   rows[#rows + 1] = { kind = "spacer", grow = 1 }
+  rows[#rows + 1] = {kind="text", text=world.riposte and phos.lang.pick({
+    zh="反击 · 伤害 ×2", en="RIPOSTE x2"}) or KEY("space") .. phos.lang.pick({
+    zh=world.hood and " 格挡" or " 等待",en=world.hood and " GUARD" or " WAIT"}),
+    fg=world.riposte and "orange" or "gray"}
   rows[#rows + 1] = { kind = "text", text = t.move, dim = true }
   rows[#rows + 1] = { kind = "text", text = KEY("y") .. " " .. t.down, dim = true }
   rows[#rows + 1] = { kind = "text", text = KEY("a") .. " " .. t.take .. "  " .. KEY("x") .. " " .. t.pack,

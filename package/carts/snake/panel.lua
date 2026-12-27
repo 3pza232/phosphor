@@ -6,10 +6,10 @@ local Panel = {}
 -- 卡带自己的专有词（通用词由 phos.lang.shared 提供）
 local Text = {
   zh = {title = "贪吃蛇", length = "长度", records = "得分纪录", empty = "(空)",
-        legend = "图例", head = "@ 蛇头", body = "o 蛇身", food = "O 食物",
+        legend = "图例", head = "@ 蛇头", body = "o 蛇身", food = "O 食物", bonus = "黄豆连吃 ×5",
         menu = "ESC 暂停"},
   en = {title = "SNAKE", length = "LENGTH", records = "HIGH SCORES", empty = "(none)",
-        legend = "LEGEND", head = "@ head", body = "o body", food = "O food",
+        legend = "LEGEND", head = "@ head", body = "o body", food = "O food", bonus = "Gold chain x5",
         menu = "ESC pause"},
 }
 local function L() return phos.lang.dict(Text) end
@@ -45,6 +45,7 @@ function Panel.draw(game, board)
   rows[#rows + 1] = { kind = "text", text = t.head, fg = "green" }
   rows[#rows + 1] = { kind = "text", text = t.body, fg = "cyan" }
   rows[#rows + 1] = { kind = "text", text = t.food, fg = "red" }
+  rows[#rows + 1] = { kind = "text", text = t.bonus, fg = "yellow" }
   rows[#rows + 1] = { kind = "text", text = t.menu, dim = true }
 
   phos.ui.render{

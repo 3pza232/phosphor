@@ -1,6 +1,6 @@
 -- main.lua —— 《视界线外》入口：生命周期、屏幕状态机、场景栈、输入→意图、存档、观测。
 --
--- 屏幕：title / play(explore|dialogue) / ending / failure；浮窗全是 phos.scene（modal,
+-- 屏幕：title / rescue / play(explore|dialogue) / ending / failure；浮窗全是 phos.scene（modal,
 -- pause_world + audio_pause）：status / map / history / pause / save / load / settings /
 -- chapter_card / mg_power / mg_signal。同一帧只有一个 render 的 input=true。
 local Map = require("map")
@@ -34,11 +34,12 @@ local game, story
 local Rescue = require("rescue")
 local draw_rescue = require("rescue_view")
 local mission
-local mode = "title"       -- title / play / ending / failure
+local elapsed = 0
+local instruments = require("instruments")
+local mode = "title"
 local screen = "explore"   -- play 内：explore / dialogue
 local title_grace = 0
 local pending = {}         -- 每个 render 屏幕上一帧返回的事件
-local ui_screen = "title"
 local ending_id = nil
 local failure_id = nil
 local minigame = nil
@@ -51,8 +52,7 @@ local choice_guard_used = false  -- 同一组选项只启动一次 guard，否�
 local history_scroll = 0     -- 历史从最新行往回退的行数（0 = 当前对白在最后一行）
 local input_guard = 0
 local mg_launched = nil   -- 已 push 的 minigame 待结算对象（避免 after_story 每帧重复压栈）   -- 浮窗/小游戏弹栈后吞 1-2 帧按键，避免 B 穿透到对话（历史）
-local debug_tuning = {}
-local play_sfx, play_music   -- 前向声明：剧情回调在 init 里引用它们
+local Sound = require("sound")
 
 local function init_pending()
   pending = { title = {}, explore = {}, dialogue = {}, pause = {}, status = {}, map = {},
@@ -114,10 +114,9 @@ local function make_story()
     apply = function(effects) return game:apply_effects(effects) end,
     check = function(cond) return game:check(cond) end,
     toast = function(fields) phos.ui.toast(pick(fields)) end,
-    sfx = function(id) play_sfx(id) end,
-    music = function(id) play_music(id) end,
+    sfx = Sound.sfx,
+    music = Sound.music,
     checkpoint = function() checkpoint() end,
-    on_scene = function(scene_def) end,
     on_room = function(id)
       game.map:unlock(id)
       game.map:move(id)
@@ -168,80 +167,7 @@ local function make_story()
   }
 end
 
--- 音效/音乐：GDD §13.4 的最小实现（不阻塞、缺资源只警告）
-play_sfx = function(id)
-  local kind, value = tostring(id):match("^(%a+):(.+)$")
-  if kind == "beep" then
-    local hz = tonumber(value) or 440
-    phos.audio.beep(hz, 0.05, { wave = "square", volume = 0.18 })
-  elseif kind == "perc" then
-    phos.audio.perc(value)
-  else
-    phos.audio.beep(660, 0.04, { wave = "square", volume = 0.15 })
-  end
-end
-
-play_music = function(id)
-  -- 极缓、极简的深空环境音：低音持续音 + 稀疏的单音，无打击乐。
-  -- 40 BPM、16 分音符一格 => 每段 64 格约 24 秒；三段轮转约 1.5 分钟才回环。
-  -- 旋律刻意只用小调/空五度与长休止，不写“欢快”的密集节奏。
-  local function pad(track, steps, volume)
-    return { wave = track, volume = volume, release = 2.4, attack = 0.8, steps = steps }
-  end
-  local ambient = {
-    cold = {
-      bpm = 40, loop = true, wave = "sine",
-      patterns = {
-        A = {
-          lead = pad("sine", "D4 = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.34),
-          bass = pad("triangle", "D2 = = = = = = = = = = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.46),
-        },
-        B = {
-          lead = pad("sine", "- - - - - - - - A3 = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.32),
-          bass = pad("triangle", "A1 = = = = = = = = = = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.44),
-        },
-        C = {
-          lead = pad("sine", "- - - - - - - - - - - - - - - - F4 = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.30),
-          bass = pad("triangle", "D2 = = = = = = = = = = = = = = = = A1 = = = = = = = = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.44),
-        },
-      },
-      order = { "A", "B", "A", "C" },
-    },
-    deep = {
-      bpm = 38, loop = true, wave = "sine",
-      patterns = {
-        A = {
-          lead = pad("sine", "A3 = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.30),
-          bass = pad("triangle", "A1 = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.42),
-        },
-        B = {
-          lead = pad("sine", "- - - - - - - - - - - - - - - - E4 = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.28),
-          bass = pad("triangle", "E1 = = = = = = = = = = = = = = = = A1 = = = = = = = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.42),
-        },
-      },
-      order = { "A", "B", "A" },
-    },
-    signal = {
-      bpm = 42, loop = true, wave = "sine",
-      patterns = {
-        A = {
-          lead = pad("sine", "A4 = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.24),
-          bass = pad("triangle", "D2 = = = = = = = = = = = = = = = = A1 = = = = = = = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.40),
-        },
-        B = {
-          lead = pad("sine", "- - - - - - - - - - - - - - - - F4 = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.26),
-          bass = pad("triangle", "D2 = = = = = = = = = = = = = = = = D2 = = = = = = = = = = = = = - - - - - - - - - - - - - - - - - - - - - - - - - - -", 0.40),
-        },
-      },
-      order = { "A", "B", "A", "B" },
-    },
-  }
-  local tune = ambient[id] or ambient.cold
-  phos.audio.music(tune)
-end
-
 -- ── 场景：暂停 / 状态 / 地图 / 历史 / 存档 / 设置 / 章卡 / 小游戏 ──────
-local function open_overlay(fn) fn() end
 
 function push_chapter_card(ch)
   local title = story:chapter_title()
@@ -514,6 +440,7 @@ end
 
 -- ── 主循环 ──────────────────────────────────────────────────────────
 function init()
+  instruments.init()
   cart = phos.cart.info()
   init_pending()
   game = Game.new()
@@ -776,11 +703,11 @@ local function after_story()
 end
 
 function update(dt)
-  ui_screen = (phos.scene.depth() > 0) and (phos.scene.top() or "overlay") or ui_screen
   -- 浮窗/场景栈打开时只跑场景自己的 update；卡带世界 update 不能再消费同一按键
   -- （否则 B 关闭历史后又被这里重新 push，看起来像“B 无效”）
   if phos.scene.depth() > 0 then return end
   if mode == "rescue" then
+    elapsed = elapsed + dt
     if Rescue.update(mission) then
       mission,mode,title_grace=nil,"title",2
       phos.audio.stop_music()
@@ -788,12 +715,11 @@ function update(dt)
     return
   end
   if mode == "title" then
-    ui_screen = "title"
     if title_grace > 0 then title_grace = title_grace - 1; take("title") ; return end
     for _, ev in ipairs(take("title")) do
       if ev.kind == "changed" and ev.confirm then
         if ev.id == "title/rescue" then
-          mission,mode=Rescue.begin(),"rescue"
+          mission,mode,elapsed=Rescue.begin(),"rescue",0
         elseif ev.id == "title/new" then start_new_run()
         elseif ev.id == "title/load" then push_load()
         elseif ev.id == "title/settings" then push_settings()
@@ -805,7 +731,6 @@ function update(dt)
   end
   -- 浮窗打开时（pause_world）本函数不会被调用；此处 mode 只会是 play/ending/failure
   if mode == "ending" then
-    ui_screen = "ending"
     if phos.input.pressed("a") or phos.input.pressed("start") then
       mode = "title"
       title_grace = 2
@@ -814,7 +739,6 @@ function update(dt)
     return
   end
   if mode == "failure" then
-    ui_screen = "failure"
     if phos.input.pressed("a") then
       if load_slot(Game.AUTO_SLOT) then failure_id = nil end
     elseif phos.input.pressed("b") then
@@ -827,7 +751,6 @@ function update(dt)
     screen = story:queued() and "explore" or "explore"
   end
   if story:current_scene() == nil then screen = "explore" end
-  ui_screen = screen
   if input_guard > 0 then
     input_guard = input_guard - 1
     take("explore")
@@ -869,7 +792,7 @@ function update(dt)
 end
 
 function draw()
-  if mode == "rescue" then draw_rescue(mission); return end
+  if mode == "rescue" then draw_rescue(mission, elapsed); return end
   if mode == "title" then
     collect("title", UI.title(cart, game:has_save(Game.AUTO_SLOT) or game:has_save(1)))
     return

@@ -1,17 +1,19 @@
--- board.lua —— 棋盘：康威生命游戏的规则与状态（不碰音频 / 存档 / 输入）
---
--- 环面拓扑（左右上下相连）：ASCII 棋盘上的图案不会撞墙死掉，
--- 滑翔机会绕回另一侧，长时间观察也不会退化成静止块。
-
+-- 环面棋盘。规则用邻居数的位集表示，最低位代表零邻居。
 local Board = {}
 Board.__index = Board
 
 Board.W, Board.H = 56, 38
+Board.rules = {
+  {name="B3/S23",  birth=1<<3, stay=1<<2 | 1<<3},
+  {name="B36/S23", birth=1<<3 | 1<<6, stay=1<<2 | 1<<3},
+  {name="B2/S",    birth=1<<2, stay=0},
+}
 
 function Board.new(w, h)
   local self = setmetatable({}, Board)
   self.w = w or Board.W
   self.h = h or Board.H
+  self.rule = 1
   self.cells = {}
   self.next = {}
   for i = 1, self.w * self.h do
@@ -54,9 +56,9 @@ function Board:refresh()
 end
 
 -- 随机汤：density 为 0..100 的存活百分比
-function Board:soup(density)
+function Board:soup(density, random)
   for i = 1, self.w * self.h do
-    self.cells[i] = phos.sys.random(0, 99) < density
+    self.cells[i] = random(0, 99) < density
   end
   self.generation = 0
   self:refresh()
@@ -82,9 +84,22 @@ function Board:stamp(rows, cx, cy)
   return w, h
 end
 
--- 推进一代（B3/S23）
+-- 恢复时同时重置上一代残影。
+function Board:checkpoint()
+  local cells = {}
+  for i=1,#self.cells do cells[i]=self.cells[i] end
+  return {cells=cells, generation=self.generation, rule=self.rule}
+end
+
+function Board:restore(point)
+  for i=1,#self.cells do self.cells[i],self.next[i]=point.cells[i],point.cells[i] end
+  self.generation,self.rule=point.generation,point.rule
+  self:refresh()
+end
+
 function Board:step()
   local w, h = self.w, self.h
+  local rule = self.rules[self.rule]
   local cells, next_cells = self.cells, self.next
   local population = 0
   -- 行偏移每行只折返一次。列从 1 开始，直接对应 Lua 数组。
@@ -103,7 +118,8 @@ function Board:step()
       if cells[below + x] then n = n + 1 end
       if cells[below + right] then n = n + 1 end
 
-      local alive = n == 3 or (n == 2 and cells[row + x])
+      local mask = cells[row+x] and rule.stay or rule.birth
+      local alive = mask & (1 << n) ~= 0
       next_cells[row + x] = alive
       if alive then population = population + 1 end
     end

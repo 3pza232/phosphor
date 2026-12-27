@@ -5,9 +5,9 @@ local Panel = {}
 
 local Text = {
   zh = {title = "打砖块", level = "关卡", bricks = "余砖", time = "时间", lives = "命",
-        move = "方向键移动", launch = "发射", pause = "暂停", restart = "重开", menu = "ESC 菜单"},
+        move = "方向键移动", launch = "发射 / 穿透", pause = "暂停", restart = "重开", menu = "ESC 菜单"},
   en = {title = "BRICKS", level = "LEVEL", bricks = "LEFT", time = "TIME", lives = "LIVES",
-        move = "arrows move", launch = "launch", pause = "pause", restart = "restart",
+        move = "arrows move", launch = "launch/pierce", pause = "pause", restart = "restart",
         menu = "ESC menu"},
 }
 local function L() return phos.lang.dict(Text) end

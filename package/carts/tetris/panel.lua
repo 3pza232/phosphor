@@ -8,10 +8,10 @@ local Panel = {}
 
 local Text = {
   zh = {title = "俄罗斯方块", level = "等级", lines = "行数", next = "下一块",
-        move = "移动", rotate = "旋转", soft = "加速", hard = "硬降",
+        move = "移动", rotate = "旋转", soft = "加速", hold = "暂存", hard = "硬降",
         pause = "暂停", restart = "重开", menu = "ESC 菜单"},
   en = {title = "TETRIS", level = "LEVEL", lines = "LINES", next = "NEXT",
-        move = "move", rotate = "rotate", soft = "soft drop", hard = "hard drop",
+        move = "move", rotate = "rotate", soft = "soft drop", hold = "hold", hard = "hard drop",
         pause = "pause", restart = "restart", menu = "ESC menu"},
 }
 local function L() return phos.lang.dict(Text) end
@@ -50,9 +50,10 @@ function Panel.draw(state)
     { kind = "text", text = t.next, dim = true },
     { kind = "spacer", height = 5 },          -- 预览区：下面由 draw_next 逐格铺
     { kind = "spacer", grow = 1 },
-    { kind = "text", text = t.move, dim = true },
-    { kind = "text", text = t.rotate, dim = true },
-    { kind = "text", text = t.soft, dim = true },
+    { kind = "text", text = "←→ " .. t.move, dim = true },
+    { kind = "text", text = KEY("z") .. "/" .. KEY("x") .. " " .. t.rotate, dim = true },
+    { kind = "text", text = KEY("down") .. " " .. t.soft, dim = true },
+    { kind = "text", text = KEY("c") .. " " .. t.hold, dim = true },
     { kind = "text", text = KEY("space") .. " " .. t.hard, dim = true },
     { kind = "text", text = KEY("start") .. " " .. t.pause, dim = true },
     { kind = "text", text = t.menu, dim = true },

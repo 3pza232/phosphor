@@ -1,6 +1,6 @@
 -- game.lua —— 中国象棋规则。不读键盘、不画东西、不发声音。
 -- 棋盘 9 列（文件 f=0..8）× 10 行（r=0..9）。红方在下（r=9）先行，黑方在上（r=0）。
--- 走法、将军、将死的判定都收在这里；选哪一步（搜素）在 ai.lua。
+-- 走法、将军、将死的判定都收在这里；选哪一步（搜索）在 ai.lua。
 
 local AI = require("ai")
 
@@ -34,7 +34,7 @@ function Game.new(rand, now, player_side, level)
   self.ai_noise, self.ai_delay = lv.noise, lv.delay
   self.over, self.winner = false, nil
   self.sel = nil                -- 选中：{ f, r, moves }
-  self.log = {}                 -- 棋谱（每步一条字符串）
+  self.log = {}                 -- 棋谱（每步一条记录）
   self.captured = { r = {}, b = {} }
   self.history = {}             -- 每步前的快照，供悔棋
   self.ai_timer = (self.turn == self.ai_side) and self.ai_delay or 0
@@ -273,7 +273,7 @@ function Game:do_move(f, r, tf, tr)
   -- 棋谱存**结构化**的一步（谁 / 什么子 / 从哪到哪），文案在面板里按界面语言拼——
   -- 规则层不写死"红/黑"这类界面字样
   self.log[#self.log + 1] = { s = p.s, t = p.t, f = f, r = r, tf = tf, tr = tr }
-  self.last = { f = f, r = r, tf = tf, tr = tr }
+  self.advice = nil
   self.sel = nil
   self.turn = foe(self.turn)
   if self.turn == self.ai_side then self.ai_timer = self.ai_delay end
@@ -299,6 +299,7 @@ function Game:undo()
     for i = #self.captured.r, s.capr + 1, -1 do self.captured.r[i] = nil end
     self.over, self.winner, self.sel = false, nil, nil
   until self.turn == self.player_side or #self.history == 0
+  self.advice = nil
   self.ai_timer = 0
   return true
 end
@@ -329,7 +330,14 @@ function Game:choose(f, r)
   return "none"
 end
 
+function Game:hint()
+  if self.over or self.turn~=self.player_side then return end
+  self.advice = AI.pick(self,true)
+  return self.advice
+end
+
 function Game:cancel()
+  self.advice = nil
   self.sel = nil
 end
 
@@ -354,7 +362,7 @@ function Game:status()
     turn = self.turn, over = self.over, winner = self.winner,
     player_side = self.player_side, level = self.level,
     in_check = (not self.over) and self:in_check(self.turn) or false,
-    moves = #self.log, sel = self.sel and (self.sel.f .. "," .. self.sel.r) or "",
+    advice = self.advice, moves = #self.log, sel = self.sel and (self.sel.f .. "," .. self.sel.r) or "",
     can_undo = self:can_undo(), think_ms = self.think_ms, nodes = self.nodes,
   }
 end

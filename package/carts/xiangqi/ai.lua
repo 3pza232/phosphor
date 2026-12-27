@@ -1,8 +1,5 @@
 -- ai.lua —— 电脑走子：alpha-beta 搜索。规则在 game.lua，这里只负责"选哪一步"。
 -- 只读 / 临时改写传入的棋局（搜索用 make/unmake，走完复原）；不读键盘、不画东西、不发声音。
---
--- 为什么单独成文件：搜索是"想清楚才写"的一块（评估、剪枝、走子排序、等级参数），
--- 混在规则里以后谁都说不清"为什么它走这一步"。与 worms 的 ai.lua 是同一个拆分理由。
 
 local AI = {}
 
@@ -101,31 +98,34 @@ search = function(self, depth, alpha, beta)
   return best
 end
 
--- 选一步。根节点用**严格合法**走法（返回的走法必然合法）；评分黑方视角，AI 执黑取最大、执红取最小。
-function AI.pick(self)
+-- 只采用完整搜索过所有根着法的一轮，防止节点上限让后半组候选永远得不到比较。
+function AI.pick(self, advice)
   local t0 = self.now and self.now() or 0
   self.nodes = 0
-  local legal = self:all_legal(self.ai_side)
+  local legal = self:all_legal(self.turn)
   order(self, legal)
-  local maximize = (self.ai_side == BLACK)
-  local best, best_score = nil, maximize and -math.huge or math.huge
-  for _, mv in ipairs(legal) do
-    local p, cap = self:piece(mv.f, mv.r), self:piece(mv.tf, mv.tr)
-    self.board[mv.tr][mv.tf] = p
-    self.board[mv.r][mv.f] = nil
-    self.turn = foe(self.turn)
-    self.nodes = self.nodes + 1
-    local sc = search(self, self.ai_depth, -math.huge, math.huge)
-    sc = sc + (self.rand() - 0.5) * self.ai_noise   -- 等级越低扰动越大（会犯错）
-    self.turn = foe(self.turn)
-    self.board[mv.r][mv.f] = p
-    self.board[mv.tr][mv.tf] = cap
-    if maximize and sc > best_score then best_score, best = sc, mv end
-    if (not maximize) and sc < best_score then best_score, best = sc, mv end
-    if self.nodes > self.ai_budget then break end
+  local maximize = self.turn == BLACK
+  local chosen
+  for depth=1,self.ai_depth do
+    local best, score = nil, maximize and -math.huge or math.huge
+    for _,mv in ipairs(legal) do
+      local p,cap = self:piece(mv.f,mv.r),self:piece(mv.tf,mv.tr)
+      self.board[mv.tr][mv.tf],self.board[mv.r][mv.f] = p,nil
+      self.turn = foe(self.turn)
+      local value = search(self,depth-1,-math.huge,math.huge)
+      self.turn = foe(self.turn)
+      self.board[mv.r][mv.f],self.board[mv.tr][mv.tf] = p,cap
+      if self.nodes>self.ai_budget then break end
+      if not advice then value=value+(self.rand()-.5)*self.ai_noise end
+      if not best or (maximize and value>score) or (not maximize and value<score) then
+        best,score=mv,value
+      end
+    end
+    if self.nodes>self.ai_budget then break end
+    chosen=best
   end
-  self.think_ms = math.floor(((self.now and self.now() or 0) - t0) * 1000)
-  return best
+  self.think_ms = math.floor(((self.now and self.now() or 0)-t0)*1000)
+  return chosen
 end
 
 return AI

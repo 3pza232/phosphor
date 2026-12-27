@@ -33,12 +33,6 @@ function Story.wrap(text, cols)
   return lines
 end
 
-local function as_list(value)
-  if value == nil then return {} end
-  if type(value) == "table" and value[1] ~= nil then return value end
-  return { value }
-end
-
 local function pick(fields)
   if type(fields) == "string" then return fields end
   if type(fields) ~= "table" then return "" end

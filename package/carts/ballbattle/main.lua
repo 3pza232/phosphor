@@ -3,29 +3,26 @@
 local Game = require("game")
 local Panel = require("panel")
 
-local Text = {
-  zh = { score = "体格", time = "存活", cells = "分身", over = "被吞掉啦", won = "你是最大的球！",
-         again = "按 %s 再来一局", me = "你" },
-  en = { score = "MASS", time = "TIME", cells = "CELLS", over = "EATEN", won = "YOU ARE THE BIGGEST",
-         again = "press %s to play again", me = "YOU" },
-}
-
+local Ocean = require("ocean")
 local game
 local cart = {}
 local rng          -- 主机种子驱动
-local hues = {"red","orange","yellow","magenta","green","blue","purple"}
-
--- 相机的平滑状态：视距与环境都要**渐变**，不能跳变
-local view_scale        -- 当前视距（1 屏幕格 = 这么多世界单位）
-local cam_wx, cam_wy    -- 平滑后的相机中心（世界坐标）
-local frame_dt = 1 / 60
-
-local function clamp(v, lo, hi) return v < lo and lo or (v > hi and hi or v) end
-local function approach(cur, target, k, dt) return cur + (target - cur) * (1 - math.exp(-k * dt)) end
+local camera = {}
+local function follow(dt)
+  local state = game:status()
+  local size = math.max(.86, math.min(4, .64 + state.size / 8))
+  local function approach(cur, target, speed)
+    return target + ((cur or target) - target) * math.exp(-speed * dt)
+  end
+  camera.scale = approach(camera.scale, size, 2.5)
+  camera.x = approach(camera.x, state.px, 8)
+  camera.y = approach(camera.y, state.py, 8)
+end
 
 local function new_game(endless)
-  view_scale=nil
-  game = Game.new(rng,endless)
+  camera = {}
+  game = Game.new(rng, endless)
+  follow(0)
 end
 
 local board              -- 最高分排行榜（引擎负责排序/截断/存档键）
@@ -58,18 +55,17 @@ function init()
     { min = 0, max = 30, step = 0.5, group = GRP })
   cart = phos.cart.info()
   board = phos.score.new{ max = 1, key = "best" }  -- 旧 "best" 存档兼容读入
-  view_scale, cam_wx, cam_wy = nil, nil, nil
+  Ocean.init()
   new_game()
   phos.audio.music(require("music"))
   phos.observe{
     status = function() return game:status() end,
-    view_scale = function() return view_scale end,
+    view_scale = function() return camera.scale end,
     best = function() return board:best() end,
   }
 end
 
 function update(dt)
-  frame_dt = dt
   settle()   -- 主动退出也算结算：不必等到死亡，分数刷新即记下
 
   if phos.input.pressed("y") and (game.time < 8 or not game.alive) then
@@ -98,6 +94,8 @@ function update(dt)
     phos.audio.beep(ok and 265 or 120,.21,{wave="triangle",volume=.16,sweep=ok and 780 or 80})
   end
   local ev = game:update(dt)
+  follow(dt)
+  if ev.recharged then phos.audio.beep(620,.28,{wave="sine",sweep=1240}) end
   if ev.bloom then phos.audio.note("A4",{wave="sine",dur=.48,volume=.16}) end
   if ev.eat then phos.audio.beep(540+game.eaten%5*75,.085,{wave="sine",sweep=930,volume=.14}) end
   if ev.kill then phos.audio.beep(430,.15,{volume=.18,wave="triangle",sweep=850}) end
@@ -109,154 +107,21 @@ function update(dt)
   end
 end
 
--- 画一颗球：填充 + 一圈描边（edge）。描边让**紧挨在一起的分身也能分出彼此的分界**
-local function draw_blob(S, px, py, cam_x, cam_y, scale, pw, ph, b, fill, edge)
-  local ir2 = math.max(b.r*.65,b.r-scale*.6)^2
-  local sx0 = math.max(0, math.floor((b.x - b.r - cam_x) / scale))
-  local sx1 = math.min(pw - 1, math.ceil((b.x + b.r - cam_x) / scale))
-  local sy0 = math.max(0, math.floor((b.y - b.r - cam_y) / scale))
-  local sy1 = math.min(ph - 1, math.ceil((b.y + b.r - cam_y) / scale))
-  for sy = sy0, sy1 do
-    local wy = cam_y + (sy + 0.5) * scale
-    for sx = sx0, sx1 do
-      local wx = cam_x + (sx + 0.5) * scale
-      local dx, dy = wx - b.x, wy - b.y
-      local d2 = dx * dx + dy * dy
-      local mask=0
-      for n=0,3 do
-        local ox=dx+(n%2-.5)*scale*.5
-        local oy=dy+(n//2-.5)*scale*.5
-        if ox*ox+oy*oy<=b.r*b.r then mask=mask | (1<<n) end
-      end
-      if mask>0 then
-        local shine=(dx+b.r*.32)^2+(dy+b.r*.38)^2 < (b.r*.28)^2
-        local col=shine and phos.color.white or d2>ir2 and edge or fill
-        S.put(px+sx,py+sy,phos.screen.quadrant(mask),col)
-      end
-    end
-  end
-end
+local Text = {
+  zh = { score = "体格", time = "存活", cells = "分身", over = "被吞掉啦", won = "你是最大的球！",
+         again = "按 %s 再来一局" },
+  en = { score = "MASS", time = "TIME", cells = "CELLS", over = "EATEN", won = "YOU ARE THE BIGGEST",
+         again = "press %s to play again" },
+}
 
 function draw()
   local C, S = phos.color, phos.screen
   local t = phos.lang.dict(Text)
   local px, py, pw, ph = S.playfield()
   local st = game:status()
-
-  -- 相机的视距由**总质量**（等价半径）决定：分裂成两半时总质量不变 → 视角也不变；
-  -- 只有真正吃大/变小才拉远/拉近，而且用指数逼近做成**平滑**变化
-  local target = clamp(.64 + st.size / 8, .86, 4)
-  if not view_scale then view_scale, cam_wx, cam_wy = target, st.px, st.py end
-  view_scale = approach(view_scale, target, 2.5, frame_dt)
-  cam_wx = approach(cam_wx, st.px, 8, frame_dt)
-  cam_wy = approach(cam_wy, st.py, 8, frame_dt)
-  local scale = view_scale
-
-  local vw, vh = pw * scale, ph * scale
-  -- 允许相机越过世界边界一段（margin）：球贴墙时能看见自己探出去的那部分身体
-  local margin = vw * 0.35
-  local cam_x = clamp(cam_wx - vw / 2, -margin, Game.WORLD_W - vw + margin)
-  local cam_y = clamp(cam_wy - vh / 2, -margin, Game.WORLD_H - vh + margin)
-  local function to_sx(wx) return math.floor((wx - cam_x) / scale) end
-  local function to_sy(wy) return math.floor((wy - cam_y) / scale) end
-
-  local sea, amber = C.background, C.warning
-  S.clear(C.white,sea)
-
-  -- 底纹：随世界走的稀疏点阵（世界坐标 5 的倍数）。**只画在世界里**——
-  -- 相机可能越界看到"外面"，那里不该有点
-  for wy = math.floor(cam_y / 5) * 5, cam_y + vh, 5 do
-    local sy = to_sy(wy)
-    if wy >= 0 and wy <= Game.WORLD_H and sy >= 0 and sy < ph then
-      for wx = math.floor(cam_x / 5) * 5, cam_x + vw, 5 do
-        local sx = to_sx(wx)
-        if wx >= 0 and wx <= Game.WORLD_W and sx >= 0 and sx < pw then
-          S.put(px + sx, py + sy, "\u{00B7}", C.dark_gray)
-        end
-      end
-    end
-  end
-
-  local function ring(x,y,r,col)
-    for i=1,32 do
-      local a=i*math.pi/16 + game.time*.24
-      local sx,sy=to_sx(x+math.cos(a)*r),to_sy(y+math.sin(a)*r)
-      if sx>=0 and sx<pw and sy>=0 and sy<ph then S.put(px+sx,py+sy,".",col) end
-    end
-  end
-  local tide = game.tide
-  ring(tide.x,tide.y,12+math.sin(game.time*3),amber)
-  if game.pull>0 then
-    for _,c in ipairs(game:player_cells()) do ring(c.x,c.y,14*(game.pull*2%1),C.cyan) end
-  end
-  for _, f in ipairs(game.food) do
-    local sx, sy = to_sx(f.x), to_sy(f.y)
-    if sx >= 0 and sx < pw and sy >= 0 and sy < ph then
-      S.put(px+sx,py+sy,f.gold and "*" or f.ej and "O" or "o",f.gold and amber or C.green)
-    end
-  end
-
-  -- 刺球：按**自身半径**画成一颗大星（够大才吃得下，吃下强制分裂）
-  local spike_bg = C.mix(C.background, C.danger, .16)
-  local SR = Game.SPIKE_R
-  for _, s in ipairs(game.spikes) do
-    local sx0 = math.max(0, math.floor((s.x - SR - cam_x) / scale))
-    local sx1 = math.min(pw - 1, math.ceil((s.x + SR - cam_x) / scale))
-    local sy0 = math.max(0, math.floor((s.y - SR - cam_y) / scale))
-    local sy1 = math.min(ph - 1, math.ceil((s.y + SR - cam_y) / scale))
-    for sy = sy0, sy1 do
-      local wy = cam_y + (sy + 0.5) * scale
-      for sx = sx0, sx1 do
-        local wx = cam_x + (sx + 0.5) * scale
-        local dx, dy = wx - s.x, wy - s.y
-        local d=math.sqrt(dx*dx+dy*dy)
-        if d<=SR then
-          local ch=d<scale*.6 and "!" or d>SR-scale and "+" or "."
-          S.put(px+sx,py+sy,ch,C.orange,spike_bg)
-        end
-      end
-    end
-  end
-  -- 吃刺球/吐食的闪烁余韵（动态）
-  for _, bu in ipairs(game.bursts) do
-    local sx, sy = to_sx(bu.x), to_sy(bu.y)
-    if sx >= 0 and sx < pw and sy >= 0 and sy < ph then S.put(px + sx, py + sy, "+", C.yellow) end
-  end
-
-  -- 世界边界：贴到墙时沿**世界边缘**画一道粗线，让"墙"清晰可见
-  local wall = C.gray
-  local ex = to_sx(0)
-  if ex >= 0 and ex < pw then for sy = 0, ph - 1 do S.put(px + ex, py + sy, "\u{2503}", wall) end end
-  ex = to_sx(Game.WORLD_W)
-  if ex >= 0 and ex < pw then for sy = 0, ph - 1 do S.put(px + ex, py + sy, "\u{2503}", wall) end end
-  local ey = to_sy(0)
-  if ey >= 0 and ey < ph then for sx = 0, pw - 1 do S.put(px + sx, py + ey, "\u{2501}", wall) end end
-  ey = to_sy(Game.WORLD_H)
-  if ey >= 0 and ey < ph then for sx = 0, pw - 1 do S.put(px + sx, py + ey, "\u{2501}", wall) end end
-
-  -- 球按**从小到大**画：大球后画、压在小球之上；描边让相邻分身看得出分界
-  local player_edge = C.mix(C.background, C.accent, .65)
-  local bot_edge = C.mix(C.background, C.danger, .62)
-  local blobs = game:ranked()
-  for i = #blobs, 1, -1 do
-    local b = blobs[i]
-    local col = (b.role == "player") and C.cyan or C[hues[(b.hue - 1) % #hues + 1]]
-    local edge = b.role=="player" and (game.dash>0 and C.white or player_edge) or bot_edge
-    draw_blob(S, px, py, cam_x, cam_y, scale, pw, ph, b, col, edge)
-    if b.r/scale < .68 then
-      local i,j=to_sx(b.x),to_sy(b.y)
-      if i>=0 and i<pw and j>=0 and j<ph then S.put(px+i,py+j,"O",col,sea) end
-    end
-  end
-
-  -- 玩家标记：标在**最大**的那个细胞上方；全灭后立即消失
-  local cells = game:player_cells()
-  local big = nil
-  for _, c in ipairs(cells) do if not big or c.r > big.r then big = c end end
-  if game.alive and big then
-    S.print(px + to_sx(big.x) - 1, py + to_sy(big.y - big.r) - 1, t.me, C.white)
-  end
-
+  local tide, amber = game.tide, C.warning
+  S.clear(C.white, C.background)
+  if game.alive then Ocean.draw(game, camera) end
   -- 顶部读数：体格（当前体型）/ 存活 / 名次（按"家"）/ 分身数 / 坐标
   local board = game:leaderboard()
   local rank, total = 1, #board
@@ -270,7 +135,7 @@ function draw()
   local bar=math.floor(game.energy/10)
   S.fill(px,py+ph-1,pw,1," ",C.white,band)
   S.print(px+1,py+ph-1,"["..string.rep("#",bar)..string.rep(".",10-bar).."] "..math.floor(game.energy),C.cyan)
-  S.print(px+21,py+ph-1,string.format("* %02ds  X%+d  Y%+d",math.ceil(tide.left),offx,offy),amber)
+  S.print(px+21,py+ph-1,string.format("* %d/%d %02ds  X%+d  Y%+d",tide.gold,Game.QUOTA,math.ceil(tide.left),offx,offy),amber)
   if not game.alive then
     local bw,bh=38,9
     local bx,by=px+(pw-bw)//2,py+(ph-bh)//2
@@ -286,5 +151,3 @@ function draw()
 
   Panel.draw(game, cart, best_score())
 end
-
--- 观测在 init 里用 phos.observe 声明（字段为函数，查询时求值）

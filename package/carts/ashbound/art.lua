@@ -1,5 +1,26 @@
 local G = require("game")
-local A = { sky = require("scene").draw }
+local sky = require("scene")
+local A = {}
+local world, frame, labels, portrait
+
+function A.init()
+  world, frame = phos.gfx.canvas(640,360), phos.gfx.canvas(640,360)
+  phos.layer.create("world")
+  phos.layer.create("marks",{z=2})
+  labels = phos.ui.region(0,0,80,45,{layer="marks"})
+end
+
+function A.sky(t,stage,sun)
+  portrait = sun ~= nil
+  sky(world,t,stage,sun)
+end
+
+local function present()
+  frame:clear()
+  local top = portrait and 40 or 56
+  frame:blit(world,0,top,{x=0,y=top,w=portrait and 336 or 640,h=272-top})
+  frame:present("world")
+end
 local beast = {
   ".y.......y.",
   ".yy.....yy.",
@@ -77,7 +98,9 @@ local gale = {
   "ww.......www.",
 }
 local shapes = { beast, archer, breaker, gale, whale, regent }
-local pixels = phos.screen.pixels()
+local function dot4(x,y,c)
+  world:rect(x*4,y*4,4,4,c)
+end
 
 local function palette()
   local C = phos.color
@@ -96,7 +119,20 @@ end
 local function sprite(x, y, rows, scale, flip, flash, colors)
   local u = math.floor(2 * x - #rows[1] * scale / 2)
   local v = math.floor(2 * y - #rows * scale)
-  pixels:sprite(u, v, rows, colors, scale, flip, flash and colors.w or nil)
+  local size = scale*4
+  for i,row in ipairs(rows) do
+    for j=1,#row do
+      local c = colors[row:sub(j,j)]
+      if c then
+        local px, py = u*4+(flip and #row-j or j-1)*size, v*4+(i-1)*size
+        world:rect(px,py,size,size,flash and colors.w or c)
+        if scale>1 and not flash then
+          world:rect(px,py,size,1,colors.w,.19)
+          world:rect(px,py+size-2,size,2,colors.b,.23)
+        end
+      end
+    end
+  end
 end
 
 local legs = {
@@ -113,7 +149,7 @@ local function player(x, y, scale, t, dir, pose, flash, colors)
     local v = math.floor(y * 2 - dy * scale)
     for j = 0, scale - 1 do
       for i = 0, scale - 1 do
-        pixels:plot(u + i, v + j, c)
+        dot4(u + i, v + j, c)
       end
     end
   end
@@ -166,26 +202,27 @@ end
 
 function A.hero(x, y, scale, t)
   player(x, y, scale, t or 0, 1, "idle", false, palette())
-  pixels:flush()
+  present()
 end
 
 function A.battle(f)
-  local S, C = phos.screen, phos.color
+  local C = phos.color
   local colors = palette()
   local function mark(x, y, text, c)
     local left = math.max(0, math.min(80 - #text, math.floor(x - #text / 2)))
     for i = 1, #text do
-      S.blend(left + i - 1, y, text:sub(i, i), c)
+      labels:put(left + i - 1, y, text:sub(i, i), c)
     end
   end
   if f.hazard then
     local h = f.hazard
     local x = math.max(0, math.min(68, math.floor(h.x) - 6))
-    S.back_rect(x, 32, 12, 1, C.danger)
+    world:rect(x*8,256,96,4,C.danger)
+    world:glow(x*8+48,256,64,C.danger,1-h.time)
     for i = 0, 11 do
       local v = math.floor((0.8 - h.time) * 9) + i % 3
-      pixels:plot(2 * (x + i), 63 - v, C.warning)
-      pixels:plot(2 * (x + i), 64 - v, C.danger)
+      dot4(2 * (x + i), 63 - v, C.warning)
+      dot4(2 * (x + i), 64 - v, C.danger)
     end
   end
   for _, e in ipairs(f.foes) do
@@ -202,8 +239,8 @@ function A.battle(f)
       mark(x, y, e.wait < 0.2 and "!!!" or "!", e.wait < 0.2 and C.danger or C.warning)
     end
     if not boss then
-      S.back_rect(left, y + 1, w, 1, C.surface)
-      S.back_rect(left, y + 1, math.ceil(w * e.hp / e.max), 1, C.danger)
+      world:rect(left*8,y*8+8,w*8,3,C.surface)
+      world:rect(left*8,y*8+8,math.ceil(w*8*e.hp/e.max),3,C.danger)
     end
     if (e.numberTime or 0) > 0 then
       mark(x, y - 3 + math.floor(e.numberTime * 6), "-" .. e.hitValue, C.text)
@@ -220,14 +257,15 @@ function A.battle(f)
   if f.dashTrail > 0 then
     for i = 1, 22 do
       local dx = math.floor((x - f.dashFrom) * i / 11)
-      pixels:plot(u - dx, v - 3 - i % 9, i % 3 == 0 and C.accent or colors.m)
+      dot4(u - dx, v - 3 - i % 9, i % 3 == 0 and C.accent or colors.m)
     end
   end
+  if f.quenched>0 then world:glow(u*4,v*4,96,C.accent,f.quenched*1.5) end
   if f.guard > 0 or f.riposte > 0 then
     for j = 0, 42 do
       local angle = j * math.pi / 21 + f.clock
       if f.guard > 0 or j % 3 == 0 then
-        pixels:plot(
+        dot4(
           u + math.floor(11 * math.cos(angle)),
           v - 9 + math.floor(10 * math.sin(angle)),
           f.guard > 0 and C.accent or C.warning
@@ -244,7 +282,7 @@ function A.battle(f)
         angle = -angle
       end
       for radius = 18, 19 do
-        pixels:plot(
+        dot4(
           u + math.floor(f.dir * radius * math.cos(angle)),
           v - 9 + math.floor(12 * math.sin(angle)),
           j < 6 and colors.m or f.combo == 3 and C.warning or C.accent
@@ -256,28 +294,29 @@ function A.battle(f)
     local radius = math.floor(24 - 68 * math.max(f.impact, f.counterFlash))
     for i = -1, 1, 2 do
       for j = 0, 10 do
-        pixels:plot(u + i * (radius + j // 3), v - 1 - j, C.warning)
-        pixels:plot(u + i * (radius + j), v - 1 - j // 3, C.text)
+        dot4(u + i * (radius + j // 3), v - 1 - j, C.warning)
+        dot4(u + i * (radius + j), v - 1 - j // 3, C.text)
       end
     end
   end
   for _, b in ipairs(f.shots) do
     local bx = math.floor(b.x * 2)
     local dir = b.v > 0 and 1 or -1
+    world:glow(bx*4,240,29,b.damage and C.accent or C.danger,.56)
     if b.damage then
       for j = -6, 4 do
-        pixels:plot(bx - j * j // 8 * dir, 59 + j, C.accent)
-        pixels:plot(bx - (1 + j * j // 8) * dir, 59 + j, C.text)
+        dot4(bx - j * j // 8 * dir, 59 + j, C.accent)
+        dot4(bx - (1 + j * j // 8) * dir, 59 + j, C.text)
       end
     else
       for j = -2, 2 do
-        pixels:plot(bx + j, 60, C.danger)
-        pixels:plot(bx, 60 + j, C.warning)
+        dot4(bx + j, 60, C.danger)
+        dot4(bx, 60 + j, C.warning)
       end
-      pixels:plot(bx, 60, C.text)
-      pixels:plot(bx - dir * 4, 60, C.danger)
+      dot4(bx, 60, C.text)
+      dot4(bx - dir * 4, 60, C.danger)
     end
   end
-  pixels:flush()
+  present()
 end
 return A

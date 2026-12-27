@@ -15,12 +15,12 @@ local Text = {
 		build = "建造", selected = "已选", dmg = "伤害", range = "范围",
 		rate = "攻速", kills = "击杀", upgrade = "升级", refund = "返还",
 		cost = "造价", persec = "/秒", speed = "速度", hp = "血量",
-		lvl = "级", airstrike = "空袭", ready = "就绪", sec = "秒", cont = "连续",
+		lvl = "级", airstrike = "支援", ready = "就绪", sec = "秒", cont = "连续",
 		priority = "优先",
 		priority_names = { FIRST = "先攻", STRONG = "最强", CLOSE = "最近", AIR = "对空" },
 		diff = "难度", map = "地图", max = "满级", combat = "交战", buildp = "布防",
 		hint_k = "键位表",
-		h_build = "建造/升级", h_sell = "拆除", h_type = "塔型",
+		h_build = "建/升", h_sell = "拆除", h_type = "塔型",
 		h_strike = "空袭", h_speed = "调速", h_keys = "键位",
 		diff_names = { EASY = "简单", NORMAL = "普通", HARD = "困难" },
 		map_names = { OPEN = "开阔", CANALS = "水道", MAZE = "迷宫", RANDOM = "随机" },
@@ -31,13 +31,13 @@ local Text = {
 		build = "BUILD", selected = "SELECTED", dmg = "DMG", range = "RANGE",
 		rate = "RATE", kills = "KILLS", upgrade = "UP", refund = "SELL",
 		cost = "COST", persec = "/s", speed = "SPEED", hp = "HP",
-		lvl = "Lv", airstrike = "AIRSTRIKE", ready = "READY", sec = "s", cont = "CONT",
+		lvl = "Lv", airstrike = "SUPPORT", ready = "READY", sec = "s", cont = "CONT",
 		priority = "PRIORITY",
 		priority_names = { FIRST = "FIRST", STRONG = "STRONG", CLOSE = "CLOSE", AIR = "AIR" },
 		diff = "DIFF", map = "MAP", max = "MAX", combat = "COMBAT", buildp = "BUILD",
 		hint_k = "CONTROLS",
 		h_build = "BUILD", h_sell = "SELL", h_type = "TYPE",
-		h_strike = "STRIKE", h_speed = "SPEED", h_keys = "KEYS",
+		h_strike = "BOMB", h_speed = "SPEED", h_keys = "KEYS",
 		diff_names = { EASY = "EASY", NORMAL = "NORMAL", HARD = "HARD" },
 		map_names = { OPEN = "OPEN", CANALS = "CANALS", MAZE = "MAZE", RANDOM = "RANDOM" },
 	},
@@ -215,7 +215,7 @@ function Panel.draw(game, cart, speed, C)
 	hint(4, "z",t.h_type,"x",t.h_type)
 	hint(3, "c",t.h_strike,"y",phos.lang.pick({zh="超频",en="BOOST"}))
 	hint(2, "comma",t.h_speed,"period",t.h_speed)
-	hint(1, "k",t.h_keys)
+	hint(1, "r",phos.lang.pick({zh="抢修",en="FIX"}),"k",t.h_keys)
 end
 
 -- 一行"标签 当前值"；给了下一级值且确实变了，就带 ->下一级 预览练级收益（不涨的轴不啰嗦）。

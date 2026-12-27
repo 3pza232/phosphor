@@ -1,5 +1,6 @@
 -- 回港窗口。每次移动或完成作业才推进一格，阅读和接线不计时。
 local R = {}
+local Flight = require("flight")
 local KEY = "rescue_v1"
 local function T(zh, en) return phos.lang.pick({zh=zh, en=en}) end
 local names = {
@@ -29,6 +30,8 @@ local reports = {
     "Two cells salvaged. The air left in your suit is all you have now."},
   charge={"手摇发电一分钟。耳机里传来纪川的呼吸声，他还在等。",
     "One minute on the crank. You can still hear Ji breathing on the line."},
+  lift={"磁轨穿梭机冲过失压区，省下两分钟。驱动电容消耗一格电。",
+    "The shuttle skips two minutes of walking through vacuum. Its capacitor drains one power."},
   move={"舱门在身后合拢。每五分钟一次的辐射潮会多耗两格氧，开屏蔽可改耗一格电。",
     "Hatch sealed. Every fifth minute a flare costs two extra air. Shield trades one power for that air."},
   storm={"辐射潮烧穿了过滤器，额外损失两格氧。","A flare scorches your filter. Two extra air lost."},
@@ -57,6 +60,7 @@ function R.load()
   for _,k in ipairs({"turn","oxygen","power","mask","cursor"}) do
     if type(s[k]) ~= "number" or s[k]%1 ~= 0 then return end
   end
+  if s.cursor < 1 or s.cursor > 5 or s.mask < 0 or s.mask > 31 or s.power < 0 then return end
   return s
 end
 
@@ -73,34 +77,8 @@ function R.begin()
   return s
 end
 
-local deadline = 18
-R.interval = 5
-local energy = {power=6, charge=1, cell=2, log=-1, radio=-2, pods=-3, dock=-2}
-
-function R.clock(s)
-  local left = math.max(0, deadline - s.turn)
-  local next_wave = R.interval - s.turn % R.interval
-  return left, next_wave <= left and next_wave or nil
-end
-
--- 作业先结算，再扣呼吸和辐射。预览与实际推进共用同一次序。
-function R.preview(s, id)
-  local power = s.power + (energy[id] or 0)
-  if power < 0 then return nil, -power end
-  if id == "dock" then return s.oxygen, power end
-  local air = s.oxygen + (id == "air" and 8 or 0) - 1
-  if (s.turn + 1) % R.interval == 0 then
-    if s.shield and power > 0 then return air, power - 1, "blocked" end
-    return air - 2, power, "storm"
-  end
-  return air, power
-end
-
 local function spend(s, report)
-  s.oxygen, s.power, s.pulse = R.preview(s, report)
-  s.report, s.turn = report, s.turn + 1
-  if s.turn >= deadline or s.oxygen <= 0 then s.ending = "lost" end
-  if s.ending ~= "" then s.report = s.ending end
+  Flight.spend(s, report)
   tone(s.pulse and 240 or 440, s.pulse and 70 or 310)
   R.save(s)
 end
@@ -124,7 +102,7 @@ local function job(s)
 end
 
 local function execute(s, id)
-  if not id or not R.preview(s, id) then tone(130,70); s.report="wait"; return end
+  if not id or not Flight.preview(s, id) then tone(130,70); s.report="wait"; return end
   if id == "radio" then s.panel="tune"; return end
   if id == "dock" then s.panel="launch"; return end
   if id == "power" then s.grid=true
@@ -133,8 +111,6 @@ local function execute(s, id)
   spend(s,id)
 end
 
--- 三个相邻触点一起翻转，边缘不回绕。五灯全亮即锁定。
-local masks = {3,7,14,28,24}
 function R.update(s)
   local key = phos.input.pressed
   if s.ending ~= "" then return key("a") or key("b") end
@@ -148,9 +124,9 @@ function R.update(s)
       if key("left") then s.cursor=(s.cursor+3)%5+1 end
       if key("right") then s.cursor=s.cursor%5+1 end
       if key("a") then
-        s.mask=s.mask ~ masks[s.cursor]
+        local solved = Flight.flip(s)
         tone(230+s.cursor*75,460)
-        if s.mask==31 then
+        if solved then
           s.radio, s.panel=true,nil
           spend(s,"radio")
         end
@@ -159,9 +135,7 @@ function R.update(s)
       local launch = s.panel=="launch"
       s.panel=nil
       if launch then
-        s.oxygen, s.power = R.preview(s, "dock")
-        s.ending=s.pods and (s.log and "truth" or "family") or (s.log and "proof" or "alone")
-        s.report=s.ending
+        Flight.launch(s)
         tone(330,660)
         R.save(s)
       else
@@ -177,12 +151,17 @@ function R.update(s)
   if key("c") then s.shield=not s.shield; tone(275,s.shield and 520 or 144); return end
   if key("a") then execute(s,job(s)); return end
   if key("x") and s.room==4 and not s.med then execute(s,"cell"); return end
-  local dest = s.room
-  if key("left") and s.room%3~=1 then dest=dest-1
-  elseif key("right") and s.room%3~=0 then dest=dest+1
-  elseif key("up") and s.room>3 then dest=dest-3
-  elseif key("down") and s.room<=3 then dest=dest+3 end
-  if dest~=s.room then s.room=dest; spend(s,"move") end
+  local lift = Flight.lift(s)
+  if key("z") and lift then
+    if not Flight.preview(s, "lift") then tone(130,70); s.report="wait"; return end
+    s.room = lift
+    spend(s, "lift")
+    return
+  end
+  for _,dir in ipairs({"left","right","up","down"}) do
+    local dest = key(dir) and Flight.destination(s.room, dir)
+    if dest then s.room=dest; spend(s,"move"); return end
+  end
 end
 
 function R.view(s)

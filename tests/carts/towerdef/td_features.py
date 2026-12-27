@@ -346,7 +346,7 @@ def test_save_continue(seed):
         g.move("right")
         g.build_near("CANNON")
         g.h.step("space")
-        g.h.step(None, frames=300)
+        g.h.step(None, frames=60)
         d0 = g.debug()
         check("I: 存档前已有进度（wave>=1 且有塔）",
               d0["wave"] >= 1 and len(d0["towers"]) >= 1,
@@ -399,6 +399,13 @@ def test_save_continue(seed):
         check("I: 快照往返一致（snapshot→restore→snapshot，规范化 JSON 相同）",
               canon(s0) == canon(s1),
               "len %d vs %d" % (len(canon(s0)), len(canon(s1))))
+
+        # 随机刷怪口在快照中编码为 0。必须推进到下一只敌人出生，单纯比较快照看不到错误索引。
+        g.h.step("a")
+        before = g.debug()["remaining_spawn"]
+        g.h.step(None, frames=120)
+        after = g.debug()["remaining_spawn"]
+        check("I: 恢复后继续刷怪", before > after, f"{before} -> {after}")
     finally:
         g.close()
 

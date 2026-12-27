@@ -62,6 +62,7 @@ function F.new(p, stage, elite, trial)
     parries = 0,
     diveCD = 0,
     impact = 0,
+    quenched = 0,
     dashTrail = 0,
     counterFlash = 0,
     chain = 0,
@@ -144,6 +145,11 @@ local function move(f, dt, k)
     f.vy = 0
     if f.diving then
       f.diving, f.impact, f.sound = false, 0.32, "slam"
+      -- 落火预警内下劈能封住裂隙，换取下一次反击。
+      if f.hazard and math.abs(f.x - f.hazard.x) < 6 then
+        f.hazard, f.quenched, f.riposte = nil, 0.5, 2.5
+        f.sound = "parry"
+      end
       for _, e in ipairs(f.foes) do
         if math.abs(e.x - f.x) <= 12 then
           strike(e, 1.7 * f.atk, 2)
@@ -310,6 +316,7 @@ function F.step(f, dt, k)
     "riposte",
     "diveCD",
     "impact",
+    "quenched",
     "dashTrail",
     "counterFlash",
     "chain",

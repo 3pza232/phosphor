@@ -6,6 +6,8 @@
 --   * 世界 / 顶栏 / 日志 / 侧栏 / 浮窗 / 结算屏的绘制编排
 -- 颜色一律取卡带色板；坐标以 phos.screen.playfield() 为准。
 
+local Dungeon = require("dungeon")
+local elapsed = 0
 local World = require("world")
 local Panel = require("panel")
 local Hud = require("hud")
@@ -21,7 +23,7 @@ local Text = {
     fuel = "灯油", light = "光照", equip = "装备", seed = "种子", none_w = "空手", none_a = "布衣",
     keys_head = "操作", keys = {
       { "方向键", "移动 / 撞向怪物即攻击" },
-      { "空格", "等待一回合" },
+      { "空格", "等待 · 遮灯格挡首击，下一回合反击" },
       { "%s", "拾取脚下物品" },
       { "%s", "背包" },
       { "%s", "下楼（站在 > 上）" },
@@ -43,7 +45,7 @@ local Text = {
     fuel = "FUEL", light = "LIGHT", equip = "GEAR", seed = "SEED", none_w = "BARE", none_a = "CLOTH",
     keys_head = "CONTROLS", keys = {
       { "ARROWS", "move / bump to attack" },
-      { "SPACE", "wait one turn" },
+      { "SPACE", "wait hooded: guard, then riposte" },
       { "%s", "pick up item at feet" },
       { "%s", "pack" },
       { "%s", "descend (on >)" },
@@ -91,6 +93,7 @@ local function new_run()
 end
 
 function init()
+  Dungeon.init()
   cart = phos.cart.info()
   -- 数字存档按 number 读写（v2），不必再 tonumber/tostring
   best_score = phos.save.read("best_score") or 0
@@ -161,13 +164,8 @@ local function update_inv()
 end
 
 function update(dt)
-  if not world.alive then
-    flush()
-    if not reported then reported = true; settle() end
-    if phos.input.pressed("a") then new_run() end
-    return
-  end
-  if world.won then
+  elapsed = elapsed + dt
+  if not in_play() then
     flush()
     if not reported then reported = true; settle() end
     if phos.input.pressed("a") then new_run() end
@@ -198,82 +196,21 @@ function update(dt)
     return
   end
 
-  -- 输入 → 意图（一个动作一个回合；每次动作前确认局面仍可玩）
-  if in_play() and phos.input.pressed("left") then world:move(-1, 0) end
-  if in_play() and phos.input.pressed("right") then world:move(1, 0) end
-  if in_play() and phos.input.pressed("up") then world:move(0, -1) end
-  if in_play() and phos.input.pressed("down") then world:move(0, 1) end
-  if in_play() and phos.input.pressed("space") then world:wait() end
-  if in_play() and phos.input.pressed("y") then world:descend() end
-  if in_play() and phos.input.pressed("a") then world:pickup() end
-  if in_play() and phos.input.pressed("x") then modal = "inv"; inv_sel = 0 end
-  if in_play() and phos.input.pressed("h") then modal = "help" end
-
+  -- 同帧多键只提交一个动作，避免敌人连走多个回合。
+  local pressed = phos.input.pressed
+  if pressed("left") then world:move(-1, 0)
+  elseif pressed("right") then world:move(1, 0)
+  elseif pressed("up") then world:move(0, -1)
+  elseif pressed("down") then world:move(0, 1)
+  elseif pressed("space") then world:wait()
+  elseif pressed("y") then world:descend()
+  elseif pressed("a") then world:pickup()
+  elseif pressed("x") then modal = "inv"; inv_sel = 0
+  elseif pressed("h") then modal = "help" end
   flush()
 end
 
 -- ---------- 绘制 ----------
-
-local function draw_world(S, C)
-  local px, py = S.playfield()
-  local ox, oy = px + 2, py + 2
-  local map = world.map
-  -- 每帧仅构造有限级光照，避免按地格分配颜色对象。
-  local shades = {}
-  local strength = world.flash > 0 and .36 or world.hood and .08 or .21
-  for i=0,12 do
-    local k = strength*i/12
-    shades[i] = { C.mix(C.background,C.green,k), C.mix(C.gray,C.text,k),
-                  C.mix(C.dark_gray,C.text,k) }
-  end
-
-  for my = 0, map.h - 1 do
-    for mx = 0, map.w - 1 do
-      local tile = map.tiles[my][mx]
-      -- 未探索不画；已探索但当前不可见用暗灰记忆色（§7.2）。地板不能因为"非墙"就画出来。
-      if world:visible(mx, my) or map:explored_at(mx, my) then
-        local vis = world:visible(mx, my)
-        local ch, col
-        if tile == 0 then ch, col = "#", C.gray
-        elseif tile == 1 then ch, col = ".", C.gray
-        elseif tile == 2 then ch, col = "+", C.orange
-        else ch, col = ">", C.cyan end
-        if not vis then col = C.dark_gray end          -- 记忆地形：暗灰
-        local bg = C.black
-        if vis then
-          local dx, dy = mx - world.p.x, my - world.p.y
-          local k = math.max(0, 1 - math.sqrt(dx*dx + dy*dy) / (world.radius + 1))
-          local shade = shades[math.floor(k*12)]
-          bg = shade[1]
-          if tile == 0 then col = shade[2]
-          elseif tile == 1 then col = shade[3] end
-        end
-        S.put(ox + mx, oy + my, ch, col, bg)
-      end
-    end
-  end
-
-  -- 只画"当前可见"的实体（记忆里的怪物/物品不画，§7.2）
-  for _, g in ipairs(world.gold) do
-    if world:visible(g.x, g.y) then S.put(ox + g.x, oy + g.y, "$", C.yellow) end
-  end
-  for _, it in ipairs(world.items) do
-    if world:visible(it.x, it.y) then
-      if it.kind == "heart" then
-        local blink = (world.turn % 20) < 10
-        S.put(ox + it.x, oy + it.y, "*", blink and C.white or C.yellow)
-      else
-        S.put(ox + it.x, oy + it.y, it.def.glyph, C[it.def.color] or C.white)
-      end
-    end
-  end
-  for _, m in ipairs(world.monsters) do
-    if world:visible(m.x, m.y) then
-      S.put(ox + m.x, oy + m.y, m.glyph, C[m.color] or C.white)
-    end
-  end
-  S.put(ox + world.p.x, oy + world.p.y, "@", C.cyan)
-end
 
 -- 浮窗在**游戏区**里居中：侧栏不算进游戏画面（拿整个内容区居中会偏到侧栏上）。
 local function centered(bw, bh)
@@ -414,7 +351,7 @@ function draw()
   local C, S = phos.color, phos.screen
   S.clear()
   Hud.draw_rules(S, C)
-  draw_world(S, C)
+  Dungeon.draw(S, C, world, elapsed, modal == "none" and in_play())
   Hud.draw_top(S, C, { cart = cart, world = world })
   Hud.draw_log(S, C, { world = world })
   Panel.draw(world, cart)

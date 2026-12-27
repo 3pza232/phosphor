@@ -55,6 +55,7 @@ end
 
 Game.ROUND = 120
 Game.BLOOM_PERIOD = 15
+Game.QUOTA = 6
 
 -- 潮汐区逐轮刷新。补充普通食物时保持场上总量下限。
 function Game:bloom()
@@ -66,7 +67,7 @@ function Game:bloom()
   local distance = self.time==0 and 18 or 46
   local cx = math.max(16,math.min(Game.WORLD_W-16,x+distance*math.cos(angle)))
   local cy = math.max(16,math.min(Game.WORLD_H-16,y+distance*math.sin(angle)))
-  self.tide = {x=cx, y=cy, left=Game.BLOOM_PERIOD}
+  self.tide = {x=cx, y=cy, left=Game.BLOOM_PERIOD, gold=0}
   for n=1,12 do
     local a = n*2.4
     local r = 3*math.sqrt(n)
@@ -177,9 +178,12 @@ function Game:spawn_spike()
     for _, b in ipairs(self.blobs) do
       if hypot(bx - b.x, by - b.y) < b.r + SPIKE_CLEAR then ok = false break end
     end
-    if ok then break end
+    if ok then
+      self.spikes[#self.spikes + 1] = { x = bx, y = by }
+      return true
+    end
   end
-  self.spikes[#self.spikes + 1] = { x = bx, y = by }
+  return false
 end
 
 function Game:spawn_ai()
@@ -392,7 +396,7 @@ function Game:update(dt)
     for _, b in ipairs(self.blobs) do if b.role == "ai" then ais = ais + 1 end end
     if ais < MAX_AI then self:spawn_ai() end
   end
-  while #self.spikes < SPIKE_COUNT do self:spawn_spike() end
+  if #self.spikes < SPIKE_COUNT then self:spawn_spike() end
 
   -- 玩家：所有细胞共用行进方向；弹射衰减；合并计时倒数
   local dl = hypot(self.dirx, self.diry)
@@ -403,28 +407,20 @@ function Game:update(dt)
       if self.dash>0 then
         move_cell(b,self.dx*2.6,self.dy*2.6,dt,W,H)
       elseif dl > 0 then move_cell(b, ux, uy, dt, W, H) else b.vx, b.vy = 0, 0 end
-      if b.boost_t > 0 then
-        b.boost_t = math.max(0, b.boost_t - dt)
-        local f = b.boost_t / BOOST_TIME
-        b.x = b.x + b.bvx * f * dt
-        b.y = b.y + b.bvy * f * dt
-        clamp_center(b, W, H)
-      end
-      if b.merge_t > 0 then b.merge_t = math.max(0, b.merge_t - dt) end
     elseif b.role == "ai" then
       self:think_ai(b, dt)
       local tx, ty = b.tx - b.x, b.ty - b.y
       local d = hypot(tx, ty)
       if d > 0.4 then move_cell(b, tx / d, ty / d, dt, W, H) else b.vx, b.vy = 0, 0 end
-      if b.boost_t > 0 then
-        b.boost_t = math.max(0, b.boost_t - dt)
-        local f = b.boost_t / BOOST_TIME
-        b.x = b.x + b.bvx * f * dt
-        b.y = b.y + b.bvy * f * dt
-        clamp_center(b, W, H)
-      end
-      if b.merge_t > 0 then b.merge_t = math.max(0, b.merge_t - dt) end
     end
+    if b.boost_t > 0 then
+      b.boost_t = math.max(0, b.boost_t - dt)
+      local f = b.boost_t / BOOST_TIME
+      b.x = b.x + b.bvx * f * dt
+      b.y = b.y + b.bvy * f * dt
+      clamp_center(b, W, H)
+    end
+    if b.merge_t > 0 then b.merge_t = math.max(0, b.merge_t - dt) end
   end
 
   self.dash=math.max(0,self.dash-dt)
@@ -468,6 +464,14 @@ function Game:update(dt)
         if b.role == "player" then
           self.eaten = self.eaten + 1
           if not f.ej then self.energy=math.min(100,self.energy+(f.gold and 5 or 2)) end
+          if f.gold then
+            self.tide.gold = self.tide.gold + 1
+            if self.tide.gold == Game.QUOTA then
+              self.energy = math.min(100, self.energy + 50)
+              for _, cell in ipairs(self:player_cells()) do cell.merge_t = 0 end
+              events.recharged = true
+            end
+          end
           events.eat = true
         end
         break

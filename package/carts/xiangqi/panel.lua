@@ -5,10 +5,10 @@ local Panel = {}
 local Text = {
   zh = { log = "棋谱", cap = "被吃", red = "红", black = "黑",
          move = "方向键 移动", ab = "[%s] 选/落  [%s] 取消",
-         undo = "[%s] 悔棋", pause = "[%s] 暂停" },
+         hint = "[%s] 提示", undo = "[%s] 悔棋", pause = "[%s] 暂停" },
   en = { log = "MOVES", cap = "CAPTURED", red = "R", black = "B",
          move = "ARROWS move", ab = "[%s] pick  [%s] cancel",
-         undo = "[%s] undo", pause = "[%s] pause" },
+         hint = "[%s] hint", undo = "[%s] undo", pause = "[%s] pause" },
 }
 
 local function KEY(name) return phos.input.key_name(name) end
@@ -31,7 +31,7 @@ function Panel.draw(game, cart)
     { kind = "text", text = t.log, dim = true },
   }
   -- 棋谱只显示最近几条：留出被吃区与键位的固定高度
-  local show = math.max(0, (ph - 8) - 5)
+  local show = math.max(0, ph - 15)
   local first = math.max(1, #game.log - show + 1)
   for i = first, #game.log do
     local m = game.log[i]
@@ -51,6 +51,7 @@ function Panel.draw(game, cart)
   rows[#rows + 1] = { kind = "divider", fg = "dark_gray" }
   rows[#rows + 1] = { kind = "text", text = t.move, dim = true }
   rows[#rows + 1] = { kind = "text", text = string.format(t.ab, KEY("a"), KEY("b")) }
+  rows[#rows + 1] = { kind = "text", text = string.format(t.hint, KEY("h")) }
   rows[#rows + 1] = { kind = "text", text = string.format(t.undo, KEY("backspace")), dim = true }
   rows[#rows + 1] = { kind = "text", text = string.format(t.pause, KEY("start")), dim = true }
 

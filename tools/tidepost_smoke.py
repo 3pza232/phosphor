@@ -21,14 +21,16 @@ def main():
         host.key("b")
         assert state()["state"]["turn"] == 0
         host.key("z")
-        for chart, par in [(8, 20), (1, 10), (2, 9), (3, 17), (4, 18), (5, 25), (6, 17), (7, 29)]:
+        pars = [10, 9, 17, 18, 25, 17, 29, 20, 21, 20, 17, 19]
+        for chart in [len(pars), *range(1, len(pars))]:
+            par = pars[chart - 1]
             assert state()["chart"] == chart and state()["par"] == par
             for _ in range(par):
                 host.key("h")
                 host.key(state()["hint"])
             assert state()["won"] and state()["best"] == par
             print("delivered", chart, par)
-            if chart == 8:
+            if chart == len(pars):
                 host.send("cart.reload")
                 host.step(35)
                 host.key("z")
@@ -38,7 +40,7 @@ def main():
                 host.key("a")
         host.send("cart.reload")
         host.step(35)
-        assert state()["chart"] == 8 and state()["best"] == 20
+        assert state()["chart"] == len(pars) and state()["best"] == pars[-1]
 
 
 if __name__ == "__main__":

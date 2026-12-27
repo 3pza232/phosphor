@@ -6,11 +6,11 @@ local Panel = {}
 local Text = {
   zh = {
     speed = "速度", phase = "时段", day = "白天", night = "夜里", mark = "里程碑",
-    legend = "图例", cactus = "█  仙人掌", bird = "██ 翼龙", keys = "操作",
+    jump = "跳跃", high = "长按跳得更高", dive = "蹲滑 / 急坠", legend = "图例", cactus = "█  仙人掌", bird = "██ 翼龙", keys = "操作",
   },
   en = {
     speed = "SPEED", phase = "PHASE", day = "day", night = "night", mark = "MARK",
-    legend = "LEGEND", cactus = "█  cactus", bird = "██ bird", keys = "KEYS",
+    jump = "jump", high = "hold for height", dive = "duck/dive", legend = "LEGEND", cactus = "█  cactus", bird = "██ bird", keys = "KEYS",
   },
 }
 local function L() return phos.lang.dict(Text) end
@@ -40,9 +40,9 @@ function Panel.draw(game)
     { kind = "text", text = t.bird, fg = "gray" },
     { kind = "divider", fg = "dark_gray" },
     { kind = "text", text = t.keys, dim = true },
-    { kind = "text", text = KEY("up") .. " / " .. KEY("a") .. " jump" },
-    { kind = "text", text = "   hold = higher", dim = true },
-    { kind = "text", text = KEY("down") .. " duck / fast drop" },
+    { kind = "text", text = KEY("up") .. KEY("a") .. " " .. t.jump },
+    { kind = "text", text = t.high, dim = true },
+    { kind = "text", text = KEY("down") .. " " .. t.dive },
   }
 
   phos.ui.render{

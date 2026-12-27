@@ -1,40 +1,11 @@
--- game.lua —— 沙漠长跑的规则（不碰输入、绘制、音频与存档）
---
--- 坐标：一切高度都记"离地面多少格"（0 = 站在地面上），规则里不出现屏幕行号，
--- 屏幕映射由 main.lua 负责，于是规则与分辨率无关。
---
--- 碰撞盒只算实心部分：仙人掌只看中间那一列，翼龙只看下排。四种障碍因此各有唯一解法：
---   矮仙人掌 → 跳；高 / 带臂仙人掌 → 跳更高；贴地翼龙 → 跳；高位翼龙 → 蹲。
---
--- 跳跃高度是算出来的：v²/(2g) = 18² / (2·30) = 5.4 格，滞空 1.2 秒。
--- 所以"跳不过高仙人掌"不会发生，也不必靠反复试出来。
-
--- 仙人掌只有单株：障碍判定宽 1 格。想在跳跃窗口（高度 ≥3 的那段时间）里通过
--- 更宽的障碍是算不通的，所以宁可换形状，也不放"看着能过其实过不去"的东西。
--- 字符画里 '.' 是透明格，其余字符是实心像素（'#' 才是上色用的键——精灵的颜色映射
--- 以**单字节**字符为键，用 '█' 这种多字节字符查不到表，会退化成风格色）。
+-- 所有高度以离地格数计。障碍碰撞只计实体部分，枝条和机翼是装饰。
 local CACTUS = {
-  { shape = { ".#.", ".#." },        hit = { dx = 1, w = 1, h = 2 } },  -- 矮：跳
-  { shape = { ".#.", ".#.", ".#." }, hit = { dx = 1, w = 1, h = 3 } },  -- 高：跳更高
-  { shape = { ".#.", "###", ".#." }, hit = { dx = 1, w = 1, h = 3 } },  -- 带臂：跳更高
+  { dx = 1, w = 1, h = 2 },
+  { dx = 1, w = 1, h = 3 },
+  { dx = 1, w = 1, h = 3 },
 }
--- 翼龙两种高度：lift 是它下排离地多少格，判定只算下排中间两格
--- （翅膀是画给人看的；判定收窄才不会被"看着擦边"骗到）
-local BIRD = {
-  { lift = 0, hit = { dx = 1, w = 2, h = 1 } },   -- 贴地：只能跳过去
-  { lift = 1, hit = { dx = 1, w = 2, h = 1 } },   -- 高位：只能蹲下去
-}
-local BIRD_FRAMES = {
-  { ".##.", "##.#" },   -- 翅膀下压
-  { "##.#", ".##." },   -- 翅膀上扬
-}
+local BIRD = { dx = 1, w = 2, h = 1 }
 
--- 跳跃参数是算出来的，不是调出来的。唯一的硬要求是：**跳上去之后必须一直保持到
--- 障碍完全过去**，否则就是"跳起来也照样蹭到"。
---   通过时间 = (障碍判定宽 + 跑者判定宽) / 速度 = (1 + 3) / 11 ≈ 0.36 秒
---   高度 ≥3（高仙人掌）的窗口 = (2/g)·√(v²-6g) ≈ 0.80 秒；≥2（矮仙人掌）≈ 0.95 秒
--- 于是时机余量约 0.44 / 0.59 秒，换算成距离是"早 2 格、晚 2 格都能过"；
--- 速度越快通过时间越短，所以越跑越宽松。这组数是 5.4 格高、1.2 秒滞空。
 local GRAVITY = 30.0
 local JUMP_VELOCITY = 18.0
 local RELEASE_KEEP = 0.9      -- 松手保留的上升速度：轻点约 4.4 格，按住约 5.4 格
@@ -47,7 +18,6 @@ local FIRST_GAP = 1.2         -- 开局第一个障碍等这么久
 
 local Game = {}
 Game.__index = Game
-Game.CACTUS, Game.BIRD, Game.BIRD_FRAMES = CACTUS, BIRD, BIRD_FRAMES
 Game.RUNNER_X, Game.RUNNER_BOX_W = 8, 3
 -- 供测试与文档核对：最高能跳多少格
 Game.JUMP_HEIGHT = (JUMP_VELOCITY * JUMP_VELOCITY) / (2 * GRAVITY)
@@ -70,7 +40,8 @@ function Game:reset_run()
   self.obstacles = {}
   self.spawn_timer = FIRST_GAP
   self.gap = 18
-  self.flash = 0
+  self.elapsed, self.distance = 0, 0
+  self.chain, self.clears = 0, 0
   self.milestone = 0
 end
 
@@ -114,7 +85,7 @@ end
 local function spawn_cactus(self, index, x)
   local spec = CACTUS[index]
   self.obstacles[#self.obstacles + 1] = {
-    kind = "cactus", shape = spec.shape, hit = spec.hit, lift = 0,
+    kind = "cactus", variant = index, hit = spec, lift = 0,
     x = x, width = 3,
   }
 end
@@ -130,7 +101,7 @@ local function spawn(self)
   else
     local index = phos.sys.random(1, 2)              -- 翼龙：贴地要跳、高位要蹲
     self.obstacles[#self.obstacles + 1] = {
-      kind = "bird", shape = BIRD_FRAMES[1], hit = BIRD[index].hit, lift = BIRD[index].lift,
+      kind = "bird", hit = BIRD, lift = index - 1,
       x = self.world_w, width = 4, bird = true,
     }
   end
@@ -142,7 +113,7 @@ end
 
 function Game:update(dt)
   local events = {}
-  self.flash = self.flash + dt
+  self.elapsed = self.elapsed + dt
 
   if self.state == "ready" then
     self.state_timer = self.state_timer - dt
@@ -178,6 +149,7 @@ function Game:update(dt)
   run.stride = (run.stride + dt * self.speed) % 2
 
   -- --- 分数、提速与昼夜 ---
+  self.distance = self.distance + self.speed * dt
   self.score = self.score + self.speed * dt
   local stage = math.floor(self.score / STAGE_LENGTH)
   if stage ~= self.stage then
@@ -192,7 +164,7 @@ function Game:update(dt)
   end
   -- 每帧按**当前** BASE_SPEED 重算：于是 `~` 调试台改"基础速度"能立即生效
   -- （只在跨里程碑时重算的话，改了要等下次跨百分才动，看不出效果）
-  self.speed = BASE_SPEED + SPEED_GAIN * self.milestone
+  self.speed = math.min(32, BASE_SPEED + SPEED_GAIN * self.milestone)
 
   -- --- 障碍：开局等一等，之后按"上一组走出了多远"放下一个 ---
   local last = self.obstacles[#self.obstacles]
@@ -208,13 +180,21 @@ function Game:update(dt)
   for i = #self.obstacles, 1, -1 do
     local o = self.obstacles[i]
     o.x = o.x - self.speed * dt
-    if o.bird then o.shape = BIRD_FRAMES[(math.floor(self.flash * 7) % 2) + 1] end
     if o.x + o.width < -1 then table.remove(self.obstacles, i) end
   end
 
   -- --- 碰撞：只认实心部分 ---
   local box = self:runner_box()
   for _, o in ipairs(self.obstacles) do
+    -- 蹲滑或急坠时擦过障碍才能续连击。安全通过也计入跨越数。
+    if overlaps_x(o) and (run.diving or run.ducking) then o.trick = true end
+    if not o.passed and o.x + o.hit.dx + o.hit.w <= Game.RUNNER_X then
+      o.passed = true
+      self.clears = self.clears + 1
+      self.chain = o.trick and math.min(5, self.chain+1) or 0
+      self.score = self.score + self.chain*10
+      events.trick = o.trick
+    end
     if overlaps_x(o) and height_overlaps(box, o) then
       self.state, self.state_timer = "dying", DYING_TIME
       events.death = true
@@ -226,7 +206,7 @@ function Game:update(dt)
   return events
 end
 
--- 供 agent 观察（main.lua 的 debug_state 会把它带出去）
+-- 侧栏和 phos.observe 共用的状态快照。
 function Game:status()
   local obstacles = {}
   for _, o in ipairs(self.obstacles) do
@@ -235,6 +215,7 @@ function Game:status()
     }
   end
   return {
+    clears = self.clears, chain = self.chain,
     state = self.state, score = math.floor(self.score), best = self.best,
     speed = math.floor(self.speed * 10) / 10, night = self.night,
     runner_lift = math.floor(self.runner.lift * 100) / 100,

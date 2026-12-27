@@ -14,7 +14,7 @@ local GRAVITY_SCALE = 1.0  -- 下落速度的可调旋钮：>1 更快、<1 更�
 -- 七种方块。每种给四个格子在 **4×4 方框**里的偏移，旋转就是整体转 90°
 -- （(x,y) → (5-y, x)）：比每种朝向各写一张表省事，也不会写漏。
 -- O 在方框里居中，因此旋转天然不变——这正是它该有的样子。
--- color 写的是 phos.color 里的名字，绘制时现取：主题换了颜色跟着换
+-- color 写的是 phos.color 里的名字，绘制时现取：配色由卡带指定
 local PIECES = {
   I = { color = "cyan",   cells = { { 1, 2 }, { 2, 2 }, { 3, 2 }, { 4, 2 } } },
   O = { color = "yellow", cells = { { 2, 2 }, { 3, 2 }, { 2, 3 }, { 3, 3 } } },
@@ -26,7 +26,7 @@ local PIECES = {
 }
 
 -- 消行得分：一次消 1~4 行。乘当前等级
-local CLEAR_SCORE = { 0, 100, 300, 500, 800 }
+local CLEAR_SCORE = { 100, 300, 500, 800 }
 
 function Game.color_key(kind) return PIECES[kind] and PIECES[kind].color or "white" end
 function Game.cells(kind) return PIECES[kind] and PIECES[kind].cells or {} end
@@ -51,6 +51,7 @@ function Game:restart()
   self.clear_rows, self.clear_timer = {}, 0
   self.drop_timer = 0
   self.soft = false               -- 按住"下"：重力加速（由入口每帧设置）
+  self.held, self.hold_used, self.combo = nil, false, 0
   self.bag = {}
   self.piece = nil
   self.next_kind = self:take()
@@ -71,9 +72,20 @@ function Game:take()
   return table.remove(self.bag)
 end
 
-function Game:spawn()
-  local kind = self.next_kind
-  self.next_kind = self:take()
+function Game:hold()
+  if self.state ~= "falling" or self.hold_used then return false end
+  local previous = self.held
+  self.held, self.hold_used = self.piece.kind, true
+  self:spawn(previous)
+  return true
+end
+
+function Game:spawn(kind)
+  self.drop_timer = 0
+  if not kind then
+    kind = self.next_kind
+    self.next_kind = self:take()
+  end
   local cells = {}
   for i, c in ipairs(PIECES[kind].cells) do cells[i] = { c[1], c[2] } end
   self.piece = { kind = kind, cells = cells, x = 4, y = 1 }
@@ -134,6 +146,7 @@ end
 
 -- 落定：写进棋盘、判定满行。返回消掉的行数
 function Game:lock()
+  self.hold_used = false
   for _, c in ipairs(self.piece.cells) do
     local x, y = self.piece.x + c[1] - 1, self.piece.y + c[2] - 1
     if x >= 1 and x <= Game.W and y >= 1 and y <= Game.H then
@@ -155,6 +168,7 @@ function Game:lock()
     self.clear_rows, self.clear_timer, self.state = full, CLEAR_TIME, "clearing"
     return #full
   end
+  self.combo = 0
   self:spawn()
   return 0
 end
@@ -165,7 +179,9 @@ function Game:finish_clear()
   for i = count, 1, -1 do table.remove(self.board, self.clear_rows[i]) end
   for _ = 1, count do table.insert(self.board, 1, empty_row()) end
 
-  self.score = self.score + (CLEAR_SCORE[count] or 800) * self.level
+  self.combo = self.combo + 1
+  local gain = (CLEAR_SCORE[count] + 50 * (self.combo-1)) * self.level
+  self.score = self.score + gain
   self.lines = self.lines + count
   local level = 1 + math.floor(self.lines / 10)
   local levelup = level > self.level
@@ -177,7 +193,7 @@ function Game:finish_clear()
   -- 每帧都换一块新方块，牌局当场散架
   self.state = "falling"
   self:spawn()
-  return count, levelup
+  return count, levelup, gain
 end
 
 function Game:hard_drop()
@@ -194,8 +210,7 @@ function Game:update(dt)
   if self.state == "clearing" then
     self.clear_timer = self.clear_timer - dt
     if self.clear_timer <= 0 then
-      local cleared, levelup = self:finish_clear()
-      ev.cleared, ev.levelup = cleared, levelup
+      ev.cleared, ev.levelup, ev.gain = self:finish_clear()
       ev.gameover = (self.state == "gameover")
     end
     return ev
@@ -209,7 +224,7 @@ function Game:update(dt)
     if self:step_down() then
       ev.dropped = true
     else
-      ev.cleared = self:lock()
+      self:lock()
       ev.locked = true
       ev.gameover = (self.state == "gameover")
       break

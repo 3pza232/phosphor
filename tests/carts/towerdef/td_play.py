@@ -15,8 +15,8 @@ from _paths import run_root
 
 HOST = "127.0.0.1"
 # 子进程 cwd 必须是运行根（build/）：字体/主题按运行目录找，不能是 dev。
-WORK = os.path.dirname(os.path.abspath(__file__))
 ROOT = run_root()
+WORK = os.path.join(ROOT, "tests-out", "towerdef")
 EXE = os.path.join(ROOT, "phosphor.exe")
 CART = os.path.join(ROOT, "carts", "towerdef")
 SAVES = os.path.join(WORK, "saves")
@@ -50,9 +50,11 @@ def load_saved_values(seed):
 class Host:
     def __init__(self, port, seed, timeout=20.0):
         self.port = port
+        os.makedirs(SAVES, exist_ok=True)
         args = [EXE, "--cart", CART, "--headless", "--control", str(port),
                 "--seed", str(seed), "--frames", "9000000",
                 "--save-dir", os.path.join(SAVES, str(seed)),
+                "--recent", os.path.join(SAVES, "recent_%d.txt" % seed),
                 "--log", os.path.join(SAVES, "ctl_%d.log" % seed),
                 "--config", os.path.join(WORK, "td_test_config.json")]
         self.proc = subprocess.Popen(args, cwd=ROOT,

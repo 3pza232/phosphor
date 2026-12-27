@@ -1,3 +1,5 @@
+local Flight = require("flight")
+local instruments = require("instruments")
 local Rescue = require("rescue")
 local function T(zh,en) return phos.lang.pick({zh=zh,en=en}) end
 
@@ -8,7 +10,7 @@ local icons = {
   wave  = {66, 231, 231, 24, 24, 0, 24, 60},
 }
 
-local function draw(s)
+local function draw(s, time)
   local S,C = phos.screen,phos.color
   local bg,plate = C.background,C.surface
   local ink,dim = C.text,C.muted
@@ -19,8 +21,8 @@ local function draw(s)
   local function band(x,y,w,h,c) S.fill(x,y,w,h," ",c,c) end
   local key = phos.input.key_name
   S.clear(ink,bg)
-  local left, wave = Rescue.clock(s)
-  local air, _, hit = Rescue.preview(s, "move")
+  local left, wave = Flight.clock(s)
+  local air, _, hit = Flight.preview(s, "move")
   local danger = C.danger
   local function gauge(x, icon, label, value, count, color, ticks)
     band(x,1,18,5,plate)
@@ -50,14 +52,10 @@ local function draw(s)
   gauge(59,"wave",T("辐射潮","SOLAR FLARE"),
         not wave and T("已结束","CLEAR") or wave == 1 and T("下一步！","NEXT MOVE!")
         or string.format(T("%d 步后","IN %d STEPS"),wave),wave or 0,
-        warning and danger or wave == 1 and amber or teal,Rescue.interval)
+        warning and danger or wave == 1 and amber or teal,Flight.interval)
   -- 站内线路。当前位置反白，空心端子表示尚未完成。
   for i=1,6 do
     local x,y=10+16*((i-1)%3),10+9*((i-1)//3)
-    if i<=3 then
-      for j=3,6 do put(x,y+j,"|",dim) end
-    end
-    if i%3~=0 then put(x+7,y,"---",dim) end
     local active=i==s.room
     local b=active and amber or plate
     band(x-6,y-2,13,5,b)
@@ -77,7 +75,7 @@ local function draw(s)
   put(53,21,T("救人与录音可选","Pods & log optional"),dim)
   local function cap(k) return "["..key(k).."] " end
   local function forecast(x, title, job)
-    local oxygen, watts, pulse = Rescue.preview(s,job)
+    local oxygen, watts, pulse = Flight.preview(s,job)
     if not oxygen then
       put(x,26,title..string.format(T(" 缺 %d 电"," NEED %d PWR"),watts),danger,plate)
       return
@@ -113,6 +111,14 @@ local function draw(s)
     x=x+w
   end
   if pulse and s.ending=="" then put(3,35,pulse,amber) end
+  if s.ending=="" and Flight.lift(s) then
+    local target = name(Flight.lift(s))
+    put(3,36,cap("z")..T("磁轨直达 ","Shuttle to ")..target,teal)
+    local oxygen, power = Flight.preview(s, "lift")
+    local cost = oxygen and string.format(T("氧%+d  电%+d","O2%+d  PWR%+d"),oxygen-s.oxygen,power-s.power)
+      or T("缺电","NO POWER")
+    put(44,36,cost,oxygen and oxygen>0 and left>1 and amber or danger)
+  end
   put(3,38,T("移动或作业耗 1 氧。每五步辐射扣 2 氧，作业后留 1 电可开盾抵挡。",
     "Move/job: -1 O2. Every 5th turn: -2 O2. Shield needs 1 PWR after job."),dim)
   put(3,40,T("医务舱可补氧，反应堆可手摇发电。氧气或时间归零即失联。",
@@ -120,6 +126,7 @@ local function draw(s)
   put(3,43,s.ending~="" and key("a")..T("  返回标题","  Title") or
     T("方向键 移动   ","Arrows Move    ")..key("b")..T(" 保存返回   "," Save & exit    ")..
     key("h")..T(" 重开"," Restart"),teal)
+  instruments.draw(s,time,warning)
   if not s.panel then return end
   band(6,6,68,19,bg)
   band(7,7,66,17,plate)

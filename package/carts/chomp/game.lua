@@ -29,7 +29,7 @@ local DYING_TIME = 1.5
 local CLEAR_TIME = 2.2
 local FRUIT_TIME = 9.0
 local FRUIT_LINE = 120        -- 吃掉这么多豆子后，中央长出水果
-local FRUIT_CELL = { c = CENTER, r = (H + 1) // 2 }
+local FRUIT_CELL = { c = CENTER, r = TUNNEL_ROW }
 
 local Game = {}
 Game.__index = Game
@@ -99,7 +99,7 @@ function Game:start_level()
     self.grid[r] = row
   end
 
-  self.eaten = 0
+  self.eaten, self.bounty = 0, 0
   self.next_fruit = FRUIT_LINE     -- 下一个水果的门槛：吃过一次往后顺延一批
   self.ghost_combo = 0
   self.fruit, self.fruit_timer = nil, 0
@@ -231,6 +231,27 @@ function Game:advance_ghost(g)
   end
 end
 
+-- 每次任意一方移动后立即结算，避免同帧交换位置时穿过彼此。
+local function contact(self, events)
+  for _, g in ipairs(self.ghosts) do
+    if not g.eaten and g.c == self.player.c and g.r == self.player.r then
+      if self.fright_timer > 0 then
+        local points = 200 * (2 ^ self.ghost_combo)
+        self.ghost_combo = math.min(self.ghost_combo + 1, 3)
+        self.score = self.score + points
+        g.eaten, g.respawn = true, 4
+        events.ghost = points
+      else
+        self.state, self.state_timer = "dying", DYING_TIME
+        self.player.alive = false
+        events.death = true
+        return true
+      end
+    end
+  end
+
+end
+
 -- 推进一帧：返回事件表（音效与存档由 main.lua 据此决定）
 function Game:update(dt)
   local events = {}
@@ -270,7 +291,7 @@ function Game:update(dt)
   -- --- 追逐 / 散开的节奏切换 ---
   if self.fright_timer > 0 then
     self.fright_timer = self.fright_timer - dt
-    if self.fright_timer <= 0 then self.ghost_combo = 0 end
+    if self.fright_timer <= 0 then self.fright_timer, self.ghost_combo = 0, 0 end
   else
     self.mode_timer = self.mode_timer - dt
     if self.mode_timer <= 0 then
@@ -286,8 +307,9 @@ function Game:update(dt)
     end
   end
 
+  self.bounty = math.max(0, self.bounty - dt)
   -- --- 玩家（每关略快一点） ---
-  local player_step = STEP * (0.96 ^ (self.level - 1))
+  local player_step = math.max(.045, STEP * 0.96 ^ (self.level - 1))
   self.move_acc = self.move_acc + dt
   while self.move_acc >= player_step do
     self.move_acc = self.move_acc - player_step
@@ -296,7 +318,7 @@ function Game:update(dt)
       if here == "." then
         self.grid[self.player.r][self.player.c] = ""
         self.dots_left, self.eaten = self.dots_left - 1, self.eaten + 1
-        self.score = self.score + 10
+        self.score = self.score + (self.bounty > 0 and 30 or 10)
         events.eat = true
       elseif here == "o" then
         self.grid[self.player.r][self.player.c] = ""
@@ -306,6 +328,7 @@ function Game:update(dt)
         events.power = true
       end
 
+      if contact(self, events) then return events end
       -- 水果：每吃满 FRUIT_LINE 颗出现一次。这里必须用"下一颗的门槛"而不能写
       -- eaten >= FRUIT_LINE：那个条件在吃掉水果后**依然成立**，下一格（0.1 秒后）
       -- 心就会当场重生——玩家看到的就是"吃了没反应、也不消失"
@@ -329,35 +352,19 @@ function Game:update(dt)
     local points = 100 * self.level
     self.score = self.score + points
     self.lives = self.lives + 1
+    self.bounty = 8
     self.fruit, self.fruit_timer = nil, 0
     events.bonus, events.life = points, true
   end
 
   -- --- 幽灵 ---
   local ghost_step = ((self.fright_timer > 0) and FRIGHT_STEP or GHOST_STEP)
-                     * (0.97 ^ (self.level - 1))
+                     * math.max(.45, 0.97 ^ (self.level - 1))
   self.ghost_acc = self.ghost_acc + dt
   while self.ghost_acc >= ghost_step do
     self.ghost_acc = self.ghost_acc - ghost_step
     for _, g in ipairs(self.ghosts) do self:advance_ghost(g) end
-  end
-
-  -- --- 相遇判定 ---
-  for _, g in ipairs(self.ghosts) do
-    if not g.eaten and g.c == self.player.c and g.r == self.player.r then
-      if self.fright_timer > 0 then
-        local points = 200 * (2 ^ self.ghost_combo)
-        self.ghost_combo = math.min(self.ghost_combo + 1, 3)
-        self.score = self.score + points
-        g.eaten, g.respawn = true, 4
-        events.ghost = points
-      else
-        self.state, self.state_timer = "dying", DYING_TIME
-        self.player.alive = false
-        events.death = true
-        return events
-      end
-    end
+    if contact(self, events) then return events end
   end
 
   if self.fruit_timer > 0 then
@@ -368,7 +375,7 @@ function Game:update(dt)
   return events
 end
 
--- 供 agent 观察（main.lua 的 debug_state 会把它带出去）
+-- 侧栏和 phos.observe 共用的状态快照。
 function Game:status()
   local ghosts = {}
   for _, g in ipairs(self.ghosts) do

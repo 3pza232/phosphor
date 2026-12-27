@@ -37,8 +37,9 @@ local Text = {
 			{ { "z" }, "上一个塔型" },
 			{ { "x" }, "下一个塔型" },
 			{ { "d" }, "拆除（返还 60%）" },
-			{ { "c" }, "空袭（与超频共用 40s 冷却）" },
+			{ { "c" }, "空袭（支援共享 40s 冷却）" },
 			{ { "y" }, "战时超频：光标半径7，射速翻倍8秒" },
+			{ { "r" }, "战时抢修：半径7内塔恢复40%" },
 			{ { "space" }, "提前放波（战斗中也能，场上最多两波）" },
 			{ { "comma", "period" }, "减速 / 加速" },
 			{ { "p" }, "切换选中塔的目标优先级" },
@@ -69,6 +70,7 @@ local Text = {
 			{ { "d" }, "sell (refund 60%)" },
 			{ { "c" }, "airstrike (shared 40s cd)" },
 			{ { "y" }, "combat: 2x fire, radius 7, 8s" },
+			{ { "r" }, "combat: repair 40%, radius 7" },
 			{ { "space" }, "early wave (also mid-fight; max 2 waves)" },
 			{ { "comma", "period" }, "slower / faster" },
 			{ { "p" }, "cycle a tower's target priority" },
@@ -120,11 +122,9 @@ local function read_text(key, default)
 	return (type(v) == "string" and v ~= "") and v or default
 end
 
--- 对局快照：v2 是表；v1 是字符串（旧 RLE 快照，交给 Game.restore 的兼容解码）
 local function read_snapshot()
 	local v = phos.save.read("save")
 	if type(v) == "table" then return v end
-	if type(v) == "string" and v ~= "" then return v end
 	return nil
 end
 
@@ -179,11 +179,7 @@ local function save_and_menu()
 	local saved = false
 	if phos.save.available() then
 		local snapshot = game:snapshot()
-		if phos.save.write_many then
-			saved = phos.save.write_many({save=snapshot, save_used="0"})
-		else
-			saved = phos.save.write("save", snapshot) and phos.save.write("save_used", "0")
-		end
+		saved = phos.save.write_many({save=snapshot, save_used="0"})
 	end
 	if not saved then
 		phos.ui.toast(phos.lang.pick({zh="存档失败，保留当前对局",en="Save failed. Match still active."}))
@@ -196,7 +192,6 @@ local function save_and_menu()
 end
 
 -- 菜单"继续"：从 save 重建那一局。载入即写 save_used="1"（消耗掉，一次机会）。
--- save 是 v2 表；旧档（v1 字符串）由 Game.restore 内部解码，两种都能继续。
 local function load_save()
 	local data = read_snapshot()
 	if not data then return end
@@ -277,6 +272,7 @@ local function observe_core_clear(g)
 end
 
 function init()
+	View.init()
 	cart = phos.cart.info()
 	phos.panel.resize(0) -- 菜单不需要侧栏：留着会压住标题
 	-- 记录与偏好：v2 写什么类型读回什么类型；旧档/旧 mod 写的是文本，由兼容读取层兜底
@@ -356,6 +352,7 @@ function init()
 		power = play_only(observe_sources),
 		active_waves = play_only(function(g) return g:active_waves() end),
 		next_in = play_only(function(g) return g.next_in end),
+		remaining_spawn = play_only(function(g) return g:remaining_spawn() end),
 		enemies_alive = play_only(function(g) return #g.enemies end),
 		selected_type = play_only(function(g) return g:selected_name() end),
 		cursor_x = play_only(function(g) return g.cx end),
@@ -452,6 +449,9 @@ local function game_input(dt)
 	end
 	if phos.input.pressed("c") then
 		if not g:airstrike() then g.ev.denied = true end
+	elseif phos.input.pressed("r") then
+		local ok = g:repair()
+		phos.audio.beep(260, .26, {wave="triangle", sweep=ok and 950 or 90, volume=.18})
 	elseif phos.input.pressed("y") then
 		local ok = g:overdrive()
 		phos.audio.beep(150, .34, {wave="triangle", sweep=ok and 780 or 80, volume=.2})
@@ -668,7 +668,7 @@ local function draw_help(C)
 end
 
 local function draw_play(C)
-	View.draw(game, C)
+	View.draw(game, C, not help_open and not paused and game.phase ~= "won" and game.phase ~= "over")
 	Hud.draw(game, C)
 	if not game:tower_at(game.cx, game.cy) then
 		Hud.cursor_hint(game, C) -- 塔上时侧栏已给详情，不重复压提示
