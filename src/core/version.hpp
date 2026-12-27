@@ -21,6 +21,7 @@ inline constexpr const char* kProductName = "PHOSPHOR";
 ///   9 = phos.screen.pixels 透明多色半格批绘
 ///  10 = 独立 RGBA 画布、半格绘制目标、几何查询
 ///  11 = 图集、关键帧、瓦片地图、粒子池和缓存光源
-inline constexpr int kPhosApiVersion = 11;
+///  12 = 透视相机、网格实例、视锥裁剪、贴图与距离雾
+inline constexpr int kPhosApiVersion = 12;
 
 } // namespace phos

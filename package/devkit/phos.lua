@@ -184,6 +184,7 @@ function phos.screen.pixels() end
 ---@field glow fun(self: phos.Canvas, x: integer, y: integer, radius: integer, color: phos.Color, opacity?: number)
 ---@field light fun(self: phos.Canvas, grid: phos.Grid, tile: integer, x: integer, y: integer, radius: integer, color: phos.Color, opacity?: number) 网格遮挡的径向光
 ---@field triangle fun(self: phos.Canvas, x: number, y: number, z: number, x2: number, y2: number, z2: number, x3: number, y3: number, z3: number, color: phos.Color) 屏幕位置和正的相机深度
+---@field depth fun(self: phos.Canvas, x: integer, y: integer): number 相机深度，未绘制时为正无穷
 ---@field indexed fun(self: phos.Canvas, bytes: string, palette: table<integer,phos.Color>) 按行覆盖，未映射字节透明
 ---@field sprite fun(self: phos.Canvas, x: integer, y: integer, rows: string[], colors: table<string,phos.Color>)
 ---@field blit fun(self: phos.Canvas, source: phos.Canvas, x: integer, y: integer, options?: phos.BlitOptions)
@@ -195,6 +196,27 @@ function phos.screen.pixels() end
 ---@field zoom number 正缩放倍数
 ---@field screen fun(self: phos.Camera, x: number, y: number): number, number
 ---@field world fun(self: phos.Camera, x: number, y: number): number, number
+
+---@class phos.Mesh
+---@field triangle fun(self: phos.Mesh, a: number[], b: number[], c: number[], tint: phos.Color) 双面，顶点为 {x,y,z[,u,v]}
+---@field box fun(self: phos.Mesh, x: number, y: number, z: number, w: number, h: number, d: number, front: phos.Color, side?: phos.Color, top?: phos.Color) 中心坐标，全尺寸，封闭盒体
+
+---@class phos.Pose3D
+---@field yaw? number 绕 Y 轴，正向从 +Z 转向 +X
+---@field pitch? number 绕 X 轴，正向低头
+---@field roll? number 绕 Z 轴
+---@field sx? number 正缩放，默认 1
+---@field sy? number
+---@field sz? number
+---@field texture? phos.Canvas 归一化 UV，最近邻采样，透明度低于一半的像素镂空
+
+---@class phos.Camera3D
+---@field look_at fun(self: phos.Camera3D, x: number, y: number, z: number, tx: number, ty: number, tz: number) 眼睛和目标，世界 +Y 朝上
+---@field fog fun(self: phos.Camera3D, color: phos.Color, start: number, finish: number) 按相机深度线性混合
+---@field project fun(self: phos.Camera3D, x: number, y: number, z: number): number, number, number, boolean 屏幕 x、y、深度、是否在视锥内
+---@field unproject fun(self: phos.Camera3D, x: number, y: number, depth: number): number, number, number 用相机深度还原世界坐标
+---@field ray fun(self: phos.Camera3D, x: number, y: number): number, number, number 世界单位方向
+---@field draw fun(self: phos.Camera3D, dst: phos.Canvas, model: phos.Mesh, x: number, y: number, z: number, pose?: phos.Pose3D)
 
 ---@class phos.SpritePose
 ---@field scale? integer 1..16
@@ -305,6 +327,19 @@ function phos.gfx.png(path) end
 ---@param height number
 ---@return phos.Camera
 function phos.gfx.camera(width, height) end
+
+---创建可复用的局部坐标模型。API 12。
+---@return phos.Mesh
+function phos.gfx.mesh() end
+
+---透视相机。画布尺寸须匹配，垂直视场角用弧度。API 12。
+---@param width integer
+---@param height integer
+---@param fov number
+---@param near_z number
+---@param far_z number
+---@return phos.Camera3D
+function phos.gfx.camera3d(width, height, fov, near_z, far_z) end
 
 ---@param time number 非负秒数
 ---@param fps number

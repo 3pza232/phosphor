@@ -40,6 +40,10 @@
 > `App::frame_view` 挑选游戏或主机菜单图层。GL 用局部视口，CPU 将处理后的屏幕放入同一开孔。
 > `HostContext::colors()` 优先读取游戏的 `CartInfo::palette`。主机脚本使用皮肤色板。
 >
+> API 12 的 `core/projection` 将模型变换到相机空间，裁剪六个视锥面并投影。
+> `core/raster` 统一处理深度、贴图与雾。网格额度由 `api/projection_api` 按 Lua 状态管理。
+> 第三人称跟拍、剖开遮挡楼体的策略和关节动画留在卡带内。
+>
 > API 11 的 `core/sprites` 和 `core/world_fx` 负责图集、地图、关键帧、粒子和缓存光照。
 > `api/RasterStore` 在每个脚本内管理已分配的画布像素与共享 PNG。
 >

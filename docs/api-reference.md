@@ -223,6 +223,55 @@ scene:blit(sheet, 40, 30, { x = (frame-1)*16, y = 0, w = 16, h = 24, flip = faci
 `phos.gfx.camera(w,h)` 创建二维摄像机。可写世界中心 `x,y` 和正缩放倍数 `zoom`，默认 0、0、1。
 `cam:screen(x,y)` 从世界转到视口，`cam:world(x,y)` 反向转换，返回浮点坐标。绘制前自行取整。
 
+### API 12 透视相机与网格
+
+```lua
+local gfx, c = phos.gfx, phos.color
+local dst, cam, tower
+function init()
+  phos.layer.create("city")
+  dst = gfx.canvas(320, 180)
+  cam = gfx.camera3d(320, 180, math.rad(60), 0.2, 160)
+  cam:look_at(0, 5, -10, 0, 2, 0)
+  cam:fog(c.gray, 12, 100)
+  tower = gfx.mesh()
+  tower:box(0, 3, 0, 3, 6, 3, c.blue, c.dark_gray, c.white)
+end
+function draw()
+  dst:clear(c.gray)
+  for i = 0, 8 do
+    cam:draw(dst, tower, (i % 3 - 1) * 5, 0, (i // 3) * 12, {yaw = i * 0.2})
+  end
+  dst:present("city")
+end
+```
+
+**坐标与相机**。世界 +Y 向上，默认在原点朝 +Z 看，+X 向右。角度均为弧度。
+`gfx.camera3d(w,h,fov,near,far)` 与目标画布尺寸一致，垂直视场角 0.01..3.13，
+裁剪距离满足 0.001 ≤ near < far ≤ 1,000,000。深度是沿视线方向的距离分量。
+
+| 方法 | 行为 |
+|---|---|
+| `cam:look_at(x,y,z,tx,ty,tz)` | 指定眼睛位置与目标点，二者必须分开。垂直俯视或仰视时屏幕右方为 +X |
+| `cam:project(x,y,z)` | 返回画布横坐标、纵坐标、深度、是否在视锥内。超出近远裁剪范围时前两项为 0。可见标记不检查其他物体的遮挡 |
+| `cam:ray(u,v)` | 从眼睛穿过画布位置的世界单位方向，像素中心取 x+0.5、y+0.5 |
+| `cam:unproject(u,v,d)` | 按正的有限深度还原世界 x、y、z。例如取 `d = dst:depth(x,y)`，若 d 小于 math.huge，用 `cam:unproject(x+.5,y+.5,d)` 拾取该像素 |
+| `cam:fog(color,start,finish)` | 默认无雾。按深度线性混色，起点非负，终点至少高出 0.001。起点设在远裁剪面可关闭可见区的雾 |
+
+**模型与绘制**。`gfx.mesh()` 创建空模型。初始化时构造一次，同一帧可在多处绘制。
+局部坐标、平移、缩放、旋转和 UV 分量绝对值不超过 1,000,000。每个模型最多 8,192 个三角形，
+每个 Lua 状态同时持有的模型合计最多 65,536 个三角形。
+
+- `mesh:triangle(a,b,c,tint)` 添加双面三角形。每个顶点为 `{x,y,z}` 或 `{x,y,z,u,v}`，默认 UV 为 0,0。
+- `mesh:box(x,y,z,w,h,d,front,side?,top?)` 添加中心位于 x,y,z 的封闭盒体。宽高深均为正，计算 12 个三角形，剔除背面。前后、左右、顶底分别着色，缺省使用 front。每个面都覆盖整张贴图。
+- `cam:draw(dst,mesh,x,y,z,pose?)` 按模型局部坐标依次应用正缩放 `sx/sy/sz`、绕 Z 轴 `roll`、绕 X 轴 `pitch`、绕 Y 轴 `yaw`，再平移到 x,y,z。默认缩放为 1、角度为 0。正偏航从 +Z 转向 +X。
+- `pose.texture` 可传另一张画布，包括 PNG。左上角 UV 为 0,0，右下角为 1,1。透视校正后钳位取最近像素，RGB 与面色相乘，原色贴图用 `phos.color.rgb(255,255,255)`。透明度低于 128/255 的像素跳过颜色与深度写入，其余按不透明绘制。
+
+网格与 `dst:triangle` 共用画布的深度缓冲。`dst:depth(x,y)` 接受画布内的整数像素坐标，
+未命中返回 `math.huge`。每帧先清画布，画天空，再画网格，最后画平面特效或另设 HUD 图层。
+不同画布各自计算遮挡。CPU 开销与投影面积、重叠程度及三角形数量相关，建议从 320×180 试起。
+[潮骸](../package/carts/leviathan/) 展示了第三人称跟拍、局部剖开和按深度判断光晕的做法。
+
 ### API 11 场景绘制
 
 ```lua

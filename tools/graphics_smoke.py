@@ -1,4 +1,4 @@
-"""API 10 图形验收。构建目录下运行，--gl 额外核对真实窗口。"""
+"""API 10 / 12 图形验收。构建目录下运行，--gl 额外核对真实窗口。"""
 
 import argparse
 from pathlib import Path
@@ -56,6 +56,26 @@ function init()
   assert(small:get(0,0).g==255 and small:get(1,0).b==255)
   assert(not pcall(small.indexed,small,string.rep("a",32),{[1.5]=green}))
   assert(small:get(0,0).g==255)
+  local camera = gfx.camera3d(8,4,math.pi/2,.1,40)
+  local model = gfx.mesh()
+  model:box(0,0,0,2,2,2,C.rgb(255,255,255))
+  camera:look_at(0,0,-3,0,0,0)
+  small:clear(red)
+  camera:draw(small,model,0,0,0,{texture=img})
+  assert(small:depth(3,2)==math.huge and small:get(3,2).r==255 and small:get(4,2).g==255)
+  local depth = small:depth(4,2)
+  local wx,wy,wz = camera:unproject(4.5,2.5,depth)
+  local px,py,pz,on = camera:project(wx,wy,wz)
+  assert(on and math.abs(px-4.5)<1e-6 and math.abs(py-2.5)<1e-6 and math.abs(pz-2)<1e-6)
+  local dx,dy,dz = camera:ray(4,2)
+  assert(dx==0 and dy==0 and dz==1)
+  assert(not pcall(camera.draw,camera,small,model,0,0,0,{texture=small}))
+  assert(not pcall(camera.draw,camera,img,model,0,0,0))
+  assert(not pcall(model.triangle,model,{0,1},{1,0,0},{0,0,1},red))
+  assert(not pcall(gfx.camera3d,8,4,1,4,3))
+  assert(not pcall(camera.look_at,camera,1,1,1,1,1,1))
+  small:clear()
+  assert(small:depth(4,2)==math.huge)
   local quota={}
   for i=1,7 do quota[i]=gfx.canvas(640,360) end
   assert(not pcall(gfx.canvas,640,360))
@@ -145,7 +165,7 @@ def main():
     with TemporaryDirectory(dir=out) as tmp:
         cart = Path(tmp) / "probe"
         cart.mkdir()
-        (cart / "manifest.lua").write_text('return {id="probe",name="Probe",entry="main.lua",phos_api=10}')
+        (cart / "manifest.lua").write_text('return {id="probe",name="Probe",entry="main.lua",phos_api=12}')
         (cart / "main.lua").write_text(PROBE, encoding="utf-8")
         atlas = Image.new("RGBA", (2, 1))
         atlas.putpixel((1, 0), (0, 255, 0, 128))
@@ -163,7 +183,7 @@ def main():
         host.key("b")
         changed = host.state()["debug"]
         assert not changed["lamp"] and changed["angle"] != paused["angle"]
-    print("API 10 graphics OK")
+    print("API 10 / 12 graphics OK")
 
 
 if __name__ == "__main__":

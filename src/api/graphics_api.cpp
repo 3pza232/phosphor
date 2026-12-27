@@ -114,6 +114,7 @@ void register_graphics_api(sol::state& lua, HostContext& host) {
                             double i, double j, double k, Color c) {
         r.triangle({x,y,z}, {u,v,d}, {i,j,k}, c);
     };
+    canvas["depth"] = &Raster::depth;
     canvas["indexed"] = &indexed;
     canvas["sprite"] = &sprite;
     canvas["blit"] = &blit;
@@ -131,6 +132,7 @@ void register_graphics_api(sol::state& lua, HostContext& host) {
     gfx["png"] = [resources, &host](const std::string& path) {
         return resources->decode(host, path);
     };
+    register_projection_api(lua);
     register_sprite_api(lua, host, resources);
 }
 

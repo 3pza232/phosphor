@@ -106,10 +106,18 @@ void Raster::light(const geometry::Grid& walls, int tile, int x, int y, int radi
     }
 }
 
-void Raster::triangle(Vertex a, Vertex b, Vertex c, Color color) {
+double Raster::depth(int x, int y) const {
+    if (x < 0 || y < 0 || x >= width() || y >= height())
+        throw std::invalid_argument("depth outside canvas");
+    return depth_.empty() ? std::numeric_limits<double>::infinity() : depth_[y * width() + x];
+}
+
+void Raster::triangle(Vertex a, Vertex b, Vertex c, Color color, const Raster* texture, Fog fog) {
+    if (texture == this) throw std::invalid_argument("cannot sample the draw target");
     auto valid = [](Vertex v) {
         return std::abs(v.x) <= 1e7 && std::abs(v.y) <= 1e7 &&
-               std::isfinite(v.depth) && v.depth > 0;
+               std::isfinite(v.depth) && v.depth > 0 &&
+               std::isfinite(v.u) && std::isfinite(v.v);
     };
     if (!valid(a) || !valid(b) || !valid(c))
         throw std::invalid_argument("triangle expects projected vertices with positive depth");
@@ -122,19 +130,38 @@ void Raster::triangle(Vertex a, Vertex b, Vertex c, Color color) {
     const int y0 = std::max(0, int(std::floor(std::min({a.y,b.y,c.y}))));
     const int x1 = std::min(width(), int(std::ceil(std::max({a.x,b.x,c.x}))));
     const int y1 = std::min(height(), int(std::ceil(std::max({a.y,b.y,c.y}))));
+    if (x0 >= x1 || y0 >= y1) return;
+    const double ia = 1 / a.depth, ib = 1 / b.depth, ic = 1 / c.depth;
+    const double inv_area = 1 / area;
     if (depth_.empty()) depth_.resize(image_.data.size(), std::numeric_limits<double>::infinity());
     for (int y = y0; y < y1; ++y) {
         for (int x = x0; x < x1; ++x) {
-            const double u = edge(b,c,x+.5,y+.5) / area;
-            const double v = edge(c,a,x+.5,y+.5) / area;
-            const double w = edge(a,b,x+.5,y+.5) / area;
+            const double u = edge(b,c,x+.5,y+.5) * inv_area;
+            const double v = edge(c,a,x+.5,y+.5) * inv_area;
+            const double w = edge(a,b,x+.5,y+.5) * inv_area;
             if (u < 0 || v < 0 || w < 0) continue;
             // 屏幕空间线性插值的是相机深度的倒数。
-            const double depth = 1 / (u/a.depth + v/b.depth + w/c.depth);
+            const double depth = 1 / (u*ia + v*ib + w*ic);
             const int index = y * width() + x;
             if (depth >= depth_[index]) continue;
+            Color ink = color;
+            if (texture) {
+                // 与深度使用同一组重心权重。镂空像素不能挡住后面的几何体。
+                auto texel = [&](double s, double t, double r, int size) {
+                    double f = (u*ia*s + v*ib*t + w*ic*r) * depth;
+                    if (!(f > 0)) return 0;
+                    return f >= 1 ? size - 1 : int(f * size);
+                };
+                const auto p = texture->image().at(texel(a.u,b.u,c.u,texture->width()),
+                                                   texel(a.v,b.v,c.v,texture->height()));
+                if (p.a < 128) continue;
+                ink = {uint8_t(p.r * ink.r / 255), uint8_t(p.g * ink.g / 255),
+                       uint8_t(p.b * ink.b / 255)};
+            }
+            if (fog.rate && depth > fog.start)
+                ink = mix(ink, fog.color, float((depth - fog.start) * fog.rate));
             depth_[index] = depth;
-            image_.data[index] = Pixel::from(color);
+            image_.data[index] = Pixel::from(ink);
         }
     }
 }

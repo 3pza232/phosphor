@@ -2,6 +2,7 @@
 #include "core/geometry.hpp"
 #include "core/layered_screen.hpp"
 #include "core/raster.hpp"
+#include "core/projection.hpp"
 #include "core/sample_mix.hpp"
 
 #include <climits>
@@ -114,4 +115,64 @@ TEST(stereo_pan_pitch_and_loop_boundary) {
     CHECK(next(samples, 2, true, cursor, 4, frame));
     CHECK(frame.left == .75 && frame.right == .25 && cursor == 4.25);
     CHECK(!next(samples, 0, true, cursor, 1, frame));
+}
+
+TEST(camera3_projection_ray_and_vertical_view) {
+    Camera3 camera(80, 40, std::acos(0.), .5, 20);
+    camera.look_at({1, 2, 3}, {2, 2, 3});
+    const auto point = camera.project({5, 3, 1});
+    CHECK(camera.visible(point));
+    CHECK(std::abs(point.x - 50) < 1e-8);
+    CHECK(std::abs(point.y - 15) < 1e-8);
+    auto world = camera.unproject(point.x, point.y, point.depth);
+    CHECK(std::abs(world.x - 5) < 1e-8);
+    CHECK(std::abs(world.y - 3) < 1e-8);
+    CHECK(std::abs(world.z - 1) < 1e-8);
+    auto ray = camera.ray(point.x, point.y);
+    CHECK(std::abs(ray.x - 4 / std::sqrt(21.)) < 1e-8);
+    CHECK(std::abs(ray.y - 1 / std::sqrt(21.)) < 1e-8);
+    CHECK(!camera.visible(camera.project({0,2,3})));
+    CHECK(!camera.visible(camera.project({30,2,3})));
+    camera.look_at({0,2,0}, {0,0,0});
+    CHECK_EQ(camera.ray(40,20).y, -1.);
+    bool rejected = false;
+    try { camera.look_at({}, {}); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    CHECK(rejected);
+    CHECK_EQ(camera.ray(40,20).y, -1.);
+}
+
+TEST(camera3_clip_depth_fog_and_box_orientation) {
+    Camera3 camera(32, 32, std::acos(0.), 1, 8);
+    Raster dst(32, 32);
+    Mesh tri, box;
+    tri.triangle({{-20,-2,4}}, {{20,-2,4}}, {{0,2,-1}}, {255,0,0});
+    camera.draw(dst, tri);
+    CHECK_EQ(int(dst.image().at(16,16).r), 255);
+    CHECK(!std::isfinite(dst.depth(16,0)));
+    dst.clear();
+    camera.draw(dst, tri, {{0,0,10}});
+    CHECK(!std::isfinite(dst.depth(16,16)));
+    box.box({}, {2,2,2}, {255,0,0}, {0,255,0}, {0,0,255});
+    camera.fog({0,0,0}, 2, 4);
+    camera.draw(dst, box, {{0,0,4},std::acos(0.)});
+    CHECK_EQ(int(dst.image().at(16,16).g), 128);
+    CHECK(std::abs(dst.depth(16,16) - 3) < 1e-8);
+    camera.draw(dst, box, {{0,0,3}});
+    CHECK_EQ(int(dst.image().at(16,16).r), 255);
+    dst.clear();
+    camera.look_at({0,3,0},{0,0,0});
+    camera.draw(dst, box);
+    CHECK_EQ(int(dst.image().at(16,16).b), 255);
+}
+
+TEST(perspective_uv_and_cutout_leave_depth_holes) {
+    Raster dst(8, 8), tex(2, 1);
+    tex.plot(0, 0, {240, 100, 10, 255});
+    tex.plot(1, 0, {10, 10, 10, 127});
+    dst.triangle({0,0,1,0,0}, {8,0,4,1,0}, {0,8,1,0,1}, {255,255,255}, &tex);
+    CHECK_EQ(int(dst.image().at(5,0).r), 240);
+    CHECK(std::isfinite(dst.depth(5,0)));
+    CHECK(!std::isfinite(dst.depth(7,0)));
+    CHECK(!std::isfinite(dst.depth(7,7)));
 }

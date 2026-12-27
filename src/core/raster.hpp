@@ -24,6 +24,12 @@ struct RasterImage {
 
 struct Vertex {
     double x, y, depth;
+    double u = 0, v = 0;
+};
+
+struct Fog {
+    Color color{};
+    double start = 0, rate = 0;
 };
 
 // 离屏画布跨帧保留。深度缓冲只在第一次绘制三角形时分配，不参与图层快照。
@@ -41,7 +47,9 @@ public:
     void line(int x0, int y0, int x1, int y1, Pixel color);
     void disc(int x, int y, int radius, Pixel color, bool falloff = false);
     void light(const geometry::Grid& walls, int tile, int x, int y, int radius, Pixel color);
-    void triangle(Vertex a, Vertex b, Vertex c, Color color);
+    void triangle(Vertex a, Vertex b, Vertex c, Color color,
+                  const Raster* texture = nullptr, Fog fog = {});
+    double depth(int x, int y) const;
     void blit(const Raster& source, int x, int y, int scale, bool flip, uint8_t opacity,
               int sx, int sy, int w, int h);
 
