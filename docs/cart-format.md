@@ -295,7 +295,7 @@ end
 仍是原来的单层路径，主机连一次合成都不会做，也不需要为它改写。
 
 三个可读的样板：`package/devkit/examples/layers/`（最小演示：世界 / HUD / 浮窗三层）、
-`package/carts/tetris/`（井与已落定方块走底层，下落中的方块 / 特效 / 浮窗各占一层；
+`package/carts/tetris/`（井、方块和投影共用 piece 像素层，特效和浮窗另建层；
 `fx` 层只写字形，所以压在世界上仍透得出来）与 `package/carts/worms/`（按**类别**分六层：
 特效 / 瞄准线 / 角色 / 雨雪天气 / 读数 / 浮窗）。
 

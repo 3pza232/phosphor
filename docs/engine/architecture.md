@@ -74,6 +74,19 @@ Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 plat
 卡带元数据和存档容量限制分别在 `core/cart_info.hpp`、`core/save_limits.hpp` 定义。
 主机和测试链接同一组静态库 `phos_core`、`phos_ui`、`phos_shell`，这三个目标不引入 Lua 头。
 
+### 从现象定位改动点
+
+| 现象 | 先沿哪条路径检查 | 如何验收 |
+|---|---|---|
+| 卡带状态或存档出错 | 复现按键 → 入口更新 → 规则模块 → 存档编码。用 `phos.observe` 对照操作前后和重载后的状态 | 单卡输入回归和独立存档目录 |
+| 文字、进度条被裁掉 | 卡带分配的区域 → `ui/layout.cpp` 测量和排布 → `ui/frame_paint.cpp` 绘制 | 小尺寸单测、双语读屏和截图 |
+| 像素遮字、切主题变色 | 卡带色板 → 画布提交与图层顺序 → `core/composition` → CPU 截图和 GL 呈现 | `theme_smoke.py` 和 `graphics_smoke.py --gl` |
+| 启动动画中途回退 | 内容扫描 → 脚本初始化 → 逐帧更新与绘制 → 转入卡带架 | `--check-packs` 和 `theme_smoke.py` |
+| 卡顿 | 先分开测更新、绘制和合成；检查是否在 draw 里反复生成静态资源 | `perf_budget.py` 同场景前后对比，另测镜头移动、爆破等瞬态 |
+
+脚本路径在 `tools/`，从 `build/` 执行。新增规则优先放在对应卡带的规则模块。
+多张卡带共用同一布局或合成缺陷时，先在引擎层建立最小复现。
+
 ## 二、模块职责
 
 ### app —— 组装层
@@ -337,10 +350,10 @@ phosphor/
 │   ├── main.cpp
 │   ├── app/               # 组装层：App 生命周期 / 主循环 / 各子系统接线（唯一知道全层）
 │   ├── agent/  api/  cart/  core/  devkit/  net/  pack/  platform/  render/  shell/  ui/
-├── package/               # 程序包内容源（构建时整份复制到输出目录）
+├── package/               # 程序包内容源（构建时同步到运行目录）
 │   ├── carts/             # 12 张出厂卡带（ballbattle / beyond-horizon / bricks / chomp / crawl /
 │   │                      #   life / runner / snake / tetris / towerdef / worms / xiangqi）
-│   ├── theme/             # 出厂内容包：skin / boot / shelf / palette / sound / font，另有 icon 窗口图标
+│   ├── theme/             # 出厂内容包：skin / cabinet / boot / shelf / palette / sound / font，另有 icon 窗口图标
 │   ├── devkit/            # 模板卡带 / phos.lua 注解 / 说明
 │   └── mods/  saves/      # 覆盖层与存档目录（各带 README 引导）
 ├── tools/                 # 主机侧验证与演示脚本（Python）
@@ -375,7 +388,8 @@ PHOSPHOR/
 ├── phosphor.exe
 ├── （运行所需 dll）
 ├── theme/                 # 内容区（出厂默认包随发行版提供），每个子文件夹有 README.txt 引导
-│   ├── skin/     外壳皮肤
+│   ├── skin/     皮肤与机台配置
+│   ├── cabinet/  像素机壳与开孔
 │   ├── boot/     启动动画
 │   ├── shelf/    卡带架样式（内容区绘制脚本）
 │   ├── palette/  显像管配色与 CRT 参数
@@ -390,14 +404,10 @@ PHOSPHOR/
 └── config.json            # 机台配置（激活的主题选择、屏幕参数等）
 ```
 
-资源查找顺序：`theme/<类型>/`（用户区，出厂默认也在这里）→ `system/<类型>/`（固件区，
-当前发行版不含，预留给将来）→ 主机内置硬编码兜底。兜底保证"索引 0 恒有效"：色板 = raw
-（不做色调）、音效 = SILENT（彻底静音）、皮肤 = 内置出厂皮肤、启动动画 = 内置空项
-（不加载脚本，走文字自检屏）。卡带架样式是例外：内置样式（`list` / `window`）不是包，
-没有索引 0。
-
-包目录存在但脚本损坏 → 扫描期跳过并写日志；配置里选中的包不存在 → 回退到索引 0，
-**除卡带架样式会 warn 一次外，其余类型当前不留日志**。任何内容缺失都不报错退出。
+外观包由 `src/pack/` 扫描；机壳、启动动画和卡带架分别由 `src/app/` 下的
+`cabinet_playback`、`boot_sequence` 和 `shelf_playback` 接入。扫描成功不保证脚本能运行。
+用 `--check-packs` 检查声明、引用和开机首帧，用 `tools/theme_smoke.py` 验证实际播放、
+机壳开孔与游戏配色隔离。各包的入口和回退行为见 [外观包指南](../content-packs.md)。
 
 ## 五、构建约定
 
@@ -407,7 +417,7 @@ PHOSPHOR/
 - 开启 `CMAKE_EXPORT_COMPILE_COMMANDS`，供 clangd 提供 IDE 智能
 - 第三方依赖一律从 `extern/` 引用（GLFW 使用 `lib-mingw-w64` 预编译库），不使用系统级安装
 - Lua 源码作为静态库目标编译（排除 `lua.c` / `luac.c`）
-- 构建后将 `package/` 整份拷贝到输出目录（内容文件改动无需重新链接）
+- 构建后同步内容源到输出目录。本地修改过的运行副本会被跳过，开发时只编辑源码。
 
 ## 六、演进预留（现在不做，但不许堵死）
 

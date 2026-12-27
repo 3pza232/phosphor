@@ -1,7 +1,7 @@
 # 给脚本与 agent 的接口
 
-PHOSPHOR 的画面是**纯文本字符网格**：脚本不需要截图、不需要视觉模型就能"看见"
-完整画面，这是它适合被自动化与 AI 代劳的根本原因。
+字符界面可以直接读屏。像素和混合画面用 `phos.observe` 暴露局面，通过控制通道
+断言规则，再用截图核实构图、像素遮挡和透明度。
 
 这篇讲三层接口——**命令行（批处理）→ 控制通道（交互）→ 确定性模式（可复现）**
 ——外加"让卡带自己交出玩法状态"的约定。写卡带用到的工具链见
@@ -91,9 +91,7 @@ phosphor --cart carts/snake --headless --frames 120 --screenshot shots/f120.png
 phosphor --pack carts/snake --json
 ```
 
-> **文本读屏**：字符屏幕本身是纯文本，`screen.read` / `--dump-screen`
-> 拿到的是零误差的"视觉"状态，足以支撑绝大多数判断与断言。
-> PNG 用于需要给人看、或要做像素级视觉回归的场合。
+> `screen.read` 和 `--dump-screen` 只读字符。检查像素画布用 `screenshot` 或窗口模式的 `frame.read`。
 
 
 ## 三、控制通道
@@ -296,7 +294,7 @@ input.inject 注入按键  →  time.step 精确推进若干帧
 
 | 方式 | 适用 | 说明 |
 |------|------|------|
-| `screen.read` | 任何卡带 | 字符屏幕本身就是纯文本，零 OCR、零视觉模型；代价是要自己解析 |
+| `screen.read` | 字符层 | 返回文本，不包含像素画布 |
 | `state.query` 的 `debug` | 卡带声明了 `debug_state()` 或 `phos.observe` | 直接拿到玩法状态（坐标、分数、血量…），步骤最少；卡带报了 `(x, y)` 时用它可免去从画面反推地形 |
 | `state.query` 的 `ui` | 卡带用声明式界面（`phos.ui.render`） | 读控件 id / label / state，用 `ui.activate` 按 id 操作——不必数按键 |
 

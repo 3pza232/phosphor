@@ -280,6 +280,9 @@ local Panel = require("ui.panel")  -- ui/panel.lua
 | 暂停、恢复和场景切换 | `devkit/examples/scene` |
 | 排行榜、词表、格式化、存档槽 | `devkit/examples/toolkit` |
 | 表单、列表、布局与侧栏 | `devkit/examples/ui` |
+| 单层字符、食物定位与转向队列 | `carts/snake` |
+| 环面演化、像素画布与字符侧栏 | `carts/life` |
+| 棋盘视角翻转、同层像素和文字 | `carts/xiangqi` |
 | 完整回合制规则与输入 | `carts/tidepost` |
 | 剧情、声明式 UI 与场景栈 | `carts/beyond-horizon` |
 

@@ -1,9 +1,9 @@
 # PHOSPHOR
 
-**一台由字符构成的游戏机。**
+**一台支持字符、像素与混合绘制的 Lua 游戏机。**
 
-卡带是几个 Lua 文件——写完存盘就能玩，不用编译；画面是纯文本字符网格，
-人和 AI 都能直接读懂。
+卡带控制自己的画面与配色。机台外壳、显像管、卡带架与开机动画可以单独替换。
+从 [卡带开发指南](docs/devkit.md) 或 [外观包指南](docs/content-packs.md) 开始。
 
 ---
 
@@ -11,13 +11,13 @@
 
 | | |
 |---|---|
-| 形态 | 绿色免安装的单文件主机（`phosphor.exe`），双击即用 |
-| 画面 | `80x45` 字符网格 + 显像管后处理（扫描线、孔径格栅、辉光、色调） |
+| 形态 | 绿色免安装，解压完整发行包后运行 `phosphor.exe` |
+| 画面 | `80×45` 字符网格、透明半格精灵、独立 RGBA 画布与图层，可叠加显像管后处理（扫描线、孔径格栅、辉光、色调） |
 | 卡带 | 一个文件夹或一个 `.phos` 单文件，丢进 `carts/` 就被扫到；Lua 沙箱，碰不到文件系统；网络只能走 `phos.net` |
 | 外观 | [像素机壳](docs/content-packs.md#cabinet像素机壳)、主机主题、启动动画、系统音效、字体全是**内容包**，都可替换或新增（`--check-packs` 只读校验坏包）；界面语言内置中 / 英两套文案 |
 | 界面 | 声明式界面（`phos.ui.render`）与场景栈：外壳与卡带共用同一套组件、焦点、主题与度量 |
 | 卡带工具 | 引擎内建排行榜、声明式观测、共享词表、数值格式化、存档 v2（槽位）与静态检查（`--check-cart`） |
-| 面向 agent | 画面即文本（无需截图与视觉模型）、带控制通道可注入输入与精确步进、卡带可自报玩法状态（`phos.observe`，兼容 `debug_state`），声明式界面可读出控件树（`state.query.ui`） |
+| 面向 agent | 可读字符层、截取合成画面，带控制通道可注入输入与精确步进、卡带可自报玩法状态（`phos.observe`，兼容 `debug_state`），声明式界面可读出控件树（`state.query.ui`） |
 | 联机 | 局域网联机内建：卡带可开房 / 加入 / 收发消息 / 自动发现（`phos.net`；发现 / 加入有异步 API，不阻塞游戏循环） |
 
 ## 快速开始
@@ -97,7 +97,7 @@ cmake --preset debug            # .cache/build/debug/：Debug + 测试目标（a
 | `shell_golden.py` | 外壳界面**文本基线**：驱动 7 个外壳屏，把 `screen.read` 结果与 `tests/golden/shell/` 逐字节比对；界面有意改变时用 `--write` 重生成（迁移/改布局前后都拿它对照） | `python ../tools/shell_golden.py [--write]` |
 | `release_check.py` | 发布前检查：版本/CHANGELOG/工作树 + 门禁/API/内容包/文本/像素基线（性能仅报告） | `python tools/release_check.py` |
 | `package_release.py` | 发行打包：只读收集 `build/` 的 exe / dll / `carts/ theme/ devkit/ mods/ docs/`，压成 `dist/phosphor-<version>-win64.zip`——zip 根含 `README.txt` 与逐文件 SHA-256 的 `MANIFEST.txt`，脚本打印总大小与 zip SHA-256；排除 tests/saves/config.json/recent.txt 与开发产物，同名不覆盖（`--force` 才覆盖） | `python tools/package_release.py` |
-| `pixel_golden.py` | 画面**像素基线**（**非门禁**，Pillow）：10 个固定场景——CLI 直出的 snake/xiangqi 第 90 帧、卡带架第 264 帧，以及控制通道驱动的设置/关于/设置搜索/存档管理/Mod/磁带码/UI 示例（外壳屏：设置/关于/设置搜索/存档/Mod 裁到 80×45 内容区以避开边灯呼吸相位；磁带码/UI 用整屏）；固定 seed/单步次数，状态隔离到 `tests-out/pixel-golden/`，截图缩到 320×180 与 `tools/golden/pixel/` 比：MAD ≤ 2 且明显差异像素 ≤ 0.5% 通过；字体/驱动的跨机差异可能误报，故不进 `run_checks`，界面有意改变时用 `--update` 维护基线 | `python ../tools/pixel_golden.py [--update]` |
+| `pixel_golden.py` | 画面**像素基线**（**非门禁**，Pillow）：11 个固定场景——CLI 直出的 snake/xiangqi 第 90 帧、开机第 131 帧、卡带架第 264 帧，以及控制通道驱动的设置/关于/设置搜索/存档管理/Mod/磁带码/UI 示例（外壳屏：设置/关于/设置搜索/存档/Mod 裁到 80×45 内容区以避开边灯呼吸相位；磁带码/UI 用整屏）；固定 seed/单步次数，状态隔离到 `tests-out/pixel-golden/`，截图缩到 320×180 与 `tools/golden/pixel/` 比：MAD ≤ 2 且明显差异像素 ≤ 0.5% 通过；字体/驱动的跨机差异可能误报，故不进 `run_checks`，界面有意改变时用 `--update` 维护基线 | `python ../tools/pixel_golden.py [--update]` |
 | `gl_smoke.py` | GL 渲染路像素门禁：开窗用 `frame.read` 读回真实帧，核对"不是全黑""同格两笔""半格""逐层叠画"——`screenshot` 走 CPU 光栅化，覆盖不到着色器与图层叠画（需要图形环境与 Pillow） | `python ../tools/gl_smoke.py` |
 | `net_smoke.py` | 联机契约：同机起两个 `phosphor` 进程，一个开房一个加入（走 `phos.net` 与局域网发现），核对连接、对端列表、消息互通、断开事件（headless 即可，无需图形环境） | `python ../tools/net_smoke.py` |
 | `agent_play.py` | 通用 agent 玩家：开真窗口、在卡带架上挑一张卡带、按卡带自报的 `debug_state()` 操控它玩（策略用 `--policy` 接自己的文件，流速用 `--speed` 设，默认实机流速） | `python ../tools/agent_play.py [--shelf-cart bricks] [--cart carts/x] [--steps 40] [--speed 1]` |
@@ -162,4 +162,7 @@ cmake --preset debug            # .cache/build/debug/：Debug + 测试目标（a
 
 `package/carts/` 只放运行内容。地牢、塔防、炮兵的历史设计稿和专项脚本在
 `tests/carts/<id>/`。用 `PHOS_BUILD_DIR` 指定测试运行包，避免误用旧构建。
-在仓库根运行 `lua tests/carts/life_step.lua` 可对照验证生命游戏的环面演化。
+从仓库根用 Lua 5.4 执行 `lua tests/carts/life_step.lua`、`lua tests/carts/repair.lua`、
+`lua tests/carts/ashbound.lua` 和 `lua tests/carts/ballbattle.lua`，分别验证环面演化、
+抢修与冷却、战斗成长与落火封印、营养潮奖励。局域网广播可用时，在 `build/` 运行
+`python ../tools/artillery_lan.py`，用两个本机进程验证开房、加入、帧同步、胜负和回房。
