@@ -45,6 +45,35 @@ for _, row in ipairs(E.tree) do
     end
   end
 end
+-- 两个二阶形态共用的前置节点只能退一次，切回幼兽也能重置。
+local refund = E.load(p)
+assert(E.choose(refund, "base"))
+local invested = 3 * 2 + 6 * (4 + 68)
+assert(E.invested(refund) == invested)
+local before = refund.dna
+assert(E.reset(refund) and not E.reset(refund))
+refund = E.load(refund)
+assert(refund.route == "base" and refund.common[1] == 5 and refund.dna == before + invested)
+assert(E.invested(refund) == 0 and not E.choose(refund, "prism"))
+assert(E.choose(refund, "rhino") and E.choose(refund, "prism") and E.choose(refund, "prism"))
+assert(E.invested(refund) == 9)
+local Combat = require("combat")
+local aim = Game.new(low, refund, 1)
+local target = { x = 4, z = aim.z + 30, w = 2, hp = 500 }
+aim.victims = { target }
+assert(Combat.aimed(aim))
+target.shield = true
+assert(not Combat.aimed(aim))
+target.shield, target.x = nil, 5
+assert(not Combat.aimed(aim))
+target.x, target.z = 0, aim.z + Combat.range
+assert(not Combat.aimed(aim))
+target.z, aim.power = aim.z + 30, aim.cost
+assert(Combat.aimed(aim))
+step(aim, { beam = true, pitch = 3 })
+assert(target.hp < 500 and aim.beam.hit)
+assert(E.reset(refund) and refund.dna == before + invested)
+
 local old = E.load({ earned = 18, stage = 4, records = { 900 }, siege = { 800 }, route = 3 })
 assert(old.route == "base" and old.dna == 18 and old.records[2][1] == 900 and old.records[3][1] == 800)
 for i = 1, 6 do

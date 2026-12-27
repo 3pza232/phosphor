@@ -67,6 +67,10 @@ function Menu.buttons(g, p, m)
         )
       end
     end
+    add(60, 40, 17, 4, tr("重置路线", "Reset tree"), "reset", nil, "reset", false, E.invested(p) == 0)
+  elseif m.page == "reset" then
+    add(20, 28, 19, 5, tr("取消", "Cancel"), "tree", nil, "back")
+    add(41, 28, 19, 5, tr("确认重置", "Reset all"), "refund", nil, "reset")
   elseif m.page == "common" then
     for i, n in ipairs(E.common) do
       add(
@@ -119,12 +123,12 @@ function Menu.input(g, p, m, mouse)
     or (I("up") or I("w") or mouse.wheel > 0) and -1
     or 0
   local side = (I("right") or I("d")) and 1 or (I("left") or I("a")) and -1 or 0
-  if m.page == "tree" and side ~= 0 then
+  if m.page == "tree" and side ~= 0 and list[m.index].action == "route" then
     local i = m.index
     if side > 0 then
-      m.index = i == 1 and 2 or i < 11 and i % 3 == 2 and i + 1 or i
+      m.index = i == 1 and 2 or i % 3 == 2 and i + 1 or i
     else
-      m.index = i == 1 and 1 or i == 11 and 1 or i % 3 == 2 and 1 or i - (i % 3 == 0 and 1 or 2)
+      m.index = i == 1 and 1 or i % 3 == 2 and 1 or i - (i % 3 == 0 and 1 or 2)
     end
   elseif m.page == "stages" and vertical ~= 0 and m.index <= 6 then
     m.index = m.index + vertical * 2
@@ -146,7 +150,10 @@ function Menu.input(g, p, m, mouse)
       end
     end
   end
-  if I("escape") or I("b") or I("mouse2") then return m.page == "pause" and "resume" or "title" end
+  if I("escape") or I("b") or I("mouse2") then
+    if m.page == "reset" then return "tree" end
+    return m.page == "pause" and "resume" or "title"
+  end
   if I("start") or I("space") or click and over then
     local b = list[m.index]
     if b.locked then return "deny" end

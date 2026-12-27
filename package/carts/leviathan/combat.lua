@@ -1,4 +1,4 @@
-local Combat = {}
+local Combat = { range = 65 }
 local sin, cos, abs, sqrt = math.sin, math.cos, math.abs, math.sqrt
 local function distance(a, b) return sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) end
 local function effect(g, a, b, r, life)
@@ -45,20 +45,35 @@ local function field(g, d, r, power, count)
     { x = g.x + d * sin(g.yaw), z = g.z + d * cos(g.yaw), r = r, power = power, n = count, t = 0 }
   )
 end
+-- 光炮沿地面方向贯穿，准星只预报主束，侧束复用同一碰撞判定。
+local function inBeam(g, b, sx, sz)
+  if b.hp <= 0 or b.shield then return false end
+  local x, z = b.x - g.x, b.z - g.z
+  local d = x * sx + z * sz
+  local width = g.tier >= 1 and 3.5 or 2.5
+  return d > 0 and d < Combat.range and abs(x * sz - z * sx) < width + b.w / 2
+end
+function Combat.aimed(g)
+  local sx, sz = sin(g.yaw), cos(g.yaw)
+  for _, b in ipairs(g.victims) do
+    if inBeam(g, b, sx, sz) then return true end
+  end
+  return false
+end
 local function beam(g, hit)
   local yaw = g.yaw
   g.beam = { x = g.x, z = g.z, yaw = yaw, life = 0.42 }
-  local width = g.tier >= 1 and 3.5 or 2.5
   local n = g.tier == 6 and 1 or 0
   local struck = {}
   for j = -n, n do
     local a = yaw + j * 0.31
     local sx, sz = sin(a), cos(a)
-    if j ~= 0 then effect(g, g, { x = g.x + 65 * sx, z = g.z + 65 * sz, h = 5 }, 0.64, 0.42) end
+    if j ~= 0 then
+      effect(g, g, { x = g.x + Combat.range * sx, z = g.z + Combat.range * sz, h = 5 }, 0.64, 0.42)
+    end
     for _, b in ipairs(g.victims) do
-      local x, z = b.x - g.x, b.z - g.z
-      local d = x * sx + z * sz
-      if b.hp > 0 and d > 0 and d < 65 and abs(x * sz - z * sx) < width + b.w / 2 and not struck[b] then
+      if not struck[b] and inBeam(g, b, sx, sz) then
+        g.beam.hit = true
         struck[b] = true
         hit(g, b, g.tier >= 3 and 190 or 155, true)
         if b.unit and g.tier >= 5 then area(g, b, 6, 38, hit) end

@@ -2,7 +2,7 @@ local City = require("city")
 local D = require("difficulty")
 local Interceptor = require("interceptor")
 local Army, Combat, E = require("army"), require("combat"), require("evolution")
-local Game = { range = 65, radius = 7 }
+local Game = { range = Combat.range, radius = 7 }
 local sin, cos, min, max, sqrt = math.sin, math.cos, math.min, math.max, math.sqrt
 local function distance(a, b) return sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) end
 

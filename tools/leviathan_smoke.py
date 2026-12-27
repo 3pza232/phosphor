@@ -96,6 +96,24 @@ def campaign(h):
     keys("down", "down", "start")
     assert state()["mode"] == "play" and state()["hp"] == 127
 
+    keys("escape", "down", "down", "start", "down", "down", "start")
+    keys("up", "up", "start")
+    assert state()["mode"] == "reset"
+    shot("reset")
+    h.key("start")  # Cancel is the default.
+    assert state()["mode"] == "tree" and state()["route"] == "rhino"
+    keys("up", "up", "start", "right", "escape")
+    assert state()["mode"] == "tree" and state()["points"] == earned["points"] - 2
+    keys("up", "up", "start", "right", "start")
+    assert state()["mode"] == "tree" and state()["route"] == "base"
+    keys("up", "up", "start")
+    assert state()["mode"] == "tree" and state()["points"] == earned["points"]
+    h.send("cart.reload")
+    h.step(35)
+    s = state()
+    assert s["route"] == "base" and s["max"] == 148 and s["unlocked"] == 2, s
+    assert s["points"] == earned["points"] and s["talent"] == earned["talent"] - 1
+
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,4 @@
-local Game = require("game")
+local Game, Combat = require("game"), require("combat")
 local C, key = phos.color, phos.input.key_name
 local Hud = {}
 local P = require("panels")
@@ -45,6 +45,33 @@ local function radar(p, g)
   p:disc(u, w, 2, C.cyan)
   p:rect(x - 26, y - 26, 8, 1, C.gray)
   p:rect(x + 19, y + 26, 8, 1, C.gray)
+end
+
+local function reticle(d, g)
+  local x, y = 200, 112
+  local ready = g.power >= g.cost and g.cast == 0
+  local aligned = g.form.id == "prism" and Combat.aimed(g)
+  local ink = aligned and (ready and P.teal or P.gold) or C.white
+  local hit = g.beam and (g.beam.hit or g.beam.arc) and g.beam.life > 0.23
+  local gap = hit and 5 or 3
+  local function stroke(u, v, w, h)
+    d:rect(u - 1, v - 1, w + 2, h + 2, P.ink, 0.85)
+    d:rect(u, v, w, h, ink)
+  end
+  for sign = -1, 1, 2 do
+    local offset = sign == 1 and gap or -gap - 3
+    stroke(x + offset, y, 4, 1)
+    stroke(x, y + offset, 1, 4)
+    if hit then
+      for side = -1, 1, 2 do
+        for i = 2, 4 do
+          d:rect(x + side * i - 1, y + sign * i - 1, 3, 3, P.ink, 0.8)
+        end
+        d:line(x + side * 2, y + sign * 2, x + side * 4, y + sign * 4, C.yellow)
+      end
+    end
+  end
+  if ready then stroke(x, y, 1, 1) end
 end
 
 local function info(v, g)
@@ -147,7 +174,7 @@ local function info(v, g)
     15,
     41,
     tr("右键 ", "RMB ") .. tr(f.skill, f.spell) .. " " .. g.cost,
-    g.power >= g.cost and C[f.color] or C.gray
+    g.power >= g.cost and g.cast == 0 and C[f.color] or C.gray
   )
   t:print(
     35,
@@ -173,6 +200,9 @@ local function info(v, g)
   end
 end
 function Hud.draw(v, g)
-  if g.mode == "play" then info(v, g) end
+  if g.mode == "play" then
+    info(v, g)
+    reticle(v.dst, g)
+  end
 end
 return Hud

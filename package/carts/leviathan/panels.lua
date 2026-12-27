@@ -28,6 +28,7 @@ local glyphs = {
   wind = "02017E007C0204",
   bolt = "060C183E0C1830",
   rush = "00241209122400",
+  reset = "5C62417001221C",
   lock = "1C22223E363E3E",
   check = "00010244281000",
   tower = "082A49081C1C3E",

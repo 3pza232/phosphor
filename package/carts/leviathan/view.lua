@@ -21,9 +21,11 @@ local function frame(camera, g)
   local title = g.mode == "title"
   local yaw = title and 2.65 + 0.24 * math.sin(g.time * 0.34) or g.yaw
   local sx, sz = math.sin(yaw), math.cos(yaw)
-  local d = title and 14.1 or 14.3
-  local offset = title and 4.15 or 1.85
-  local eye = { x = g.x - d * sx + offset * sz, y = title and 5.9 or 10.4, z = g.z - d * sz - offset * sx }
+  local d = title and 14.1 or 18.3
+  -- 战斗镜头与攻击轴共面，抬高视点，让准星越过背脊。
+  local offset = title and 4.15 or 0
+  local eye =
+    { x = g.x - d * sx + offset * sz, y = title and 5.9 or 13.55 + g.pitch, z = g.z - d * sz - offset * sx }
   eye.y = eye.y + g.shake * math.sin(g.time * 86)
   local ahead = title and 0 or 6
   camera:look_at(
@@ -31,7 +33,7 @@ local function frame(camera, g)
     eye.y,
     eye.z,
     g.x + ahead * sx + offset * sz,
-    title and 4 or 4.9 - g.pitch,
+    title and 4 or 8.1,
     g.z + ahead * sz - offset * sx
   )
   return yaw, eye

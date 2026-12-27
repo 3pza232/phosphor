@@ -326,8 +326,13 @@ function Beast.draw(parts, cam, dst, g)
     twist * 0.4 + spin,
     id == "rhino" and 1.28 or 1.05
   )
+  -- 施法和挥爪同时触发时取较大的抬翼幅度，避免双翼合拢挡住准星。
+  local flap = 0
+  if wing then
+    local liftWing = math.max(cast, swipe * 0.65)
+    flap = 0.31 * sin(g.time * 3) * (1 - liftWing) + 0.78 * liftWing
+  end
   for _, s in ipairs({ -1, 1 }) do
-    local flap = wing and (0.31 * sin(g.time * 3) + cast * 0.82 + swipe * 0.45) or 0
     part(parts.wings[s == -1 and 1 or 2], s * 1.82, 4.99 + pulse, -0.21, lunge, s * flap, spin)
     local strike = (g.chain == 3 or (s == 1) == (g.chain == 1)) and swipe or 0
     part(

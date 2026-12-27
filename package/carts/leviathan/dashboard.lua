@@ -134,12 +134,34 @@ local function tree(v, p, focus)
     v,
     19,
     41,
-    tr(
-      "点击形态解锁或切换，再次点击当前形态精进",
-      "Click to unlock or equip. Click again to train."
-    ),
+    tr("点击解锁或切换，再点一次精进", "Unlock or equip. Click again to train."),
     C.white
   )
+end
+local function reset(v, p)
+  header(v, tr("进化路线", "Evolution"), "02 / DNA", p)
+  local d = v.dst
+  P.panel(d, 82, 48, 236, 133, P.gold)
+  P.icon(d, 100, 60, "reset", P.gold, 2)
+  text(v, 25, 12, tr("重置全部路线？", "Reset all routes?"), C.white, 2)
+  text(
+    v,
+    20,
+    17,
+    tr("回到幼兽，其他形态需重新解锁。", "Revert to Cub. Clear all forms and ranks."),
+    C.white
+  )
+  text(
+    v,
+    20,
+    20,
+    tr("保留通用天赋、街区进度和纪录。", "Keep talents, districts and records."),
+    C.gray
+  )
+  d:rect(100, 113, 200, 1, P.line)
+  local refund = E.invested(p)
+  text(v, 20, 24, tr("返还进化点", "DNA refund") .. "  +" .. refund, P.teal)
+  text(v, 43, 24, tr("重置后", "Balance") .. "  " .. (p.dna + refund), P.gold)
 end
 local function common(v, g, p, m)
   header(v, tr("通用天赋", "Talents"), "03 / ALL", p)
@@ -268,6 +290,8 @@ return function(v, g, p, m)
     stages(v, p, m)
   elseif m.page == "tree" then
     tree(v, p, buttons[m.index])
+  elseif m.page == "reset" then
+    reset(v, p)
   elseif m.page == "common" then
     common(v, g, p, m)
   else

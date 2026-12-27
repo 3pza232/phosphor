@@ -98,6 +98,8 @@ local function menu()
     finish(action == "leave")
   elseif action == "resume" then
     page("play")
+  elseif action == "reset" then
+    page("reset")
   elseif action == "pick" then
     m.stage = value
   elseif action == "title" or action == "tree" or action == "stages" or action == "common" then
@@ -110,6 +112,9 @@ local function menu()
     local ok = false
     if action == "route" then
       ok = E.choose(p, value)
+    elseif action == "refund" then
+      ok = E.reset(p)
+      page("tree")
     elseif action == "talent" then
       ok = E.buy(p, value)
     elseif action == "sense" then

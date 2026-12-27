@@ -107,7 +107,7 @@ function E.load(raw)
     difficulty = math.max(1, value(old.difficulty or 2, 3)),
     best = value(old.best, 99999999),
     talent = value(old.talent, 9999),
-    dna = value(old.dna, 9999),
+    dna = value(old.dna, 9999999),
   }
   local legacy = old.version ~= 3
   if legacy then p.dna = value(old.earned, 300) end
@@ -148,6 +148,24 @@ function E.choose(p, id)
   if p.route == id then p.levels[id] = p.levels[id] + 1 end
   p.route, p.owned[id] = id, true
   if f.steps then p.levels[id] = p.levels[id] or 0 end
+  return true
+end
+-- 同一前置形态可以解锁两个分支，按已购节点逐个退款，避免重复计费。
+function E.invested(p)
+  local total = 0
+  for id in pairs(p.owned) do
+    total = total + (E.forms[id].price or 0)
+    for i = 1, p.levels[id] or 0 do
+      total = total + E.cost[i]
+    end
+  end
+  return total
+end
+function E.reset(p)
+  local refund = E.invested(p)
+  if refund == 0 then return false end
+  p.dna = p.dna + refund
+  p.route, p.owned, p.levels = "base", { base = true }, {}
   return true
 end
 function E.buy(p, i)
