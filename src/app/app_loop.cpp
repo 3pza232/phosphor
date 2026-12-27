@@ -107,6 +107,11 @@ void App::save_screenshot_shortcut() {
 
 void App::poll_window(Window& window) {
     window.poll_events();
+    const auto view = frame_view();
+    const auto frame = view.cabinet.bounds(view.base->width() * font_px_, view.base->height() * font_px_);
+    window.sync_pointer(playing() && !console_.open, frame.w, frame.h,
+                        frame.x + view.content.x * font_px_, frame.y + view.content.y * font_px_,
+                        font_px_, view.content.w, view.content.h);
     // 重绑定捕获：key_callback 只把物理键名交到这里，不注入游戏；交给 Shell 决定写哪一项
     if (!captured_physical_key_.empty()) {
         shell_.on_key_captured(captured_physical_key_);

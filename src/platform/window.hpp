@@ -32,6 +32,8 @@ struct WindowHandlers {
     bool* capture_next_key = nullptr;
     /// 捕获到的物理键名（Window 写入，App 轮询后清空）；capture_next_key 同时被置回 false
     std::string* captured_physical_key = nullptr;
+    double last_x = 0, last_y = 0;
+    bool tracking = false;
 };
 
 /// GLFW 窗口封装（RAII）。OS 窗口与物理输入的唯一聚集地。
@@ -66,6 +68,8 @@ public:
     void set_clipboard_text(const std::string& text) const;
     /// 轮询窗口事件并同步手柄状态（键盘/手柄任一来源按下即按下）
     void poll_events();
+    void sync_pointer(bool enabled, int frame_w, int frame_h, int origin_x, int origin_y,
+                      int cell_size, int cols, int rows);
     void swap_buffers() const;
     void make_context_current() const;
 

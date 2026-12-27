@@ -883,6 +883,14 @@ function phos.audio.stop_sample(handle) end
 ---@class phos.input
 phos.input = {}
 
+---API 13。内容区左上为原点，以格为单位。捕获时使用窗口相对位移 dx/dy。按键 mouse1~5。
+---@return {x:number,y:number,dx:number,dy:number,wheel:number,inside:boolean,focused:boolean,captured:boolean}
+function phos.input.mouse() end
+
+---请求相对移动，暂停或进入菜单时关闭。失焦和系统界面临时释放。
+---@param on boolean
+function phos.input.capture_mouse(on) end
+
 ---@param key string "left"|"right"|"up"|"down"|"a"|"b"|"x"|"y"|"start"|"select"|"space"|"comma"|"period"|"backspace"
 ---@return boolean
 function phos.input.down(key) end

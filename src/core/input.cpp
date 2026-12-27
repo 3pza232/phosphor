@@ -9,6 +9,7 @@ namespace {
 
 /// 少数几个"显示名和键名不一样"的键：其余按大写显示
 constexpr std::pair<const char*, const char*> kDisplayAliases[] = {
+    {"mouse1", "LMB"}, {"mouse2", "RMB"}, {"mouse3", "MMB"},
     {"start", "ENTER"}, {"select", "SHIFT"}, {"space", "SPACE"},
     {"comma", ","},     {"period", "."},     {"slash", "/"},
     {"semicolon", ";"}, {"apostrophe", "'"}, {"minus", "-"},
@@ -96,6 +97,7 @@ std::string Input::any_pressed() const {
 }
 
 void Input::release_all() {
+    pointer.dx = pointer.dy = pointer.wheel = 0;
     std::fill(cur_.begin(), cur_.end(), false);
     std::fill(down_at_.begin(), down_at_.end(), -1.0f);
     std::fill(down_edge_.begin(), down_edge_.end(), false);

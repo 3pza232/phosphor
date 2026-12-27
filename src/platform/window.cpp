@@ -214,6 +214,7 @@ void focus_callback(GLFWwindow* window, int focused) {
         // 失焦时物理键盘的 release 可能收不到：清掉键盘按下集并释放全部虚拟键。
         // 手柄键由下一次 poll_gamepad 在"未聚焦"分支里释放（那里的释放不被重复按下覆盖）
         if (handlers->keyboard_down) handlers->keyboard_down->clear();
+        handlers->tracking = false;
         if (handlers->input) handlers->input->release_all();
     }
 }
@@ -281,6 +282,16 @@ Window Window::create(int width, int height, const std::string& title,
     apply_window_icon(win.window_, "theme/icon/phos_icon.jpg");
 
     glfwSetKeyCallback(win.window_, key_callback);
+    glfwSetMouseButtonCallback(win.window_, [](GLFWwindow* w, int button, int action, int) {
+        auto* h = handlers_for(w);
+        if (!h || !h->input || (h->input_block && *h->input_block && action == GLFW_PRESS)) return;
+        constexpr const char* keys[] = {"mouse1", "mouse2", "mouse3", "mouse4", "mouse5"};
+        if (button >= 0 && button < 5) h->input->set_key(keys[button], action == GLFW_PRESS);
+    });
+    glfwSetScrollCallback(win.window_, [](GLFWwindow* w, double, double y) {
+        auto* h = handlers_for(w);
+        if (h && h->input && (!h->input_block || !*h->input_block)) h->input->pointer.wheel += y;
+    });
     glfwSetCharCallback(win.window_, char_callback);
     glfwSetWindowFocusCallback(win.window_, focus_callback);
 
@@ -387,6 +398,39 @@ void Window::set_clipboard_text(const std::string& text) const {
 void Window::poll_events() {
     glfwPollEvents();
     poll_gamepad();
+}
+
+void Window::sync_pointer(bool enabled, int frame_w, int frame_h, int origin_x, int origin_y,
+                          int cell_size, int cols, int rows) {
+    auto& h = *handlers_;
+    auto& p = h.input->pointer;
+    p.focused = glfwGetWindowAttrib(window_, GLFW_FOCUSED) != 0;
+    const bool capture = enabled && p.focused && p.capture;
+    const int mode = capture ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL;
+    if (glfwGetInputMode(window_, GLFW_CURSOR) != mode) {
+        glfwSetInputMode(window_, GLFW_CURSOR, mode);
+        if (glfwRawMouseMotionSupported())
+            glfwSetInputMode(window_, GLFW_RAW_MOUSE_MOTION, capture ? GLFW_TRUE : GLFW_FALSE);
+        h.tracking = false;
+        p.dx = p.dy = 0;
+    }
+    int w, height;
+    glfwGetWindowSize(window_, &w, &height);
+    double x, y;
+    glfwGetCursorPos(window_, &x, &y);
+    if (h.tracking && enabled && p.focused) {
+        p.dx += x - h.last_x;
+        p.dy += y - h.last_y;
+    }
+    h.last_x = x;
+    h.last_y = y;
+    h.tracking = enabled && p.focused;
+    p.inside = false;
+    if (!capture && h.tracking && w > 0 && height > 0) {
+        p.x = (x * frame_w / w - origin_x) / cell_size;
+        p.y = (y * frame_h / height - origin_y) / cell_size;
+        p.inside = p.x >= 0 && p.x < cols && p.y >= 0 && p.y < rows;
+    }
 }
 
 void Window::poll_gamepad() {

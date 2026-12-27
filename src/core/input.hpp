@@ -129,7 +129,13 @@ public:
     /// 可含多字节字符与退格 '\b'。
     const std::string& text() const { return text_; }
 
+    struct Pointer {
+        double x = 0, y = 0, dx = 0, dy = 0, wheel = 0;
+        bool inside = false, focused = true, capture = false;
+    } pointer;
+
     void next_frame() {
+        pointer.dx = pointer.dy = pointer.wheel = 0;
         prev_ = cur_;
         std::fill(down_edge_.begin(), down_edge_.end(), false);
         std::fill(up_edge_.begin(), up_edge_.end(), false);

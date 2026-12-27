@@ -105,7 +105,13 @@ void register_input_api(sol::state& lua, HostContext& host) {
         return host.input && action_state(*host.input, name, action_keys_for(host, name),
                                           ActionState::released);
     };
-    // 操作提示写虚拟键在键盘上的主键名（手柄/键盘共用同一套虚拟键）
+    input["mouse"] = [&host, &lua]() {
+        const auto& p = host.input->pointer;
+        return lua.create_table_with("x", p.x, "y", p.y, "dx", p.dx, "dy", p.dy,
+                                     "wheel", p.wheel, "inside", p.inside, "focused", p.focused,
+                                     "captured", p.capture);
+    };
+    input["capture_mouse"] = [&host](bool on) { host.input->pointer.capture = on; };
     input["key_name"] = [](const std::string& key) { return key_display_name(key); };
     // 本帧输入的文本（UTF-8；可含多字节字符与退格 '\b'）
     input["text"] = [&host]() { return host.input->text(); };

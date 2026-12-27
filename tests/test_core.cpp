@@ -2529,6 +2529,22 @@ TEST(frame_composition_decisions) {
     CHECK(frame_cpu_overlay(view) == nullptr);
 }
 
+TEST(pointer_edges_and_frame_reset) {
+    Input input;
+    input.pointer = {2.5, 3, 4, -6, 1, true, true, true};
+    input.set_key("mouse1", true);
+    input.set_key("mouse1", false);
+    CHECK(input.pressed("mouse1") && input.released("mouse1"));
+    input.next_frame();
+    CHECK(!input.pressed("mouse1") && !input.released("mouse1"));
+    CHECK(input.pointer.dx == 0 && input.pointer.dy == 0 && input.pointer.wheel == 0);
+    CHECK(input.pointer.x == 2.5 && input.pointer.capture);
+    input.set_key("mouse2", true);
+    input.pointer.dy = 9;
+    input.release_all();
+    CHECK(!input.down("mouse2") && input.pointer.dy == 0);
+}
+
 TEST(input_action_state_and_default_mapping) {
     Input input;
     const std::vector<std::string> jump = {"space", "a"};

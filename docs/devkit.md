@@ -43,7 +43,7 @@ phosphor --new carts/mygame --id mygame --name "My Game" --author "你"
 **2. 起名与身份**——全在 `manifest.lua`：`id` / `name` / `desc`（后两者均可双语）/ `version`、
 是否要右栏（`sidebar = { w = 18 }`）、是否要存档（`save = true`）、
 目标接口世代 `phos_api`。使用语义色或混色需 `8`，透明半格画布需 `9`。独立像素画布、点投影与碰撞需 `10`。
-透视相机与网格需 `12`。其他接口按
+透视相机与网格需 `12`。鼠标查询与捕获需 `13`。其他接口按
 [版本兼容](cart-format.md) 选择所需的最低世代。
 
 **3. 写玩法**
@@ -284,7 +284,7 @@ local Panel = require("ui.panel")  -- ui/panel.lua
 | 单层字符、食物定位与转向队列 | `carts/snake` |
 | 环面演化、像素画布与字符侧栏 | `carts/life` |
 | 棋盘视角翻转、同层像素和文字 | `carts/xiangqi` |
-| 第三人称镜头、网格建模、透视贴图和遮挡 | `carts/leviathan` |
+| 第三人称镜头、鼠标捕获与暂停、网格建模、透视贴图和遮挡 | `carts/leviathan` |
 | 完整回合制规则与输入 | `carts/tidepost` |
 | 剧情、声明式 UI 与场景栈 | `carts/beyond-horizon` |
 
