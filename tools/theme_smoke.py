@@ -9,7 +9,7 @@ from PIL import Image, ImageChops
 from phos import DEFAULT_CONFIG, Host, screen_crop
 
 OUT = Path("tests-out/theme")
-GAMES = {"leviathan": ["start", "space"], "ballbattle": ["space"], "crawl": ["c", "z"], "worms": ["up", "start", "c"],
+GAMES = {"bumble": ["a", "a", "a"], "leviathan": ["start", "space"], "ballbattle": ["space"], "crawl": ["c", "z"], "worms": ["up", "start", "c"],
          "towerdef": ["a", "space", "y"], "beyond-horizon": ["a"],
          "ashbound": ["a", "a"], "bricks": ["a"], "chomp": ["a"],
          "life": ["start", "x"], "runner": ["a"], "snake": ["up"],
@@ -39,8 +39,7 @@ def capture(skin, boot, frames, label):
 def check_cart(skin, game, keys):
     path = OUT / f"{skin}-{game}.png"
     with Host(config=config(skin), cart="carts/" + game,
-              extra=("--seed", "1", "--recent", str(OUT / "play.txt"),
-                     "--save-dir", str(OUT / "saves"))) as host:
+              extra=("--seed", "1")) as host:
         host.step(35)
         host.send("cart.reload")
         host.step(35)

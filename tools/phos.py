@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
 """PHOSPHOR 控制通道客户端：工具脚本共用的最小库。
 
-为什么不用 PowerShell：这些脚本要驱动一个 CMake/C++ 项目，本身与 Windows
-无关。用 Python 只依赖标准库就能在任何平台跑，也就没有 .ps1 的 UTF-8 BOM、
-控制台代码页、`ReadLine()` 无超时（会永久挂死）这些与项目无关的坑。
-
-约定：工作目录是含 phosphor.exe 的构建目录（build/）——程序按相对路径找
-carts/、theme/、config.json。
+在 phosphor.exe 所在目录运行。控制通道仅依赖 Python 标准库。
+Host 默认隔离配置、存档和最近记录，截图裁剪函数另需 Pillow。
 
 用法::
 
@@ -208,6 +204,13 @@ class Host:
 
     def step(self, frames: int) -> dict:
         return self.send("time.step", frames=frames)
+
+    def mouse(self, x=None, y=None, *, dx=0, dy=0, wheel=0) -> dict:
+        """注入内容格位置、相对位移和滚轮，不推进帧。"""
+        if (x is None) != (y is None):
+            raise ValueError("x and y must be supplied together")
+        pos = {} if x is None else {"x": x, "y": y}
+        return self.send("input.mouse", dx=dx, dy=dy, wheel=wheel, **pos)
 
     def inject_key(self, name: str, frames: int = 1) -> dict:
         """只注入一次按键，**不推进帧**。

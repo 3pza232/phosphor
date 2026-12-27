@@ -450,6 +450,31 @@ void AgentController::execute(const ControlCommand& command, ControlChannel& cha
         return;
     }
 
+    // 绝对位置沿用内容格坐标，相对位移和滚轮由下一帧消费。不移动系统光标。
+    if (name == "input.mouse") {
+        if (args.has("x") != args.has("y")) {
+            channel.reply_error(command.id, "x and y must be supplied together");
+            return;
+        }
+        for (const char* key : {"x", "y", "dx", "dy", "wheel"}) {
+            if (args.has(key) && (!args.is_number(key) || !std::isfinite(args.number(key)))) {
+                channel.reply_error(command.id, "expected finite mouse coordinates");
+                return;
+            }
+        }
+        auto& p = services.input()->pointer;
+        if (args.has("x")) {
+            p.x = args.number("x");
+            p.y = args.number("y");
+            p.inside = p.x >= 0 && p.x < kContentW && p.y >= 0 && p.y < kContentH;
+        }
+        p.dx += args.number("dx");
+        p.dy += args.number("dy");
+        p.wheel += args.number("wheel");
+        channel.reply(command.id, "");
+        return;
+    }
+
     // 注入文本：与玩家敲键盘等价（UTF-8，可含多字节字符）。文本只在下一逻辑帧可见
     if (name == "input.text") {
         services.input()->push_text(args.str("text"));

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <set>
+#include <tuple>
 #include <utility>
 
 namespace phos {
@@ -115,7 +116,13 @@ bool save_value_from_lua(const sol::object& value, json::Value& out, int depth,
 sol::object save_value_to_lua(lua_State* state, const json::Value& value) {
     switch (value.kind) {
         case json::Value::Kind::text: return sol::make_object(state, value.text);
-        case json::Value::Kind::number: return sol::make_object(state, value.number);
+        case json::Value::Kind::number: {
+            // JSON 共用 double 存储。只在安全整数范围内恢复 Lua 整数，避免截断小数。
+            const double n = value.number;
+            if (std::abs(n) < 0x1p53 && std::trunc(n) == n)
+                return sol::make_object(state, static_cast<lua_Integer>(n));
+            return sol::make_object(state, n);
+        }
         case json::Value::Kind::boolean: return sol::make_object(state, value.boolean);
         case json::Value::Kind::array: {
             sol::table table = sol::state_view(state).create_table();
@@ -139,6 +146,19 @@ void register_save_api(sol::state& lua, HostContext& host) {
     sol::table phos = lua["phos"];
     // --- phos.save（需 manifest 声明 save = true） ---
     sol::table save = phos.create_named("save");
+    save["status"] = [&host, &lua]() {
+        const auto* store = host.save;
+        return lua.create_table_with("available", store != nullptr, "writable", store && store->writable(),
+                                     "entries", store ? store->size() : 0, "limit", SaveStore::kMaxEntries,
+                                     "value_limit", SaveStore::kMaxValueLength);
+    };
+    save["measure"] = [](const sol::object& value) {
+        json::Value stored;
+        std::set<const void*> path;
+        const bool ok = save_value_from_lua(value, stored, kMaxSaveDepth, path);
+        const auto bytes = ok ? static_cast<lua_Integer>(save_text(stored).size()) : -1;
+        return std::make_tuple(bytes, SaveStore::kMaxValueLength);
+    };
     save["available"] = [&host]() { return host.save != nullptr; };
     // 值可以是文本/数字/布尔，也可以是表：连续 1..n 整数键 = 数组，其余 = 对象
     // （键转字符串），嵌套深度 ≤ 8。函数/userdata/环等存不下的值返回 false——

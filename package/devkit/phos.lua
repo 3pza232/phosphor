@@ -175,6 +175,7 @@ function phos.screen.pixels() end
 ---@class phos.Canvas
 ---@field width integer
 ---@field height integer
+---@field mouse fun(self: phos.Canvas): number, number, boolean API 14，画布坐标 x、y 和是否在内容区内
 ---@field clear fun(self: phos.Canvas, color?: phos.Color, opacity?: number) 重置深度，缺省清成透明
 ---@field get fun(self: phos.Canvas, x: integer, y: integer): phos.Color, number 颜色与不透明度
 ---@field plot fun(self: phos.Canvas, x: integer, y: integer, color: phos.Color, opacity?: number)
@@ -1165,6 +1166,16 @@ phos.save = {}
 
 ---@return boolean
 function phos.save.available() end
+
+---API 14。当前槽位的可写状态和容量，不能预测磁盘写入是否成功。
+---@return {available:boolean,writable:boolean,entries:integer,limit:integer,value_limit:integer}
+function phos.save.status() end
+
+---API 14。按实际写入规则测量单值，不写盘。
+---@param value any
+---@return integer bytes 无法序列化时为 -1
+---@return integer limit 单值字节上限
+function phos.save.measure(value) end
 
 ---@param key string 长度 ≤64
 ---@param value string|number|boolean|table 文本长度 ≤4096；数字/布尔按原类型取回

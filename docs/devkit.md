@@ -1,6 +1,6 @@
 # 做一张卡带
 
-发行包自带模板、示例、接口注解和建卡命令。仓库还提供 Python 验证工具。
+发行包自带模板、示例、接口注解和 Python 控制客户端。使用解压后的主机可直接从[发行包开发](#发行包开发)开始。
 
 ## 在源码仓库开发
 
@@ -17,7 +17,7 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 截图与日志放在 `build/tests-out/cart-verify/<id>/`。按键和 `debug.mode` 断言按玩法选填。
 保存源码后重新构建可同步到卡带架。发行包用户可直接使用下面的命令。
 
-## 一分钟版
+## 发行包开发
 
 ```bash
 phosphor --new mygame --id mygame --name "My Game" --author "你"   # 只给名字：建到 carts/ 下
@@ -27,6 +27,29 @@ phosphor --check-cart carts/mygame                 # 不运行它，先静态检
 ```
 
 新卡带内置接收信号的短局范例。右移一次再按 A 可接到第一枚信号。Start 暂停，结束后按 A 重开。
+
+## 发行包调试
+
+在 `phosphor.exe` 所在目录将下面的代码保存为 `check.py`，用 Python 3.10 或更高版本执行 `python check.py`。控制客户端只依赖标准库，默认创建临时配置、存档和最近记录。改成自己的卡带时一并调整按键和断言。
+
+```python
+from devkit.phos import Host
+
+with Host(cart="carts/bumble", extra=("--seed", "1")) as host:
+    host.step(35)
+    for _ in range(3):
+        host.key("a")
+    assert host.state()["debug"]["mode"] == "aim"
+    host.mouse(42, 23.5)  # 内容区格坐标
+    host.key("mouse1")
+    host.step(100)
+    state = host.state()
+    assert state["debug"]["mode"] == "win"
+    print(state["cart"]["lua_mem_kb"], state["cart"]["draw_ms"])
+    host.send("screenshot", path="tests-out/bumble-win.png")
+```
+
+`Host` 负责启动和关闭主机、接收握手与跳过异步事件。用 `host.send` 调用[控制通道](agent-interface.md)的其他命令。将 `cart` 改成打包后的 `.phos` 路径可重复验证。模板和《蜂球》分别展示短局和多槽续玩，后者的 `journal.lua` 演示存档校验与批量提交。
 
 ## 从零做一张卡带
 
@@ -367,9 +390,10 @@ phosphor --cart carts/mygame --headless --frames 300 --seed 42 --dump-screen
 
 ```bash
 phosphor --cart carts/mygame --headless --frames 120 --screenshot shots/f120.png
-# 尺寸 = 整机网格 × 字号：截图含外壳；默认皮肤 84x51 格（内容区 80x45 + 外壳）→ 1344x816。
-# 随主题（skin）几何与字号设置变化
+# 截图包含机壳。用 state.query.viewport 定位内容区，避免假设固定分辨率。
 ```
+
+使用 Pillow 时可用 `devkit.phos.screen_crop(image, state["viewport"])` 裁切。画布资源由 `phos.gfx.resources()` 返回，卡带可通过 `phos.observe` 暴露统计，示例见蜂球的 `debug.graphics`。
 
 文本画面 `screen.read` / `--dump-screen` 是零误差的，
 PNG 用于"给人看"与像素级回归。

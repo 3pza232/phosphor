@@ -35,7 +35,7 @@ CI 和 release_check 使用无头门禁。本地可在 build/ 执行 `python ../
     python tools/package_release.py --out dist/x.zip --force  # 换输出路径 / 覆盖同名 zip
 
 - 收：`phosphor.exe`、构建目录根的 `*.dll`（如有）、`carts/ theme/ devkit/ mods/ docs/`。
-- 不收：`tests/`、`saves/`、`config.json`、`recent.txt`、日志/临时物、`*.a`、CMake 产物、开发脚本——白名单收集天然排除，写完 zip 还会再核对一遍。
+- 不收：`tests/`、`saves/`、`config.json`、`recent.txt`、日志/临时物、`*.a`、CMake 产物、仓库构建脚本。控制客户端 `tools/phos.py` 以 `devkit/phos.py` 交付。白名单收集天然排除，写完 zip 还会再核对一遍。
 - zip 根含 `README.txt`（玩法与包内容）与 `MANIFEST.txt`（逐文件字节数 + SHA-256）；脚本打印 zip 总大小与 SHA-256。
 - 版本默认读 `src/core/version.hpp`，并跑 `phosphor.exe --version` 对表；不一致直接失败（避免发出旧构建）。
 - 同名 zip 已存在时拒绝覆盖，`--force` 才覆盖。

@@ -10,7 +10,7 @@
   - 根：`phosphor.exe`、`*.dll`（MinGW 静态链接时没有）
   - 目录：`carts/` `theme/` `devkit/` `mods/` `docs/`
 于是 `tests/`、`saves/`、`config.json`、`recent.txt`、日志/临时物、`*.a`、CMake 产物、
-开发脚本天然进不了包；写完 zip 后还会再核对一遍，确认没有这些名字混进来。
+仓库构建脚本不进包。控制客户端 tools/phos.py 随 devkit/ 交付。写完 zip 后还会再核对一遍，确认没有这些名字混进来。
 
 版本默认读 `src/core/version.hpp` 的 `kVersion`，并运行 `phosphor.exe --version` 对表；
 两者不一致直接失败——发出去的包不能和构建产物对不上。
@@ -136,6 +136,10 @@ def collect(build: Path) -> list[tuple[Path, str]]:
             if not path.is_file() or sha256_of(path) != sha256_of(source):
                 raise PackageError(f"运行副本缺失或与源码不同：{display(path)}。请比对改动并重建。")
             items.append((path, f"{name}/{rel.as_posix()}"))
+    client = build / "devkit/phos.py"
+    if not client.is_file() or sha256_of(client) != sha256_of(HERE / "phos.py"):
+        raise PackageError("devkit/phos.py 缺失或与控制客户端不同，请重新构建。")
+    items.append((client, "devkit/phos.py"))
     return sorted(items, key=lambda item: item[1])
 
 
@@ -166,7 +170,7 @@ def readme_text(version: str, count: int, total: int) -> str:
         "内容",
         "  carts/    出厂卡带（卡带架扫描这里）",
         "  theme/    内容包：cabinet / skin / palette / boot / shelf / sound / font / icon",
-        "  devkit/   卡带模板、示例与 phos.lua 注解",
+        "  devkit/   卡带模板、示例、phos.lua 注解和 Python 控制客户端",
         "  mods/     覆盖层 Mod",
         "  docs/     玩家手册 / 卡带作者手册 / API 参考 / 格式与内容包",
         "",
@@ -176,7 +180,7 @@ def readme_text(version: str, count: int, total: int) -> str:
         "  校验：MANIFEST.txt 逐文件给出字节数与 SHA-256，可用它核对解压结果。",
         "",
         "不含",
-        "  测试程序、开发脚本、个人存档和设置。首次运行时自动建立所需目录。",
+        "  测试程序、仓库构建脚本、个人存档和设置。首次运行时自动建立所需目录。",
         "",
     ])
 
@@ -233,7 +237,7 @@ def main() -> int:
     items = collect(build)
     dlls = sum(1 for _, arcname in items if arcname.endswith(".dll"))
     print(f"  ok   收集 {len(items)} 个文件（{dlls} 个 dll）")
-    print(f"       排除 {' '.join(EXCLUDED)}，以及日志/临时物/*.a/CMake 产物/开发脚本（白名单收集）")
+    print(f"       排除 {' '.join(EXCLUDED)}，以及日志/临时物/*.a/CMake 产物/仓库构建脚本（白名单收集）")
 
     manifest, total = manifest_text(version, items)
     print(f"  ok   清单 MANIFEST.txt：{len(items)} 条 SHA-256")

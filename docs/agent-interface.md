@@ -9,6 +9,8 @@
 
 ---
 
+发行包提供 `devkit/phos.py`，用法见[发行包调试](devkit.md#发行包调试)。本文提到的 `tools/` 脚本仅在源码仓库内提供。
+
 ## 一、设计原则
 
 1. **文本进，文本/JSON 出**：所有接口面向无头环境，可被任意语言调用
@@ -33,7 +35,7 @@ phosphor [选项]
   --dump-screen          退出时把屏幕网格以文本打印到 stdout
   --dump-every <N>       每 N 帧打印一次屏幕（流式观察）
   --screenshot <path>    退出时把画面写成 PNG（CPU 光栅化，无头同样可用）
-  --save-dir <dir>       卡带存档的落点（默认 saves/；机台配置 config.json 固定挨着 exe）
+  --save-dir <dir>       卡带存档目录（默认 saves/），配置由 --config 单独指定
   --config <file>        机台配置路径（默认 config.json；测试据此把实测配置与用户设置隔离）
   --recent <file>        「最近打开」记录路径（默认 recent.txt；测试据此让卡带架顺序可复现）
   --root <dir>           内容根（默认 exe 所在目录；从桌面/快捷方式启动也能找到 carts/theme）
@@ -128,6 +130,7 @@ phosphor --pack carts/snake --json
 | `frame.read` | `path?` | 读回**当前帧缓冲的真实像素**（`glReadPixels`，含着色器与逐层叠画）——与 CPU 的 `screenshot` 互补，是 GL 渲染路唯一的像素出口。**仅窗口路径可用**（无头报错）。返回 `width`/`height`/`lit_ratio`（亮像素占比）/`mean_luma`；带 `path` 时另写一张 PNG（行序翻转成与 `screenshot` 同向，可直接对照）。`tools/gl_smoke.py` 用它核对"不是全黑""同格两笔""半格""逐层叠画" |
 | `carts.scan` | — | 扫描 `carts/` 目录，返回卡带列表（含 `error`） |
 | `input.inject` | `key`, `down`(bool)，可选 `frames` | 注入虚拟键（可用键名见 [api-reference.md](api-reference.md) 的「phos.input」一节）；`frames` 表示按住 N 个逻辑帧后自动释放。命令本身**立即回包**，实时与单步模式下都一样。`key` 也可为主机保留键 `escape`（见下节） |
+| `input.mouse` | `x,y` 成对可选，`dx,dy,wheel` 各自可选 | 自由光标位置使用内容区格坐标，左上角为 (0,0)，范围外 `inside=false`。相对位移和滚轮在同帧累加，下一帧清零。位置不会推导位移。按钮用 `input.inject`。不推进帧，也不移动系统光标。窗口轮询会重新采样真实位置，自动化建议无头运行。 |
 | `input.text` | `text` | 注入一段文本（UTF-8，可含中文），与玩家敲键盘等价。**只在下一逻辑帧可见**（文本是按帧的，下一帧自动清空） |
 | `input.clear` | — | 释放全部注入按键 |
 | `time.step` | `frames`(默认 1) | 进入单步模式并推进 N 个逻辑帧，**推进完毕后**才回包（确定性同步点）。窗口模式下同样精确：推进只由本命令驱动，与显示器刷新节奏无关 |

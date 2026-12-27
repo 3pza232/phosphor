@@ -3,6 +3,7 @@
 #include "api/ui_options.hpp"
 #include "api/raster_store.hpp"
 #include "api/raster_options.hpp"
+#include "core/input.hpp"
 #include "core/raster.hpp"
 #include "core/geometry.hpp"
 #include "core/text.hpp"
@@ -82,6 +83,11 @@ void register_graphics_api(sol::state& lua, HostContext& host) {
     auto canvas = lua.new_usertype<Raster>("phos.Canvas", sol::no_constructor);
     canvas["width"] = sol::readonly_property(&Raster::width);
     canvas["height"] = sol::readonly_property(&Raster::height);
+    canvas["mouse"] = [&host](const Raster& r) {
+        const auto& p = host.input->pointer;
+        return std::make_tuple(p.x * r.width() / host.content_w,
+                               p.y * r.height() / host.content_h, p.inside);
+    };
     canvas["clear"] = [](Raster& r, sol::optional<Color> c, sol::optional<double> opacity) {
         r.clear(c ? Pixel::from(*c, alpha(opacity)) : Pixel{});
     };

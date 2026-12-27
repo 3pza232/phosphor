@@ -92,6 +92,7 @@ HEADLESS_GATES = [
     ("arcade", "五张街机卡带的输入与重开", partial(run_script, "arcade_smoke.py")),
     ("tidepost", "潮汐邮差：全海图领航、撤销与跳关存档", partial(run_script, "tidepost_smoke.py")),
     ("ashbound", "海岛铁匠：战斗、锻造、覆盖与清档", partial(run_script, "ashbound_smoke.py")),
+    ("bumble", "蜂球：鼠标、清台、存档与独立卡带", partial(run_script, "bumble_smoke.py")),
     ("leviathan", "终末灾兽：鼠标、进化、通关与纪录", partial(run_script, "leviathan_smoke.py")),
     ("flagship", "五张重点卡带的救援结局、战术和续玩", partial(run_script, "flagship_smoke.py")),
     ("template", "新建卡带、试玩、暂停、重开与打包",

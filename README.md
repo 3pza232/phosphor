@@ -13,6 +13,7 @@
 |---|---|
 | 形态 | 绿色免安装，解压完整发行包后运行 `phosphor.exe` |
 | 画面 | `80×45` 字符网格、透明半格精灵、独立 RGBA 画布与图层，可叠加显像管后处理（扫描线、孔径格栅、辉光、色调） |
+| 开发与测试 | API 14 支持画布鼠标坐标和存档容量查询。发行包内置 [Python 控制客户端](docs/devkit.md#发行包调试)，示例使用《蜂球》 |
 | 鼠标 | [API 13](docs/api-reference.md#phosinput) 支持五键、滚轮、内容坐标和相对移动。卡带可按场景捕获与释放光标 |
 | 透视绘制 | [API 12](docs/api-reference.md#api-12-透视相机与网格) 提供相机、模型变换、视锥裁剪、贴图、距离雾与深度拾取。第三人称示例见 [终末灾兽](package/carts/leviathan/) |
 | 卡带 | 启动时扫描 `carts/` 下的卡带目录和 `.phos` 文件。Lua 脚本在沙箱中运行，不能直接访问文件系统，网络通信使用 `phos.net` |
@@ -137,7 +138,7 @@ cmake --preset debug            # .cache/build/debug/：Debug + 测试目标（a
 |---|---|
 | 玩：启动、操作、设置、存档与磁带码 | [`docs/playing.md`](docs/playing.md) |
 | 版本变化（1.0.1 起） | [CHANGELOG.md](CHANGELOG.md) |
-| 做卡带：一分钟版上手 + 踩坑清单 | [`docs/devkit.md`](docs/devkit.md) |
+| 制作卡带、发行包调试与常见问题 | [`docs/devkit.md`](docs/devkit.md) |
 | 查 API：每个 `phos.*` 调用 | [`docs/api-reference.md`](docs/api-reference.md) |
 | manifest 字段、生命周期、沙箱 | [`docs/cart-format.md`](docs/cart-format.md) |
 | 主题 / 皮肤 / 启动动画 / 音效 / 字体 / Mod | [`docs/content-packs.md`](docs/content-packs.md) |

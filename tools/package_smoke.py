@@ -49,7 +49,9 @@ def main():
             local.unlink()
             sync()
             assert local.read_bytes() == b"new version"
-            assert "carts/obsolete" not in dict(release.collect(build)).values()
+            files = dict(release.collect(build)).values()
+            assert "carts/obsolete" not in files
+            assert "devkit/phos.py" in files
         finally:
             release.REPO = old
     print("package sync OK")

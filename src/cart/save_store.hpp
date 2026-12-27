@@ -34,6 +34,7 @@ public:
     /// 带类型的值（卡带写数字/布尔/表后原样取回）
     std::optional<Value> get_value(const std::string& key) const;
     size_t size() const { return data_.size(); }
+    bool writable() const { return writable_; }
     /// 写入并落盘；返回是否真的写进磁盘（键值越界、非法值、只读、I/O 失败都返回 false）
     bool set(const std::string& key, const Value& value);
     bool set(const std::string& key, const std::string& value) {

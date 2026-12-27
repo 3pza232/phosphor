@@ -69,5 +69,6 @@ view.lua 绘制游戏画面，panel.lua 绘制侧栏。
   docs/cart-format.md        manifest 字段、生命周期、沙箱
   docs/agent-interface.md    命令行与控制通道协议
   docs/devkit.md             上手流程、模板文件、踩坑清单
-  carts/snake/               一个多文件的完整例子（6 个文件）
+  devkit/phos.py             发行版 Python 控制客户端，示例见 docs/devkit.md
+  carts/bumble/              多槽存档、鼠标瞄准和像素球台
   devkit/examples/           示例目录，含 prism（API 10 投影）和 relay（API 11 卷轴、动画与光效）
