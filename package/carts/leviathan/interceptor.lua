@@ -40,7 +40,7 @@ function Interceptor.step(g, dt)
       g.intercept = 1.3
       if shot then b.arc = { x = jet.x, y = jet.y, z = jet.z } end
     elseif g.hurt <= 0 then
-      g.hp = math.max(0, g.hp - 28)
+      g.hp = math.max(0, g.hp - 21)
       g.hurt, g.shake = 0.5, 0.3
       g.events.hurt = true
     end
@@ -48,7 +48,7 @@ function Interceptor.step(g, dt)
   elseif jet.t > 3 then
     g.jet = nil
   end
-  if not g.jet then g.scramble = g.stage == 3 and 2 or 3.5 end
+  if not g.jet then g.scramble = g.stage % 3 == 0 and 3 or 3.5 end
   if shot or caught then return jet end
 end
 

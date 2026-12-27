@@ -1,14 +1,14 @@
 return {
   id = "leviathan",
-  name = { zh = "怪兽上岸", en = "LANDFALL" },
+  name = { zh = "终末灾兽", en = "CATACLYSM" },
   entry = "main.lua",
   author = "PHOSPHOR",
-  version = "1.0.0",
-  phos_api = 12,
+  version = "2.0.0",
+  phos_api = 13,
   save = true,
   desc = {
-    zh = "小怪兽不见了。撞开沿街的楼房，去港口找它。",
-    en = "Your calf is missing. Smash through the waterfront to find it.",
+    zh = "选择进化路线，突破装甲部队的防线，拆掉六个街区的防御塔。",
+    en = "Evolve, break through the army and level six districts.",
   },
   colors = {
     black = { 13, 20, 34 },

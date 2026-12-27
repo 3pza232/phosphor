@@ -1,4 +1,4 @@
-"""Drive LANDFALL through all three districts using only controller input."""
+"""Drive CATACLYSM through the first three districts using key and button input."""
 
 import math
 from pathlib import Path
@@ -26,77 +26,70 @@ def campaign(h):
     h.step(35)
     assert state()["mode"] == "title"
     shot("title")
-    h.key("a")
-    shot("play")
-    hold(135, "up", "a")
-    s = state()
-    assert s["ruins"] >= 2 and s["power"] >= 60 and s["z"] > -30, s
+    h.key("down")
+    h.key("down")
     h.key("start")
+    shot("tree")
+    h.key("right")
+    h.key("start")
+    assert state()["points"] == 2 and state()["tier"] == 1
+    h.key("b")
+    h.key("start")
+    assert state()["capture"]
+    hold(8, "a")
+    assert state()["x"] < 0
+    hold(8, "d")
+    h.key("escape")
     frozen = state()
-    hold(10, "up")
-    assert state()["paused"] and state()["time"] == frozen["time"]
-    h.key("start")
-    h.key("z")
-    assert state()["target"]["hp"] < s["target"]["hp"]
-    shot("beam")
-    h.key("x")
-    assert state()["cool"] > 0
-    shot("rush")
-    saw_jet = saw_core = False
-    for _ in range(160):
-        s = state()
-        if s["mode"] == "won":
-            break
-        if s["mode"] == "clear":
-            h.step(75)
-            continue
-        if s["mode"] == "evolve":
-            shot(f"evolve{s['stage']}")
-            if s["stage"] == 1:
-                h.key("right")
-                assert state()["choice"] == 2
-            h.key("a")
-            next_scene = state()
-            assert next_scene["damage"] > 1 and next_scene["stage"] == s["stage"] + 1
-            if s["stage"] == 2:
-                assert next_scene["max"] == 140
-            shot(f"city{next_scene['stage']}")
-            continue
-        assert s["mode"] == "play", s
-        t = s["target"]
-        if t["kind"] == "heart" and not saw_core:
-            assert s["remaining"] == 1
-            saw_core = True
-            shot("core")
-        if s.get("jet") and not saw_jet:
-            saw_jet = True
-            shot("interceptor")
-        bearing = math.atan2(t["x"] - s["x"], t["z"] - s["z"])
-        aligned = math.cos(bearing - s["yaw"]) > .985
-        if aligned and t["distance"] < 63 and s["power"] >= 60:
-            h.key("z")
-        elif aligned and t["distance"] > 13 and s["cool"] == 0:
-            h.key("x")
-        hold(20, "up", "c", "a")
-    s = state()
-    assert s["mode"] == "won" and saw_core and saw_jet, s
-    assert s["best"] == s["score"] > 0, s
-    shot("won")
-    print("Campaign complete", s)
-    h.key("a")
-    assert state()["stage"] == 1 and state()["score"] == 0
+    shot("pause")
+    hold(10, "w")
+    assert state()["paused"] and not state()["capture"] and state()["time"] == frozen["time"]
+    h.key("escape")
+    assert state()["capture"]
+    hold(100, "w", "mouse1")
+    assert state()["power"] >= state()["cost"] and state()["ruins"] > 0
+    h.key("mouse2")
+    shot("quake")
+    for sector in range(1, 4):
+        assert state()["stage"] == sector
+        for _ in range(125):
+            s = state()
+            if s["mode"] == "won":
+                break
+            if s["mode"] == "clear":
+                h.step(70)
+                continue
+            assert s["mode"] == "play", s
+            t = s["target"]
+            bearing = math.atan2(t["x"] - s["x"], t["z"] - s["z"])
+            if math.cos(bearing - s["yaw"]) > .99:
+                if t["distance"] <= 15 and s["power"] >= s["cost"]:
+                    h.key("mouse2")
+                elif t["distance"] > 15 and s["cool"] == 0:
+                    h.key("space")
+            hold(15, "w", "c", "mouse1")
+        assert state()["mode"] == "won" and not state()["capture"], state()
+        shot(f"won{sector}")
+        if sector < 3:
+            h.key("start")
+    end = state()
     h.send("cart.reload")
     h.step(35)
-    assert state()["best"] == s["best"]
-    h.key("a")
-    for _ in range(10):
+    assert state()["unlocked"] == 4 and state()["best"] == end["best"] > 0
+    assert state()["tier"] == 1 and state()["points"] == end["points"]
+    h.key("down")
+    h.key("start")
+    shot("districts")
+    h.key("start")
+    h.key("start")
+    for _ in range(18):
         h.step(120)
         if state()["mode"] == "lost":
             break
-    assert state()["mode"] == "lost", state()
+    assert state()["mode"] == "lost" and not state()["capture"], state()
     shot("lost")
-    h.key("a")
-    assert state()["mode"] == "play" and state()["hp"] == 100
+    h.key("start")
+    assert state()["mode"] == "play" and state()["hp"] == 163
 
 
 if __name__ == "__main__":
@@ -106,4 +99,4 @@ if __name__ == "__main__":
         extra=("--seed", "1", "--save-dir", tmp, "--recent", str(Path(tmp) / "recent.txt")),
     ) as host:
         campaign(host)
-    print("LANDFALL OK")
+    print("CATACLYSM OK")

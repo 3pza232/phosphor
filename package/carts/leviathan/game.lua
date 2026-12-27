@@ -1,6 +1,7 @@
 local City = require("city")
 local Interceptor = require("interceptor")
-local Game = { cost = 60, range = 65, radius = 7 }
+local Army, Combat, E = require("army"), require("combat"), require("evolution")
+local Game = { range = 65, radius = 7 }
 local sin, cos, min, max, sqrt = math.sin, math.cos, math.min, math.max, math.sqrt
 local function distance(a, b) return sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) end
 
@@ -13,13 +14,15 @@ local function enter(g, stage, random)
   g.salvo, g.nextStrike = 0, 3.5
   g.swing, g.dash, g.cool, g.hurt, g.shake, g.chain, g.combo, g.comboTime = 0, 0, 0, 0, 0, 0, 0, 0
   g.jet, g.scramble, g.beam, g.intercept = nil, 2.5, nil, 0
-  g.choice = 1
+  g.fx, g.fields, g.pitch, g.cast, g.chainTime = {}, {}, 0, 0, 0
+  Army.deploy(g)
 end
 
-function Game.new(random)
-  local g = { hp = 100, max = 100, power = 20, score = 0, damage = 1, ruins = 0, bestCombo = 0 }
-  enter(g, 1, random)
-  g.mode = "title"
+function Game.new(random, profile, stage, siege)
+  local g = { siege = siege or false, power = 20, score = 0, ruins = 0 }
+  E.apply(g, profile or E.load())
+  enter(g, stage or 1, random)
+  if not stage then g.mode = "title" end
   return g
 end
 
@@ -29,6 +32,14 @@ function Game.nearest(g)
     local d = distance(g, b)
     if b.hp > 0 and not b.shield and d < dist then
       target, dist = b, d
+    end
+  end
+  if not target and g.siege then
+    for _, u in ipairs(g.units) do
+      local d = distance(g, u)
+      if u.hp > 0 and d < dist then
+        target, dist = u, d
+      end
     end
   end
   return target, dist
@@ -51,23 +62,32 @@ local function burst(g, b)
   end
 end
 
-local function hit(g, b, power, fromBeam)
+local function hit(g, b, power, skill)
   if b.hp <= 0 or b.shield then return end
   b.hp = max(0, b.hp - power * g.damage)
   b.flash = 0.12
   g.events.hit = true
   g.shake = max(g.shake, 0.09)
-  if not fromBeam then g.power = min(100, g.power + 4) end
+  if not skill then g.power = min(100, g.power + 4 + 2 * g.rank[5]) end
+  if g.form.id == "blade" and not skill and b.unit then g.hp = min(g.max, g.hp + 1 + g.rank[9]) end
   if b.hp > 0 then return end
+  if b.unit then
+    g.hp = min(g.max, g.hp + g.rank[10])
+    g.kills = g.kills + 1
+    g.score = g.score + (b.kind == "hero" and 2500 or 150)
+    g.power = min(100, g.power + (skill and 2 or 6))
+    g.events.crash = true
+    burst(g, b)
+    return
+  end
   g.events.crash = true
   g.shake = 0.28
   g.ruins = g.ruins + 1
   g.combo = g.combo + 1
   g.comboTime = 4
-  g.bestCombo = max(g.bestCombo, g.combo)
   g.score = g.score + min(5, g.combo) * (b.kind == "block" and 100 or 500)
-  g.power = min(100, g.power + (fromBeam and 6 or 16))
-  g.hp = min(g.max, g.hp + 3)
+  g.power = min(100, g.power + (skill and 2 or 16))
+  g.hp = min(g.max, g.hp + (g.siege and 1 or 2))
   b.fall = 1
   burst(g, b)
   if b.kind == "block" then return end
@@ -79,31 +99,6 @@ local function hit(g, b, power, fromBeam)
   end
 end
 
-local function attack(g, input)
-  if input.beam and g.power >= Game.cost and not g.beam then
-    g.power = g.power - Game.cost
-    g.beam = { x = g.x, z = g.z, yaw = g.yaw, life = 0.42 }
-    g.events.beam = true
-    local sx, sz = sin(g.yaw), cos(g.yaw)
-    for _, b in ipairs(g.buildings) do
-      local x, z = b.x - g.x, b.z - g.z
-      local d = x * sx + z * sz
-      if d > 0 and d < Game.range and math.abs(x * sz - z * sx) < b.w / 2 + 2 then hit(g, b, 110, true) end
-    end
-  end
-  if input.claw and g.swing <= 0 then
-    g.chain = g.chain % 3 + 1
-    g.swing = 0.44
-    g.events.claw = true
-    for _, b in ipairs(g.buildings) do
-      local forward = (b.x - g.x) * sin(g.yaw) + (b.z - g.z) * cos(g.yaw)
-      if distance(g, b) < b.w * 0.5 + 6 and (forward > 0 or g.chain == 3) then
-        hit(g, b, g.chain == 3 and 85 or 48)
-      end
-    end
-  end
-end
-
 local function move(g, dt, input)
   local target = Game.nearest(g)
   if input.lock and target then
@@ -111,22 +106,25 @@ local function move(g, dt, input)
     local rate = dt * 5
     g.yaw = g.yaw + max(-rate, min(rate, math.atan(sin(angle), cos(angle))))
   else
-    g.yaw = g.yaw + input.turn * dt * 2.1
+    g.yaw = g.yaw + input.turn * dt * 2.1 + (input.look or 0)
   end
-  if input.rush and g.cool <= 0 then
-    g.dash, g.cool = 0.45, 2.4
-    g.events.rush = true
-  end
-  local speed = g.dash > 0 and 39 or input.forward * 12
+  if input.rush and g.cool <= 0 then Combat.dash(g) end
+  g.pitch = min(3.2, max(-3.2, g.pitch + (input.pitch or 0)))
+  local side = input.side or 0
+  local speed = 12 * (1 + g.rank[4] * 0.05) / max(1, sqrt(input.forward ^ 2 + side ^ 2))
+  side = g.dash > 0 and 0 or side * speed
+  speed = g.dash > 0 and (g.form.id == "arc" and 118 or 39) or input.forward * speed
   local function bound(x) return min(City.limit, max(-City.limit, x)) end
-  local x, z = bound(g.x + sin(g.yaw) * speed * dt), bound(g.z + cos(g.yaw) * speed * dt)
+  local x, z =
+    bound(g.x + (sin(g.yaw) * speed + cos(g.yaw) * side) * dt),
+    bound(g.z + (cos(g.yaw) * speed - sin(g.yaw) * side) * dt)
   for _, b in ipairs(g.buildings) do
     if b.hp > 0 then
       local r = b.w / 2 + 1.8
       local dx, dz = x - b.x, z - b.z
       if math.abs(dx) < r and math.abs(dz) < r then
         if g.dash > 0 then
-          hit(g, b, 100)
+          Combat.ram(g, b, hit)
           if b.hp > 0 then g.dash = 0 end
         end
         if b.hp > 0 then
@@ -148,9 +146,9 @@ end
 local function bombard(g, dt)
   g.nextStrike = g.nextStrike - dt
   if g.nextStrike <= 0 then
-    local boss = g.stage == 3 and g.remaining == 1
+    local boss = g.remaining == 1 and g.targets[#g.targets].kind == "heart"
     g.salvo = g.salvo + 1
-    g.nextStrike = boss and 1.55 or 3.6 - g.stage * 0.52
+    g.nextStrike = boss and 1.55 or g.siege and 2.6 - g.stage * 0.13 or 4.1 - g.stage * 0.24
     local function mark(dx, dz) g.strikes[#g.strikes + 1] = { x = g.x + dx, z = g.z + dz, t = 1.55 } end
     mark(0, 0)
     -- 双塔开始封锁前路。核心暴露后同时覆盖后方，鼓励侧转或冲撞突围。
@@ -167,8 +165,8 @@ local function bombard(g, dt)
       s.fired = true
       g.events.blast = true
       if distance(s, g) < Game.radius and g.dash <= 0 and g.hurt <= 0 then
-        g.hp = max(0, g.hp - 17 - g.stage * 3)
-        g.hurt, g.shake = 0.5, 0.32
+        g.hp = max(0, g.hp - 17 - min(g.stage, 3) * 3)
+        g.hurt, g.shake = 0.62, 0.32
         g.events.hurt = true
       end
     elseif s.t < -0.48 then
@@ -178,9 +176,20 @@ local function bombard(g, dt)
 end
 
 local function animate(g, dt)
-  for _, name in ipairs({ "swing", "cool", "dash", "hurt", "shake", "comboTime", "intercept" }) do
+  for _, name in ipairs({
+    "swing",
+    "cool",
+    "dash",
+    "hurt",
+    "shake",
+    "comboTime",
+    "intercept",
+    "cast",
+    "chainTime",
+  }) do
     g[name] = max(0, g[name] - dt)
   end
+  if g.chainTime == 0 then g.chain = 0 end
   if g.comboTime == 0 then g.combo = 0 end
   if g.beam then
     g.beam.life = g.beam.life - dt
@@ -198,46 +207,26 @@ local function animate(g, dt)
   end
 end
 
-function Game.step(g, dt, input, random)
+function Game.step(g, dt, input)
   g.events = {}
-  if g.mode == "title" then
-    g.time = g.time + dt
-    if input.accept then
-      g.mode, g.time, g.events.wake = "play", 0, true
-    end
-    return
-  end
-  if g.mode == "evolve" then
-    if input.select then g.choice = 3 - g.choice end
-    if input.accept then
-      if g.choice == 1 then
-        g.max = g.max + 40
-        g.hp = g.hp + 40
-      else
-        g.damage = g.damage + 0.45
-      end
-      g.hp = min(g.max, g.hp + 25)
-      enter(g, g.stage + 1, random)
-      g.events.wake = true
-    end
-    return
-  end
   if g.mode ~= "play" and g.mode ~= "clear" then return end
   g.time = g.time + dt
   animate(g, dt)
   if g.mode == "clear" then
     if g.time >= g.finish then
-      g.mode = g.stage == 3 and "won" or "evolve"
+      g.mode = "won"
       g.events.finish = true
     end
     return
   end
   move(g, dt, input)
-  attack(g, input)
-  if g.remaining == 0 then
+  Combat.step(g, dt, input, hit)
+  local secured = not g.siege or Army.secured(g, dt)
+  if g.remaining == 0 and secured then
     g.mode, g.finish = "clear", g.time + 1.15
     g.strikes, g.jet = {}, nil
   else
+    Army.step(g, dt)
     bombard(g, dt)
     local wreck = Interceptor.step(g, dt)
     if wreck then burst(g, { x = wreck.x, z = wreck.z, h = wreck.y }) end

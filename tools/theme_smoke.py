@@ -9,7 +9,7 @@ from PIL import Image, ImageChops
 from phos import DEFAULT_CONFIG, Host, screen_crop
 
 OUT = Path("tests-out/theme")
-GAMES = {"leviathan": ["a", "x"], "ballbattle": ["space"], "crawl": ["c", "z"], "worms": ["up", "start", "c"],
+GAMES = {"leviathan": ["start", "space"], "ballbattle": ["space"], "crawl": ["c", "z"], "worms": ["up", "start", "c"],
          "towerdef": ["a", "space", "y"], "beyond-horizon": ["a"],
          "ashbound": ["a", "a"], "bricks": ["a"], "chomp": ["a"],
          "life": ["start", "x"], "runner": ["a"], "snake": ["up"],

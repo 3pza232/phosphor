@@ -11,6 +11,9 @@ local skies = {
   { top = C.rgb(111, 77, 125), bottom = coral, haze = C.rgb(228, 132, 112) },
   { top = C.rgb(33, 34, 69), bottom = C.rgb(166, 105, 152), haze = C.rgb(128, 103, 157) },
   { top = C.rgb(11, 23, 45), bottom = C.rgb(68, 123, 139), haze = C.rgb(51, 93, 118) },
+  { top = C.rgb(65, 93, 129), bottom = C.rgb(235, 187, 123), haze = C.rgb(205, 163, 139) },
+  { top = C.rgb(55, 54, 66), bottom = C.rgb(178, 121, 84), haze = C.rgb(137, 111, 108) },
+  { top = C.rgb(18, 19, 36), bottom = C.rgb(160, 63, 86), haze = C.rgb(94, 64, 96) },
 }
 
 local function quad(m, x, z, y, w, d, ink)
@@ -95,6 +98,7 @@ function Scenery.new()
 
     tex = {},
     shadow = G.mesh(),
+    footprint = G.mesh(),
     water = G.mesh(),
     skyline = G.mesh(),
     roof = G.mesh(),
@@ -118,6 +122,15 @@ function Scenery.new()
   m.fire = cube(C.orange, C.red, sun)
   m.arc = cube(C.cyan, C.cyan, C.white)
   m.danger, m.shield, m.flare = ring(C.red), ring(C.cyan), ring(C.white)
+  for i = 1, 20 do
+    local a, b = i * pi / 10, (i + 1) * pi / 10
+    m.footprint:triangle(
+      { 0, 0, 0 },
+      { sin(a) * 0.55, 0, cos(a) * 0.55 },
+      { sin(b) * 0.55, 0, cos(b) * 0.55 },
+      C.rgb(24, 33, 48)
+    )
+  end
   quad(m.shadow, 0, 0, 0, 1, 1, C.rgb(24, 33, 48))
   quad(m.water, 0, 0, -0.24, 600, 600, C.rgb(59, 100, 119))
   for i = 1, 96 do
@@ -152,13 +165,13 @@ function Scenery.sky(dst, cam, yaw, eye, g)
     dst:rect(0, y, w, 2, C.mix(sky.top, sky.bottom, t), 1)
   end
   local sunX = math.floor(w * 0.72 + math.sin(0.24 - yaw) * 124)
-  if g.stage == 1 then
+  if g.stage % 3 == 1 then
     dst:glow(sunX, horizon - 32, 72, C.orange, 0.69)
     dst:disc(sunX, horizon - 32, 31, sun)
     for i = 1, 6 do
       dst:rect(sunX - 31, horizon - 29 + i * 4, 62, 1 + i // 3, coral)
     end
-  elseif g.stage == 2 then
+  elseif g.stage % 3 == 2 then
     dst:glow(sunX, horizon - 41, 66, C.magenta, 0.5)
     dst:disc(sunX, horizon - 41, 16, C.white)
     for i = 1, 56 do
@@ -173,6 +186,7 @@ function Scenery.sky(dst, cam, yaw, eye, g)
 end
 
 local function building(m, cam, dst, g, b, eye)
+  if g.mode == "title" and b.z < -20 and math.abs(b.x) < 24 then return end
   local w, h = b.w, b.h
   local target = b.kind ~= "block"
   if b.hp == 0 then
@@ -213,7 +227,7 @@ local function building(m, cam, dst, g, b, eye)
 end
 
 function Scenery.city(m, cam, dst, g, eye)
-  cam:draw(dst, m.shadow, g.x, 0.03, g.z, { sx = 5.8, sz = 5.2, yaw = g.yaw })
+  cam:draw(dst, m.footprint, g.x, 0.03, g.z, { sx = 5.8, sz = 5.2, yaw = g.yaw })
   for _, b in ipairs(g.buildings) do
     building(m, cam, dst, g, b, eye)
   end
@@ -222,7 +236,7 @@ function Scenery.city(m, cam, dst, g, eye)
   cam:draw(dst, m.water, 0, 0, 0)
 end
 
-function Scenery.effects(m, cam, dst, g)
+function Scenery.effects(m, cam, dst, g, ray)
   for i, p in ipairs(g.chunks) do
     cam:draw(
       dst,
@@ -270,7 +284,7 @@ function Scenery.effects(m, cam, dst, g)
     local d = Game.range / 2
     cam:draw(
       dst,
-      m.arc,
+      ray,
       b.x + sin(b.yaw) * d,
       5.8,
       b.z + cos(b.yaw) * d,
@@ -279,7 +293,7 @@ function Scenery.effects(m, cam, dst, g)
     cam:draw(dst, m.flare, b.x, 6.1, b.z, { sx = 4, sz = 4 })
   end
   if g.swing > 0 then
-    local k = (1 - g.swing / 0.44) * 7 + 0.15
+    local k = (1 - g.swing / g.form.period) * 7 + 0.15
     cam:draw(
       dst,
       m.shield,
@@ -305,7 +319,7 @@ function Scenery.atmosphere(cam, dst, g)
   for _, s in ipairs(g.strikes) do
     if s.t > 0 then glow(s.x, s.t * s.t * 24, s.z, 240, C.orange) end
   end
-  if g.stage == 3 then
+  if g.stage % 3 == 0 then
     for i = 1, 72 do
       local x = math.floor((i * 131 - g.time * 80) % dst.width)
       local y = math.floor((i * 197 + g.time * 375) % dst.height)
