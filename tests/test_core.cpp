@@ -1509,6 +1509,32 @@ TEST(ui_bar_nonfinite_ratio_is_zero_and_clamped) {
     CHECK_EQ(screen.at(6, 0).ch, U'-');
 }
 
+TEST(ui_frame_bar_fits_padded_column) {
+    const auto check_bar = [](int width, int margin, int limit) {
+        Screen screen(width, 1);
+        ui::State state;
+        const ui::Theme theme;
+        ui::Frame frame("unit.sidebar", state, theme, ui::Rect{0, 0, width, 1}, nullptr);
+        frame.root().props.padding = {1, 0, 1, 0};
+        auto& bar = frame.root().add_bar("hp", 1.0f);
+        bar.props.margin = {margin, 0, margin, 0};
+        bar.props.max_w = limit;
+        frame.run();
+        frame.paint(screen);
+        const int start = 1 + margin;
+        const int span = limit > 0 ? limit : width - 2 * start;
+        CHECK_EQ(bar.rect.w, span);
+        CHECK_EQ(screen.at(start, 0).ch, U'[');
+        CHECK_EQ(screen.at(start + span - 1, 0).ch, U']');
+        CHECK_EQ(screen.at(start + span, 0).ch, U' ');
+    };
+    check_bar(20, 0, 0);
+    check_bar(16, 1, 0);
+    check_bar(36, 0, 0);
+    check_bar(36, 1, 12);
+    check_bar(4, 0, 0);
+}
+
 TEST(ui_frame_bar_nonfinite_ratio_is_zero) {
     // 声明式组件的 bar 是第二条绘制路径：同一套"非有限按 0、其余钳 0..1"的规则
     const auto filled_cells = [](float ratio) {
@@ -1516,8 +1542,7 @@ TEST(ui_frame_bar_nonfinite_ratio_is_zero) {
         ui::State state;
         const ui::Theme theme;
         ui::Frame frame("unit.bar", state, theme, ui::Rect{0, 0, 12, 1}, nullptr);
-        ui::Node& bar = frame.root().add_bar("hp", ratio);
-        bar.props.width = 12;  // 固定宽度：bar 的自然宽是 20，超出测试屏
+        frame.root().add_bar("hp", ratio);
         frame.run();
         frame.paint(screen);
         int filled = 0;

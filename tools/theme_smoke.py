@@ -1,5 +1,6 @@
 """Exercise factory themes, startup animations and theme-independent cartridge surfaces."""
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -9,7 +10,10 @@ from phos import DEFAULT_CONFIG, Host, screen_crop
 
 OUT = Path("tests-out/theme")
 GAMES = {"ballbattle": ["space"], "crawl": ["c", "z"], "worms": ["up", "start", "c"],
-         "towerdef": ["a", "space", "y"], "beyond-horizon": ["a"]}
+         "towerdef": ["a", "space", "y"], "beyond-horizon": ["a"],
+         "ashbound": ["a", "a"], "bricks": ["a"], "chomp": ["a"],
+         "life": ["start", "x"], "runner": ["a"], "snake": ["up"],
+         "tetris": ["left"], "tidepost": ["z", "h"], "xiangqi": ["start", "h"]}
 
 
 def config(skin, boot="default"):
@@ -45,6 +49,9 @@ def check_cart(skin, game, keys):
         host.step(8)
         if not host.state().get("debug"):
             raise RuntimeError(f"{game} did not load")
+        bars = {"crawl": 3, "runner": 1}.get(game)
+        if bars and len(re.findall(r"\[[#-]+\]", host.screen_text())) != bars:
+            raise RuntimeError(f"{game} on {skin}: clipped sidebar bars")
         viewport = host.state()["viewport"]
         host.send("screenshot", path=str(path))
     with Image.open(path) as image:

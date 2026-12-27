@@ -587,7 +587,7 @@ pending = phos.ui.render{
 | `grow` | integer | 0 | 父容器主轴上的伸展权重（>0 参与分配剩余空间） |
 | `gap` | integer | 1 | 容器内子项间距；顶层省略 `kind` 时根容器默认 0（子项紧贴） |
 | `padding` / `margin` | integer 或 table | 0 | 数字 = 四边同值；`{x, y}` 或 `{l, t, r, b}` |
-| `align_h` | string | `"stretch"` | `start` / `center` / `end` / `stretch`；column/box 控制子项水平落点；row 中子项按主轴顺序排，只有 `stretch` 会占满行高（center/end 暂无横向效果） |
+| `align_h` | string | `"stretch"` | `start` / `center` / `end` / `stretch`；column/box 控制子项水平落点，自动宽度的 stretch 子项按扣除内外边距后的可用宽度伸缩，并遵守 min_w / max_w；row 中子项按主轴顺序排，只有 `stretch` 会占满行高（center/end 暂无横向效果） |
 | `align_v` | string | `"start"` | `start` / `center`；目前用于 text 的垂直居中（其它值按 start） |
 | `opaque` | boolean | false | 是否铺实底；**只有 true 时 `bg` 才生效**（默认透明，透出世界/下层） |
 | `bg` / `fg` | 色板名或 `{r,g,b}` | 主题角色 | 底色 / 前景色；API 10 也可用语义色名，如 `"accent"`、`"warning"` |

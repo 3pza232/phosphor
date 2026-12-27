@@ -13,6 +13,12 @@ int border_width(const Node& node) { return node.props.border == Border::none ? 
 int pad_w(const Node& node) { return node.props.padding.l + node.props.padding.r; }
 int pad_h(const Node& node) { return node.props.padding.t + node.props.padding.b; }
 
+int constrained_size(int size, int minimum, int maximum) {
+    if (minimum > 0) size = std::max(size, minimum);
+    if (maximum > 0) size = std::min(size, maximum);
+    return std::max(0, size);
+}
+
 int outer_w(const Node& node) {
     const int w = node.natural_w + node.props.margin.l + node.props.margin.r;
     return w < 0 ? 0 : w;
@@ -140,7 +146,8 @@ Size measure(Node& node, int avail_w, const Theme& theme) {
                     measure(child, child_avail, theme);
                     continue;
                 }
-                const Size size = measure(child, child_avail, theme);
+                const int margin = child.props.margin.l + child.props.margin.r;
+                measure(child, std::max(0, child_avail - margin), theme);
                 const int grow_main = node.kind == Kind::row ? outer_w(child) : outer_h(child);
                 if (!first) main += std::max(0, props.gap);
                 first = false;
@@ -234,12 +241,8 @@ Size measure(Node& node, int avail_w, const Theme& theme) {
     int h = content_h + pad_h(node) + border_width(node) * 2;
     if (props.width > 0) w = props.width + pad_w(node) + border_width(node) * 2;
     if (props.height > 0) h = props.height + pad_h(node) + border_width(node) * 2;
-    if (props.min_w > 0) w = std::max(w, props.min_w);
-    if (props.min_h > 0) h = std::max(h, props.min_h);
-    if (props.max_w > 0) w = std::min(w, props.max_w);
-    if (props.max_h > 0) h = std::min(h, props.max_h);
-    if (w < 0) w = 0;
-    if (h < 0) h = 0;
+    w = constrained_size(w, props.min_w, props.max_w);
+    h = constrained_size(h, props.min_h, props.max_h);
 
     node.natural_w = w;
     node.natural_h = h;
@@ -376,16 +379,15 @@ void arrange(Node& node, Rect rect, const Theme& theme) {
                 child_h += add;
         }
 
-        const int cross_avail = horizontal ? node.inner.h : node.inner.w;
-        int cross = horizontal ? child_h : child_w;
+        // 自然宽度用于测量。列内自动宽度的拉伸项应贴合可用空间，包括窄侧栏。
         if (child.props.align_h == Align::stretch) {
-            if (horizontal) {
-                if (child.props.height <= 0) child_h = std::max(child_h, cross_avail);
-            } else {
-                if (child.props.width <= 0 && child_w < cross_avail) child_w = cross_avail;
+            const auto& props = child.props;
+            if (horizontal && props.height <= 0) {
+                child_h = std::max(child_h, node.inner.h);
+            } else if (!horizontal && props.width <= 0) {
+                const int available = node.inner.w - props.margin.l - props.margin.r;
+                child_w = constrained_size(available, props.min_w, props.max_w);
             }
-        } else if (child.props.align_h == Align::center) {
-            // 由绘制方按 inner 对齐；这里只把宽度定下来
         }
 
         int x = node.inner.x + child.props.margin.l;
