@@ -1,7 +1,7 @@
 PHOSPHOR 开发套件
 =================
 
-做卡带用的工具。运行主机本身不需要它们 —— 它们是给卡带作者（人或 agent）用的。
+开发套件包含卡带模板、示例和 Lua API 类型定义。
 
 
 1. 模板 —— devkit/template/
@@ -10,15 +10,14 @@ PHOSPHOR 开发套件
 
     phosphor.exe --new carts/mygame
 
-id 与标题默认取这个名字，其余字段（author / desc / icon / sidebar / save）在
-manifest.lua 里改 —— 改完立刻生效。
+卡带 ID 和标题默认使用目录名。作者、简介、图标、侧栏和存档设置在 manifest.lua 中配置。
 
-接着从 game.lua（你的规则：不碰输入、绘制、音频、存档）与
-main.lua（输入、事件和观测）入手。view.lua 绘制世界，panel.lua 绘制侧栏。
+game.lua 处理游戏规则，main.lua 处理输入、事件和状态观测。
+view.lua 绘制游戏画面，panel.lua 绘制侧栏。
 
     phosphor.exe --cart carts/mygame
 
-或者把目录丢进 carts/ 从卡带架上选。写完先静态检查、再打包：
+也可从卡带架启动。发布前先检查卡带，再打包为 .phos 文件。
 
     phosphor.exe --check-cart carts/mygame      （不运行卡带：manifest/入口/常见错误写法）
     phosphor.exe --pack carts/mygame            （产出 dist/mygame.phos）

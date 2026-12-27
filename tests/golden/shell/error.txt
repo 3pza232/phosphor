@@ -9,7 +9,7 @@
 |                                                                                |
 |                                                                                |
 |                                                                                |
-|    已安全停机 —— 主机无恙                                                      |
+|    卡带已停止运行                                                              |
 |                                                                                |
 |                                                                                |
 |    cart path not found: carts/__missing__                                      |

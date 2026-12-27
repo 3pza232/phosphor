@@ -482,8 +482,8 @@ void build_about(ui::Node& root, Lang lang, const ui::Rect& area) {
                       std::to_string(kPhosApiVersion));
     ui::Node& tagline =
         root.add_text("about/tagline",
-                      en ? "A virtual console for text, pixels and little machines."
-                         : "一台给文本、像素与小机器人的虚拟游戏机。");
+                      en ? "Lua cartridges with text, pixel and 3D graphics."
+                         : "运行 Lua 卡带，支持字符、像素和三维绘制。");
     tagline.props.dim = true;
     root.add_divider("about/rule0");
 
@@ -504,25 +504,25 @@ void build_about(ui::Node& root, Lang lang, const ui::Rect& area) {
     op("about/ops/f12", "F12", "截图（screenshots/）", "screenshot (screenshots/)");
 
     root.add_divider("about/rule1");
-    root.add_text("about/content/title", en ? "CONTENT ROOT" : "内容根").props.dim = true;
+    root.add_text("about/content/title", en ? "CONTENT ROOT" : "内容目录").props.dim = true;
     root.add_text("about/content/paths", "carts/  theme/  devkit/  mods/");
     ui::Node& content_body =
         root.add_text("about/content/body",
-                      en ? "The folder containing phosphor.exe is the content root; "
-                           "--root overrides it."
-                         : "phosphor.exe 所在目录就是内容根；启动时可用 --root 指定别处。");
+                      en ? "Content loads from the program folder by default. "
+                           "Use --root to change it."
+                         : "默认从程序所在目录加载内容，可用 --root 指定其他目录。");
     content_body.props.overflow = ui::Overflow::wrap;
     content_body.props.lines = 2;
 
     root.add_text("about/credits/title", en ? "CREDITS" : "致谢").props.dim = true;
     ui::Node& credits = root.add_text(
         "about/credits/body",
-        "PHOSPHOR contributors  ·  Lua 5.4  ·  GLFW  ·  miniz  ·  stb  ·  sol2");
+        "PHOSPHOR contributors  /  Lua 5.4, GLFW, miniz, stb, sol2");
     credits.props.dim = true;
     ui::Node& licenses = root.add_text(
         "about/licenses",
-        en ? "Licenses: see extern/*/LICENSE (Lua, GLFW, miniz, stb, sol2)"
-           : "许可：见 extern/ 各依赖目录的 LICENSE（Lua、GLFW、miniz、stb、sol2）");
+        en ? "Dependency licenses are in extern/ in the source tree."
+           : "第三方许可见源码仓库的 extern/ 目录。");
     licenses.props.dim = true;
     ui::Node& hint = root.add_hint("about/hint");
     hint.props.items = {"ESC", en ? "back to settings" : "返回设置"};
