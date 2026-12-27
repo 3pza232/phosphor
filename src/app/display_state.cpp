@@ -3,7 +3,7 @@
 namespace phos {
 
 void DisplayState::resize_screen(const Skin& skin) {
-    display_.screen.resize(skin.grid_w(), skin.grid_h());
+    display_.resize_grid(skin.grid_w(), skin.grid_h());
 }
 
 void DisplayState::reset_chrome(int content_w, int content_h) {

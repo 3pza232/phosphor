@@ -15,15 +15,15 @@ struct FrameView {
     const Screen* chrome = nullptr;         // 主机 chrome（present 叠层用；始终指向 Display::chrome）
     ui::Rect content;                       // 内容区几何（原点只取 content.x / content.y）
     bool layered = false;                   // 本帧是否走图层合成
-    bool overlay = false;                   // 本帧是否该叠主机 chrome（playing && 侧栏可见）
+    bool overlay = false;                   // 本帧是否该叠主机 chrome（如侧栏分隔线或消息提示）
 };
 
 /// 决策规则（单独可测的纯函数，也是 compose_frame 的唯一实现来源）
 inline bool frame_uses_layers(bool playing, bool layers_active) {
     return playing && layers_active;
 }
-inline bool frame_uses_overlay(bool playing, bool panel_visible) {
-    return playing && panel_visible;
+inline bool frame_uses_overlay(bool playing, bool chrome_visible) {
+    return playing && chrome_visible;
 }
 /// 有层时底用 Display::base，否则用文本整屏 Display::screen
 inline const Screen* frame_base(const Display& display, bool layered) {
@@ -39,8 +39,8 @@ inline const Screen* frame_cpu_overlay(const FrameView& view) {
 }
 
 /// 从三块面 + 层集 + 内容区几何算出这一帧的组成（唯一决策点）。
-/// playing / panel_visible 是外部游戏状态；层是否真的在用由 LayeredScreen::active() 决定
+/// playing / chrome_visible 是外部游戏状态；层是否真的在用由 LayeredScreen::active() 决定
 FrameView compose_frame(const Display& display, const LayeredScreen& layers,
-                        const ui::Rect& content, bool playing, bool panel_visible);
+                        const ui::Rect& content, bool playing, bool chrome_visible);
 
 } // namespace phos

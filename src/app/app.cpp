@@ -271,12 +271,6 @@ void App::tick_playing(float dt) {
         timing_.merge_ms = std::chrono::duration<float, std::milli>(clock::now() - m0).count();
     }
 
-    // toast：画在图层合成之后（压在世界与场景之上），但只在内容区底边，不接管输入
-    if (!toasts_.empty()) {
-        const ui::Theme toast_theme = ui::theme_from_palette(colors);
-        toasts_.paint(display_state_.display().screen, toast_theme, content_rect());
-    }
-
     timing_.update_ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
     timing_.draw_ms = std::chrono::duration<float, std::milli>(t2 - t1).count();
     // 峰值按约 1 秒窗口滚动：瞬时值抓不到偶发卡顿，而卡顿恰恰是要查的东西
@@ -306,6 +300,14 @@ void App::tick_playing(float dt) {
             display_state_.display().screen.put(dx, y, U'|', divider);  // 文本视图（agent 读 screen）
             display_state_.display().chrome.put(lx, y - host_.content_y, U'|', divider);  // 窗口：画在所有图层之上
         }
+    }
+    // 分层呈现读取合成前的 base。提示也要提交到顶层，才能盖住不透明像素画布。
+    if (!toasts_.empty()) {
+        const ui::Theme toast_theme = ui::theme_from_palette(colors);
+        auto& display = display_state_.display();
+        toasts_.paint(display.screen, toast_theme, content_rect());
+        if (host_.layers.active())
+            toasts_.paint(display.chrome, toast_theme, {0, 0, host_.content_w, host_.content_h});
     }
     input_.next_frame();
 }

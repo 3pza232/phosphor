@@ -1,5 +1,18 @@
 """Exercise reversible experiments, chess advice and both player orientations."""
-from phos import Host
+from pathlib import Path
+
+from PIL import Image, ImageChops
+from phos import Host, screen_crop
+
+
+def footer(host, name):
+    path = Path("tests-out/strategy") / (name + ".png")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    host.send("screenshot", path=str(path))
+    with Image.open(path) as image:
+        view = screen_crop(image.convert("RGB"), host.state()["viewport"])
+    return view.crop((0, view.height * 43 // 45, view.width, view.height))
+
 
 
 def life():
@@ -8,6 +21,12 @@ def life():
         host.key("start")
         host.key("c")
         before = host.state()["debug"]
+        # Paused board and identical viewport: only the toast should expire.
+        visible = footer(host, "recorded")
+        host.step(150)
+        expired = footer(host, "expired")
+        assert ImageChops.difference(visible, expired).getbbox()
+        assert host.state()["debug"] == before
         assert not before["running"] and before["rule"] == "B3/S23"
         host.key("z")
         host.key("x")

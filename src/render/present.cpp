@@ -5,7 +5,7 @@
 namespace phos {
 
 void Renderer::present(const FrameView& view) {
-    if (!view.base) return;
+    if (!view.base || view.base->width() <= 0 || view.base->height() <= 0) return;
     if (const auto* art = view.cabinet.art) {
         const int w = view.base->width() * cell_w_, h = view.base->height() * cell_h_;
         const auto frame = view.cabinet.bounds(w, h);

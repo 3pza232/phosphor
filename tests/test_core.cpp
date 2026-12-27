@@ -2480,12 +2480,22 @@ TEST(json_value_dump_nonfinite_is_null) {
     CHECK_EQ(json::Value::of_number(-std::numeric_limits<double>::infinity()).dump(), std::string("null"));
 }
 
+TEST(layered_grid_is_ready_before_the_first_logic_tick) {
+    Display display;
+    for (int width : {80, 84}) {
+        display.resize_grid(width, 45);
+        const Screen* base = frame_base(display, true);
+        CHECK_EQ(base->width(), width);
+        CHECK_EQ(base->height(), 45);
+        CHECK_EQ(display.screen.width(), width);
+    }
+}
+
 TEST(frame_composition_decisions) {
     // compose_frame 的每一条决策规则都在头内单独可测（测试目标没有编译 composition.cpp，
     // 所以这里覆盖规则本身；6 行装配函数由窗口/截图 golden 覆盖）。
     Display display;
-    display.screen.resize(80, 45);
-    display.base.resize(80, 45);
+    display.resize_grid(80, 45);
     display.chrome.resize(80, 45);
     const ui::Rect content{2, 3, 80, 45};
     LayeredScreen layers;
