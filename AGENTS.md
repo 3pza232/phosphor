@@ -36,6 +36,7 @@ python ../tools/cart_verify.py --cart mygame --keys right a --expect play
 - 规则模块只接收状态和动作。输入、音频、存档放入口，渲染只读状态。
   随机事件用宿主提供的随机源，动画按 dt 推进。
 - `cart_verify.py` 直接验证源码与临时打包版本。按键与预期模式按玩法调整，模板回归用 `--template`。
+- 透视相机和街区贴图见 `package/carts/leviathan/`（API 12）。每帧清理画布深度，再提交网格和 HUD。
 - 像素卷轴、瓦片遮挡、动画事件和粒子见 `package/devkit/examples/relay`（API 11）。
 - 多色半格精灵用 API 9 的 `phos.screen.pixels()`，创建一次，逐帧提交。
 - 独立像素层用 API 10 的 `phos.gfx.canvas()`，参考 `package/devkit/examples/prism/`。

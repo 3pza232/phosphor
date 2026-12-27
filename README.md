@@ -13,6 +13,7 @@
 |---|---|
 | 形态 | 绿色免安装，解压完整发行包后运行 `phosphor.exe` |
 | 画面 | `80×45` 字符网格、透明半格精灵、独立 RGBA 画布与图层，可叠加显像管后处理（扫描线、孔径格栅、辉光、色调） |
+| 透视绘制 | [API 12](docs/api-reference.md#api-12-透视相机与网格) 提供相机、模型变换、视锥裁剪、贴图、距离雾与深度拾取。第三人称示例见 [潮骸](package/carts/leviathan/) |
 | 卡带 | 一个文件夹或一个 `.phos` 单文件，丢进 `carts/` 就被扫到；Lua 沙箱，碰不到文件系统；网络只能走 `phos.net` |
 | 外观 | [像素机壳](docs/content-packs.md#cabinet像素机壳)、主机主题、启动动画、系统音效、字体全是**内容包**，都可替换或新增（`--check-packs` 只读校验坏包）；界面语言内置中 / 英两套文案 |
 | 界面 | 声明式界面（`phos.ui.render`）与场景栈：外壳与卡带共用同一套组件、焦点、主题与度量 |
@@ -35,8 +36,7 @@ phosphor --check-cart carts/mygame              # 静态检查（manifest/入口
 phosphor --pack carts/mygame                    # 产出 dist/mygame.phos
 ```
 
-`--new` 生成的是**空骨架**：`manifest.lua`（身份）、`main.lua`（入口）、`game.lua`（规则）、
-`panel.lua`（右栏），需要你改的地方都标了「填」。
+`--new` 生成可玩的接收信号范例，入口、规则、画面和右栏分文件组织。详见[模板说明](docs/devkit.md#模板文件)。
 
 **让 agent 帮你做**：开控制通道，注入输入、精确步进、读屏判断——
 
