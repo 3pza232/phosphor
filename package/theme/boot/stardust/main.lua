@@ -9,7 +9,9 @@ local t = 0
 local W, H = 80, 45
 do
   local _, _, pw, ph_ = phos.screen.playfield()
-  if pw and pw > 8 then W, H = pw, ph_ end
+  if pw and pw > 8 then
+    W, H = pw, ph_
+  end
 end
 local LOGO = phos.sys.product()
 local TXT = { zh = { title = "召星" }, en = { title = "STARFALL" } }
@@ -33,7 +35,7 @@ local function ring(S, cx, cy, r, col)
   for k = 0, n - 1 do
     local a = 2 * math.pi * k / n
     local x = math.floor(cx + r * math.cos(a) + 0.5)
-    local y = math.floor(cy + r * math.sin(a) * 0.4 + 0.5)  -- 水面视角：纵向压扁
+    local y = math.floor(cy + r * math.sin(a) * 0.4 + 0.5) -- 水面视角：纵向压扁
     if x >= 0 and x < W and y >= 0 and y < H then S.put(x, y, "~", col) end
   end
 end
@@ -67,9 +69,9 @@ function draw()
   film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
-  for y=WATER_Y,H-1 do
-    local depth=(H-y)/(H-WATER_Y)
-    S.back_rect(0,y,W,1,C.mix(C.background,C.blue,.19*depth))
+  for y = WATER_Y, H - 1 do
+    local depth = (H - y) / (H - WATER_Y)
+    S.back_rect(0, y, W, 1, C.mix(C.background, C.blue, 0.19 * depth))
   end
   S.print(3, 1, L.title, C.muted)
 
@@ -92,7 +94,9 @@ function draw()
     if t < DROP_T + 0.06 then S.put(CX, dy, "*", C.white) end
 
     -- 水面与涟漪
-    for x = 6, W - 7 do S.put(x, WATER_Y, "-", C.dark_gray) end
+    for x = 6, W - 7 do
+      S.put(x, WATER_Y, "-", C.dark_gray)
+    end
     for _, rp in ipairs(ripples) do
       ring(S, CX, WATER_Y, rp.r, rp.age < 0.3 and C.cyan or C.blue)
     end
@@ -106,31 +110,37 @@ function draw()
       S.put(lx + k - 1, WATER_Y - 2, LOGO:sub(k, k), C.white)
     end
   end
-  for _,r in ipairs(ripples) do
-    for i=0,239 do
-      local a=i*math.pi/120
-      film:plot(math.floor(CX*8+4+8*r.r*math.cos(a)),
-                math.floor(WATER_Y*8+4+3.2*r.r*math.sin(a)),C.cyan,1/(1+r.age))
+  for _, r in ipairs(ripples) do
+    for i = 0, 239 do
+      local a = i * math.pi / 120
+      film:plot(
+        math.floor(CX * 8 + 4 + 8 * r.r * math.cos(a)),
+        math.floor(WATER_Y * 8 + 4 + 3.2 * r.r * math.sin(a)),
+        C.cyan,
+        1 / (1 + r.age)
+      )
     end
   end
-  local fall=math.min(1,math.max(0,(t-GATHER_T)/(DROP_T-GATHER_T)))
-  local y=math.floor(4+8*(GATHER_Y+fall*(WATER_Y-GATHER_Y)))
-  film:glow(CX*8+4,y,34,C.warning,math.min(1,t/GATHER_T)*math.exp(-math.max(0,t-DROP_T)))
-  local horizon = WATER_Y*8
-  for i=1,130 do
-    film:plot((i*173)%640, (i*i*37)%horizon, C.text, .36+.26*math.cos(i+t*2))
+  local fall = math.min(1, math.max(0, (t - GATHER_T) / (DROP_T - GATHER_T)))
+  local y = math.floor(4 + 8 * (GATHER_Y + fall * (WATER_Y - GATHER_Y)))
+  film:glow(CX * 8 + 4, y, 34, C.warning, math.min(1, t / GATHER_T) * math.exp(-math.max(0, t - DROP_T)))
+  local horizon = WATER_Y * 8
+  for i = 1, 130 do
+    film:plot((i * 173) % 640, (i * i * 37) % horizon, C.text, 0.36 + 0.26 * math.cos(i + t * 2))
   end
-  for x=0,639,2 do
-    local hill = math.floor((.25+math.abs(x-320)/320)*
-                 (48+19*math.sin(x*.034)+7*math.sin(x*.09)+4*math.cos(x*.44)))
-    film:rect(x,horizon-hill,2,hill,C.cyan,.16)
-    film:rect(x,horizon,2,hill//2,C.cyan,.07)
+  for x = 0, 639, 2 do
+    local hill = math.floor(
+      (0.25 + math.abs(x - 320) / 320)
+        * (48 + 19 * math.sin(x * 0.034) + 7 * math.sin(x * 0.09) + 4 * math.cos(x * 0.44))
+    )
+    film:rect(x, horizon - hill, 2, hill, C.cyan, 0.16)
+    film:rect(x, horizon, 2, hill // 2, C.cyan, 0.07)
   end
-  for i=1,60 do
-    local ripple = math.floor(6*math.sin(i+t*3)+math.sin(i*53)*i)
-    film:rect(310+ripple,horizon+i*2,3+i%17,1,C.warning,fall*(1-i/60)*.68)
+  for i = 1, 60 do
+    local ripple = math.floor(6 * math.sin(i + t * 3) + math.sin(i * 53) * i)
+    film:rect(310 + ripple, horizon + i * 2, 3 + i % 17, 1, C.warning, fall * (1 - i / 60) * 0.68)
   end
   film:present("film")
 end
 
-duration = 5.8   -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s
+duration = 5.8 -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s

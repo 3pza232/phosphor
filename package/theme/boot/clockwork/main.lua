@@ -19,10 +19,24 @@ local LOGO = phos.sys.product()
 
 -- 文案：面向玩家的字都按语言给两列（缺 en 回落 zh）
 local TXT = {
-  zh = { title = "发条钟", winding = "上发条", meshing = "齿轮咬合", running = "走时",
-         wound = "已上弦", wound_run = "已上弦 · 运转", tension = "张力" },
-  en = { title = "CLOCKWORK", winding = "WINDING", meshing = "MESHING", running = "RUNNING",
-         wound = "WOUND", wound_run = "WOUND · RUNNING", tension = "TENSION" },
+  zh = {
+    title = "发条钟",
+    winding = "上发条",
+    meshing = "齿轮咬合",
+    running = "走时",
+    wound = "已上弦",
+    wound_run = "已上弦 · 运转",
+    tension = "张力",
+  },
+  en = {
+    title = "CLOCKWORK",
+    winding = "WINDING",
+    meshing = "MESHING",
+    running = "RUNNING",
+    wound = "WOUND",
+    wound_run = "WOUND · RUNNING",
+    tension = "TENSION",
+  },
 }
 local L = phos.lang.dict(TXT)
 
@@ -32,31 +46,56 @@ local DR = 12.5
 -- 发条盒（左下）
 local SPR_X, SPR_Y, SPR_R = 11, 21, 8
 -- 时段
-local WIND_END   = 1.35
+local WIND_END = 1.35
 local MESH_START = 1.15
-local RUN_START  = 2.70
-local LOCK_T     = 4.05
-local REVEAL_T   = 4.30
+local RUN_START = 2.70
+local LOCK_T = 4.05
+local REVEAL_T = 4.30
 
 -- 小工具
-local function clamp01(x) if x < 0 then return 0 elseif x > 1 then return 1 else return x end end
+local function clamp01(x)
+  if x < 0 then
+    return 0
+  elseif x > 1 then
+    return 1
+  else
+    return x
+  end
+end
 local function lerp(a, b, u) return a + (b - a) * u end
-local function smooth(x) x = clamp01(x); return x * x * (3 - 2 * x) end
-local function ease_out(x) x = clamp01(x); return 1 - (1 - x) * (1 - x) end
+local function smooth(x)
+  x = clamp01(x)
+  return x * x * (3 - 2 * x)
+end
+local function ease_out(x)
+  x = clamp01(x)
+  return 1 - (1 - x) * (1 - x)
+end
 local function px(v) return math.floor(v + 0.5) end
 local function inb(x, y) return x >= 0 and x < W and y >= 0 and y < H end
 local function colof(C, name)
-  if name == "yellow" then return C.yellow elseif name == "cyan" then return C.cyan
-  elseif name == "red" then return C.red elseif name == "white" then return C.white
-  elseif name == "gray" then return C.gray elseif name == "dark_gray" then return C.dark_gray
-  else return C.green end
+  if name == "yellow" then
+    return C.yellow
+  elseif name == "cyan" then
+    return C.cyan
+  elseif name == "red" then
+    return C.red
+  elseif name == "white" then
+    return C.white
+  elseif name == "gray" then
+    return C.gray
+  elseif name == "dark_gray" then
+    return C.dark_gray
+  else
+    return C.green
+  end
 end
 -- 齿列：三只啮合轮（居中在表盘下方），逐级反向、转速比 = 齿数反比
 -- 模数统一为 π：N = 2r ⇒ 节圆齿距相等，方可咬合
 local train = {
-  { cx = 28, cy = 35, r = 7, teeth = 14, col = "green",  spokes = 4, born = 0.55 },
+  { cx = 28, cy = 35, r = 7, teeth = 14, col = "green", spokes = 4, born = 0.55 },
   { cx = 40, cy = 35, r = 5, teeth = 10, col = "yellow", spokes = 3, born = 0.80 },
-  { cx = 49, cy = 35, r = 4, teeth = 8,  col = "cyan",   spokes = 3, born = 1.00 },
+  { cx = 49, cy = 35, r = 4, teeth = 8, col = "cyan", spokes = 3, born = 1.00 },
 }
 -- 啮合相位：以 A.rot = 0 为参考求 B 的 offset
 local function mesh_offset(A, B)
@@ -64,17 +103,24 @@ local function mesh_offset(A, B)
   local pA, pB = TAU / A.teeth, TAU / B.teeth
   return alpha + math.pi - pB * (0.5 - alpha / pA)
 end
-for i = 1, #train do train[i].rot = 0 end
+for i = 1, #train do
+  train[i].rot = 0
+end
 for i = 2, #train do
   local a, b = train[i - 1], train[i]
   b.offset = mesh_offset(a, b)
-  b.ratio = a.teeth / b.teeth          -- 转速比 = 齿数反比
+  b.ratio = a.teeth / b.teeth -- 转速比 = 齿数反比
 end
-local drive = 0                        -- 主动轮（齿列第一只）的累计转角
+local drive = 0 -- 主动轮（齿列第一只）的累计转角
 
 local next_click = 0
 local fired = {}
-local function once(key, fn) if not fired[key] then fired[key] = true; fn() end end
+local function once(key, fn)
+  if not fired[key] then
+    fired[key] = true
+    fn()
+  end
+end
 
 -- 上发条量：慢起稳收（smoothstep），末段带极小的过冲回弹（棘爪咬住）
 local function wind_amount()
@@ -88,27 +134,36 @@ end
 
 local film
 local function draw_gear(C, g)
-  local x,y,r = g.cx*8+4,g.cy*8+4,g.r*8
-  local metal = colof(C,g.col)
-  local rim = C.mix(C.background,metal,.57)
+  local x, y, r = g.cx * 8 + 4, g.cy * 8 + 4, g.r * 8
+  local metal = colof(C, g.col)
+  local rim = C.mix(C.background, metal, 0.57)
   local function spoke(angle, start, stop, width)
-    local u,v = math.cos(angle),math.sin(angle)
-    for i=-width,width do
-      local color = i==-width and C.text or (i==width and C.background or rim)
-      film:line(px(x+u*start-v*i),px(y+v*start+u*i),
-                px(x+u*stop-v*i),px(y+v*stop+u*i),color)
+    local u, v = math.cos(angle), math.sin(angle)
+    for i = -width, width do
+      local color = i == -width and C.text or (i == width and C.background or rim)
+      film:line(
+        px(x + u * start - v * i),
+        px(y + v * start + u * i),
+        px(x + u * stop - v * i),
+        px(y + v * stop + u * i),
+        color
+      )
     end
   end
-  film:disc(x,y,r-2,C.background)
-  film:disc(x,y,r-4,metal)
-  film:disc(x,y,r-5,rim)
-  film:disc(x,y,r-11,C.background)
-  for k=0,g.teeth-1 do spoke(g.rot+TAU*k/g.teeth,r-7,r+4,5) end
-  for k=0,g.spokes-1 do spoke(g.rot+TAU*k/g.spokes,0,r-10,3) end
-  film:disc(x,y,10,metal)
-  film:disc(x,y,8,rim)
-  film:disc(x,y,4,C.background)
-  film:disc(x-1,y-1,2,C.text)
+  film:disc(x, y, r - 2, C.background)
+  film:disc(x, y, r - 4, metal)
+  film:disc(x, y, r - 5, rim)
+  film:disc(x, y, r - 11, C.background)
+  for k = 0, g.teeth - 1 do
+    spoke(g.rot + TAU * k / g.teeth, r - 7, r + 4, 5)
+  end
+  for k = 0, g.spokes - 1 do
+    spoke(g.rot + TAU * k / g.spokes, 0, r - 10, 3)
+  end
+  film:disc(x, y, 10, metal)
+  film:disc(x, y, 8, rim)
+  film:disc(x, y, 4, C.background)
+  film:disc(x - 1, y - 1, 2, C.text)
 end
 
 local function draw_spring(S, C, wind)
@@ -117,7 +172,7 @@ local function draw_spring(S, C, wind)
   local col = wind > 0.66 and C.yellow or (wind > 0.33 and C.gray or C.dark_gray)
   for i = 0, n do
     local u = i / n
-    local a = u * turns * TAU + wind * 5.0     -- 盘紧时整体旋进，像被拧动
+    local a = u * turns * TAU + wind * 5.0 -- 盘紧时整体旋进，像被拧动
     local r = 1.4 + (SPR_R - 1.4) * u
     local x, y = px(SPR_X + r * math.cos(a)), px(SPR_Y + r * math.sin(a))
     if inb(x, y) then S.put(x, y, "*", col) end
@@ -133,8 +188,7 @@ local function draw_gauge(S, C, wound)
     local frac = 1 - i / (bh - 1)
     local on = frac <= wound
     local major = (i % 5 == 0)
-    S.put(bx, by + i, on and "|" or (major and "-" or "."),
-                          on and C.yellow or C.dark_gray)
+    S.put(bx, by + i, on and "|" or (major and "-" or "."), on and C.yellow or C.dark_gray)
   end
   S.put(bx, by + bh, "+", C.gray)
   S.print(bx - 2, by + bh + 2, L.tension, C.gray)
@@ -166,11 +220,11 @@ end
 
 -- 一根指针：正方向长身 + 反方向配重尾巴；tip 处点一个亮头
 local function draw_hand(ang, len, col, tip_col)
-  local x,y = CX*8+4,CY*8+4
-  local u,v = math.cos(ang),math.sin(ang)
-  local tx,ty = px(x+len*8*u),px(y+len*8*v)
-  film:line(px(x-16*u),px(y-16*v),tx,ty,col)
-  film:disc(tx,ty,2,tip_col)
+  local x, y = CX * 8 + 4, CY * 8 + 4
+  local u, v = math.cos(ang), math.sin(ang)
+  local tx, ty = px(x + len * 8 * u), px(y + len * 8 * v)
+  film:line(px(x - 16 * u), px(y - 16 * v), tx, ty, col)
+  film:disc(tx, ty, 2, tip_col)
 end
 
 local function draw_reveal(S, C)
@@ -193,9 +247,12 @@ local function draw_reveal(S, C)
   local bcol = flash and C.cyan or C.green
   S.print(bx, by - 1, "+" .. string.rep("-", bw - 2) .. "+", bcol, C.black)
   S.print(bx, by + 1, "+" .. string.rep("-", bw - 2) .. "+", bcol, C.black)
-  S.put(bx, by, "|", bcol, C.black); S.put(bx + bw - 1, by, "|", bcol, C.black)
-  S.put(bx, by - 1, "o", C.cyan); S.put(bx + bw - 1, by - 1, "o", C.cyan)
-  S.put(bx, by + 1, "o", C.cyan); S.put(bx + bw - 1, by + 1, "o", C.cyan)
+  S.put(bx, by, "|", bcol, C.black)
+  S.put(bx + bw - 1, by, "|", bcol, C.black)
+  S.put(bx, by - 1, "o", C.cyan)
+  S.put(bx + bw - 1, by - 1, "o", C.cyan)
+  S.put(bx, by + 1, "o", C.cyan)
+  S.put(bx + bw - 1, by + 1, "o", C.cyan)
   -- 产品名自左向右印出（擦写光标停在字尾）
   local shown = math.floor(op * (lw + 0.99))
   local part = LOGO:sub(1, shown)
@@ -228,8 +285,7 @@ function update(dt)
   if t < WIND_END and t >= next_click then
     local w = clamp01(t / WIND_END)
     next_click = t + lerp(0.088, 0.052, w)
-    phos.audio.beep(1500 + math.floor(700 * w), 0.012,
-                    { wave = "noise", volume = 0.04, release = 0.012 })
+    phos.audio.beep(1500 + math.floor(700 * w), 0.012, { wave = "noise", volume = 0.04, release = 0.012 })
   end
   -- 齿轮咬合：低沉"喀"（G 音，承接结尾的 C 大调）
   if t >= MESH_START then
@@ -269,10 +325,15 @@ function draw()
   -- 顶部标题 + 当前段状态（切段时短暂闪白，作过渡）
   S.print(2, 1, L.title, C.gray)
   local cap, capcol, seg_start
-  if t < WIND_END then cap, capcol, seg_start = L.winding, C.yellow, 0
-  elseif t < RUN_START then cap, capcol, seg_start = L.meshing, C.yellow, MESH_START
-  elseif t < LOCK_T then cap, capcol, seg_start = L.running, C.green, RUN_START
-  else cap, capcol, seg_start = L.wound, C.green, LOCK_T end
+  if t < WIND_END then
+    cap, capcol, seg_start = L.winding, C.yellow, 0
+  elseif t < RUN_START then
+    cap, capcol, seg_start = L.meshing, C.yellow, MESH_START
+  elseif t < LOCK_T then
+    cap, capcol, seg_start = L.running, C.green, RUN_START
+  else
+    cap, capcol, seg_start = L.wound, C.green, LOCK_T
+  end
   if t - seg_start < 0.25 then capcol = C.white end
   S.print(W - phos.text.width(cap) - 2, 1, cap, capcol)
 
@@ -292,7 +353,7 @@ function draw()
   -- 表盘中心到齿列的短连杆（暗示机芯驱动指针）
   if appear > 0.5 then
     for y = CY + 6, 33 do
-      if (y % 2 == 0) then S.put(CX, y, ":", C.dark_gray) end
+      if y % 2 == 0 then S.put(CX, y, ":", C.dark_gray) end
     end
   end
 
@@ -307,27 +368,27 @@ function draw()
     local ang = -math.pi / 2 + TAU * 2 * e
     local locked = t >= LOCK_T
     local tick = locked and (math.floor((t - LOCK_T) * 8) % 2 == 0) and C.red or C.white
-    draw_hand(-math.pi / 2 + (ang + math.pi / 2) / 12, 6, C.gray, C.gray)  -- 短针（1/12 速）
-    draw_hand(ang, 10, C.yellow, tick)                                     -- 长针（走时主针）
-    S.put(CX, CY, "@", C.white)                                                  -- 中心帽
+    draw_hand(-math.pi / 2 + (ang + math.pi / 2) / 12, 6, C.gray, C.gray) -- 短针（1/12 速）
+    draw_hand(ang, 10, C.yellow, tick) -- 长针（走时主针）
+    S.put(CX, CY, "@", C.white) -- 中心帽
   end
 
   if t >= REVEAL_T then draw_reveal(S, C) end
-  local amount=math.min(1,t/WIND_END)
-  for i=0,119 do
-    local a=i*TAU/120
-    local r=DR*8
-    local len=i%10==0 and 9 or (i%5==0 and 5 or 2)
+  local amount = math.min(1, t / WIND_END)
+  for i = 0, 119 do
+    local a = i * TAU / 120
+    local r = DR * 8
+    local len = i % 10 == 0 and 9 or (i % 5 == 0 and 5 or 2)
     local function tick(radius)
-      return math.floor(CX*8+4+radius*math.cos(a)), math.floor(CY*8+4+radius*math.sin(a))
+      return math.floor(CX * 8 + 4 + radius * math.cos(a)), math.floor(CY * 8 + 4 + radius * math.sin(a))
     end
-    local x,y=tick(r+4)
-    local u,v=tick(r+4+len)
-    film:line(x,y,u,v,i%10==0 and C.warning or C.muted,amount)
+    local x, y = tick(r + 4)
+    local u, v = tick(r + 4 + len)
+    film:line(x, y, u, v, i % 10 == 0 and C.warning or C.muted, amount)
   end
-  film:disc(CX*8+4,CY*8+4,5,C.warning,amount)
-  film:disc(CX*8+4,CY*8+4,2,C.background,amount)
+  film:disc(CX * 8 + 4, CY * 8 + 4, 5, C.warning, amount)
+  film:disc(CX * 8 + 4, CY * 8 + 4, 2, C.background, amount)
   film:present("film")
 end
 
-duration = 5.4   -- 本动画自报时长（秒）
+duration = 5.4 -- 本动画自报时长（秒）

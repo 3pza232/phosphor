@@ -57,45 +57,45 @@ function draw()
   local S, C = phos.screen, phos.color
   S.clear()
   local p = progress()
-  local lit = math.floor(p*BLOCKS)
-  local case = C.mix(C.background,C.muted,.42)
-  local edge = C.mix(C.background,C.text,.45)
+  local lit = math.floor(p * BLOCKS)
+  local case = C.mix(C.background, C.muted, 0.42)
+  local edge = C.mix(C.background, C.text, 0.45)
   -- 双层卡壳、压筋、标签和触点。
-  film:rect(201,48,238,137,case)
-  film:rect(204,50,232,131,C.surface)
-  film:rect(203,48,234,2,edge)
-  film:rect(215,185,210,23,edge)
-  film:rect(217,185,206,21,C.background)
-  for _,x in ipairs({209,408}) do
-    for y=67,144,7 do
-      film:rect(x,y,23,3,case)
-      film:rect(x,y,23,1,edge)
+  film:rect(201, 48, 238, 137, case)
+  film:rect(204, 50, 232, 131, C.surface)
+  film:rect(203, 48, 234, 2, edge)
+  film:rect(215, 185, 210, 23, edge)
+  film:rect(217, 185, 206, 21, C.background)
+  for _, x in ipairs({ 209, 408 }) do
+    for y = 67, 144, 7 do
+      film:rect(x, y, 23, 3, case)
+      film:rect(x, y, 23, 1, edge)
     end
-    film:disc(x+11,162,5,case)
-    film:rect(x+8,162,7,1,C.background)
+    film:disc(x + 11, 162, 5, case)
+    film:rect(x + 8, 162, 7, 1, C.background)
   end
-  film:rect(242,59,156,108,case)
-  film:rect(245,62,150,102,C.background)
-  for i=0,148 do
-    local y = math.floor(126+8*math.sin(i*.15)+18*math.cos(i*.044))
-    film:line(246+i,y,246+i,163,C.cyan,.32)
-    film:plot(246+i,y,C.cyan)
+  film:rect(242, 59, 156, 108, case)
+  film:rect(245, 62, 150, 102, C.background)
+  for i = 0, 148 do
+    local y = math.floor(126 + 8 * math.sin(i * 0.15) + 18 * math.cos(i * 0.044))
+    film:line(246 + i, y, 246 + i, 163, C.cyan, 0.32)
+    film:plot(246 + i, y, C.cyan)
   end
-  film:disc(358,96,17,C.warning)
-  S.print(32,9,phos.sys.product(),C.text)
-  for i=0,BLOCKS-1 do
-    local x = 226+i*16
-    film:rect(x,186,12,18,i<lit and C.warning or case)
-    if i==lit then film:glow(x+6,195,15,C.warning,.72) end
+  film:disc(358, 96, 17, C.warning)
+  S.print(32, 9, phos.sys.product(), C.text)
+  for i = 0, BLOCKS - 1 do
+    local x = 226 + i * 16
+    film:rect(x, 186, 12, 18, i < lit and C.warning or case)
+    if i == lit then film:glow(x + 6, 195, 15, C.warning, 0.72) end
   end
-  local x = 128+math.floor(384*p)
-  film:rect(128,252,384,5,case)
-  film:rect(128,252,x-128,5,C.green)
-  film:glow(x,254,16,C.green,.6)
-  S.print(16,29,p<1 and text.loading or text.ready,C.text)
-  S.print(60,29,string.format("%3d%%",math.floor(p*100)),C.warning)
-  local label = p<1 and string.format(text.block,lit+1,BLOCKS) or "V "..phos.sys.version()
-  S.print(40-phos.text.width(label)//2,35,label,C.muted)
+  local x = 128 + math.floor(384 * p)
+  film:rect(128, 252, 384, 5, case)
+  film:rect(128, 252, x - 128, 5, C.green)
+  film:glow(x, 254, 16, C.green, 0.6)
+  S.print(16, 29, p < 1 and text.loading or text.ready, C.text)
+  S.print(60, 29, string.format("%3d%%", math.floor(p * 100)), C.warning)
+  local label = p < 1 and string.format(text.block, lit + 1, BLOCKS) or "V " .. phos.sys.version()
+  S.print(40 - phos.text.width(label) // 2, 35, label, C.muted)
   film:present("film")
 end
 

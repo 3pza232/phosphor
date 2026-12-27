@@ -18,36 +18,54 @@ duration = 6.4
 local W, H = 80, 45
 do
   local _, _, pw, ph_ = phos.screen.playfield()
-  if pw and pw > 8 then W, H = pw, ph_ end
+  if pw and pw > 8 then
+    W, H = pw, ph_
+  end
 end
 
 local LOGO = phos.sys.product()
-local SUB = "SONAR ARRAY ONLINE"           -- 副读数（技术读数，保持 ASCII）
+local SUB = "SONAR ARRAY ONLINE" -- 副读数（技术读数，保持 ASCII）
 local TXT = {
-  zh = { title = "深渊声呐", diving = "下潜", ping = "声呐 PING",
-         bio = "生物荧光", depth = "深度", ready = "就绪" },
-  en = { title = "ABYSSAL SONAR", diving = "DIVING", ping = "SONAR PING",
-         bio = "BIOLUMINESCENCE", depth = "DEPTH", ready = "READY" },
+  zh = {
+    title = "深渊声呐",
+    diving = "下潜",
+    ping = "声呐 PING",
+    bio = "生物荧光",
+    depth = "深度",
+    ready = "就绪",
+  },
+  en = {
+    title = "ABYSSAL SONAR",
+    diving = "DIVING",
+    ping = "SONAR PING",
+    bio = "BIOLUMINESCENCE",
+    depth = "DEPTH",
+    ready = "READY",
+  },
 }
 local L = phos.lang.dict(TXT)
 
 local CX, CY = W // 2, H // 2
-local PR = math.min(W, H) * 0.44               -- 舷窗半径
+local PR = math.min(W, H) * 0.44 -- 舷窗半径
 local DIVE_T, PING_T, BIO_T, REVEAL_T = 1.9, 1.9, 3.9, 4.9
-local GROW = 24                                -- 声呐前缘扩散速度（格/秒）
+local GROW = 24 -- 声呐前缘扩散速度（格/秒）
 local RMAX = math.sqrt(CX * CX + CY * CY) + 3
 local TARGET_DEPTH = 3847
 
 -- ---------------------------------------------------------------- 工具
 local function rnd() return phos.sys.random(0, 999) / 1000 end
 local function clamp01(v)
-  if v ~= v then return 0 end                  -- NaN 保护
+  if v ~= v then return 0 end -- NaN 保护
   return v < 0 and 0 or (v > 1 and 1 or v)
 end
-local function ease_out_cubic(x) local u = 1 - clamp01(x); return 1 - u * u * u end
+local function ease_out_cubic(x)
+  local u = 1 - clamp01(x)
+  return 1 - u * u * u
+end
 local function smoothstep(a, b, x)
   if b == a then return x >= b and 1 or 0 end
-  local u = clamp01((x - a) / (b - a)); return u * u * (3 - 2 * u)
+  local u = clamp01((x - a) / (b - a))
+  return u * u * (3 - 2 * u)
 end
 local function in_circle(x, y, cx, cy, r)
   local dx, dy = x - cx, y - cy
@@ -63,7 +81,7 @@ local function ring(S, cx, cy, r, ch, col)
     if x >= 0 and x < W and y >= 0 and y < H then S.put(x, y, ch, col) end
   end
 end
-local function line(S, a, b, ch, col)          -- 通用画线（含竖线，供机台轮廓用）
+local function line(S, a, b, ch, col) -- 通用画线（含竖线，供机台轮廓用）
   local x0, y0, x1, y1 = a.x, a.y, b.x, b.y
   local dx, dy = math.abs(x1 - x0), -math.abs(y1 - y0)
   local sx = x0 < x1 and 1 or -1
@@ -73,17 +91,25 @@ local function line(S, a, b, ch, col)          -- 通用画线（含竖线，供
     if x0 >= 0 and x0 < W and y0 >= 0 and y0 < H then S.put(x0, y0, ch, col) end
     if x0 == x1 and y0 == y1 then break end
     local e2 = 2 * err
-    if e2 >= dy then err = err + dy; x0 = x0 + sx end
-    if e2 <= dx then err = err + dx; y0 = y0 + sy end
+    if e2 >= dy then
+      err = err + dy
+      x0 = x0 + sx
+    end
+    if e2 <= dx then
+      err = err + dx
+      y0 = y0 + sy
+    end
   end
 end
 
 -- ---------------------------------------------------------------- 中景：海底与机台回声
-local function floor_y(x)                      -- 平滑起伏的海底轮廓
+local function floor_y(x) -- 平滑起伏的海底轮廓
   return H - 6 + 1.7 * math.sin(x * 0.10) + 1.0 * math.sin(x * 0.043 + 1.7)
 end
-local floor_top = {}                           -- 每列远海底剪影高度（背景）
-for x = 0, W - 1 do floor_top[x] = math.floor(floor_y(x) + 0.5) end
+local floor_top = {} -- 每列远海底剪影高度（背景）
+for x = 0, W - 1 do
+  floor_top[x] = math.floor(floor_y(x) + 0.5)
+end
 
 local echoes = {}
 do
@@ -92,13 +118,16 @@ do
   end
   local bx0, by0 = W - 25, CY - 7
   local bx1, by1 = W - 11, CY + 5
-  local function edge(x0, y0, x1, y1, seg)     -- 机台轮廓四边，按段打点
+  local function edge(x0, y0, x1, y1, seg) -- 机台轮廓四边，按段打点
     local n = math.max(math.abs(x1 - x0), math.abs(y1 - y0))
     for k = 0, n, 3 do
       local f = n == 0 and 0 or k / n
-      echoes[#echoes + 1] = { x = math.floor(x0 + (x1 - x0) * f + 0.5),
-                              y = math.floor(y0 + (y1 - y0) * f + 0.5),
-                              kind = "obj", seg = seg }
+      echoes[#echoes + 1] = {
+        x = math.floor(x0 + (x1 - x0) * f + 0.5),
+        y = math.floor(y0 + (y1 - y0) * f + 0.5),
+        kind = "obj",
+        seg = seg,
+      }
     end
   end
   edge(bx0, by0, bx1, by0, "top")
@@ -113,24 +142,28 @@ for _, e in ipairs(echoes) do
 end
 
 -- ---------------------------------------------------------------- 背景 / 前景粒子
-local snow = {}                                -- 海雪：极细的背景悬浮颗粒，缓慢下沉
+local snow = {} -- 海雪：极细的背景悬浮颗粒，缓慢下沉
 for i = 1, 54 do
-  snow[i] = { x = rnd() * (W - 1), y = rnd() * (H - 1), spd = 0.15 + rnd() * 0.5,
-              lum = rnd() }
+  snow[i] = { x = rnd() * (W - 1), y = rnd() * (H - 1), spd = 0.15 + rnd() * 0.5, lum = rnd() }
 end
-local bio = {}                                 -- 生物荧光光点（青绿沉浮）
+local bio = {} -- 生物荧光光点（青绿沉浮）
 for i = 1, 48 do
-  bio[i] = { x = rnd() * (W - 1), y = rnd() * (H - 1), spd = 0.4 + rnd() * 1.0,
-             amp = 0.6 + rnd() * 1.8, ph = rnd() * 6.283, warm = rnd() < 0.5 }
+  bio[i] = {
+    x = rnd() * (W - 1),
+    y = rnd() * (H - 1),
+    spd = 0.4 + rnd() * 1.0,
+    amp = 0.6 + rnd() * 1.8,
+    ph = rnd() * 6.283,
+    warm = rnd() < 0.5,
+  }
 end
 local bubbles = {}
 
 -- ---------------------------------------------------------------- 状态与音效调度
 local front_r, pinged, revealed, locked = 0, false, false, false
 local next_bub = 0
-local echo_marks = { { r = 13, played = false }, { r = 25, played = false },
-                     { r = 37, played = false } }
-local echo_notes = { "A3", "C#4", "E4" }       -- 回声中高：A 大三和弦
+local echo_marks = { { r = 13, played = false }, { r = 25, played = false }, { r = 37, played = false } }
+local echo_notes = { "A3", "C#4", "E4" } -- 回声中高：A 大三和弦
 local snd_dive, snd_bio = false, false
 
 function update(dt)
@@ -172,8 +205,7 @@ function update(dt)
     next_bub = t + 0.20 + rnd() * 0.22
     local bx = (t < DIVE_T) and (CX + (rnd() * 2 - 1) * PR * 0.7) or (10 + rnd() * (W - 20))
     local by = (t < DIVE_T) and (CY + PR * 0.4) or (H - 2 - rnd() * 3)
-    bubbles[#bubbles + 1] = { x = bx, y = by, spd = 3 + rnd() * 5,
-                              sway = rnd() * 2 - 1, ph = rnd() * 6.283 }
+    bubbles[#bubbles + 1] = { x = bx, y = by, spd = 3 + rnd() * 5, sway = rnd() * 2 - 1, ph = rnd() * 6.283 }
   end
   for i = #bubbles, 1, -1 do
     local b = bubbles[i]
@@ -221,33 +253,29 @@ function draw()
   film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
-  for r=5,20,5 do
-    local trace=C.mix(C.background,C.accent,.11)
-    for i=0,71 do
-      local a=i*math.pi/36
-      S.back(CX+math.floor((2*r-1)*math.cos(a)),CY+math.floor(r*math.sin(a)),trace)
+  for r = 5, 20, 5 do
+    local trace = C.mix(C.background, C.accent, 0.11)
+    for i = 0, 71 do
+      local a = i * math.pi / 36
+      S.back(CX + math.floor((2 * r - 1) * math.cos(a)), CY + math.floor(r * math.sin(a)), trace)
     end
   end
 
-  local dive = clamp01(t / DIVE_T)             -- 下潜进度
-  local dark = ease_out_cubic(dive)            -- 水压渐暗
+  local dive = clamp01(t / DIVE_T) -- 下潜进度
+  local dark = ease_out_cubic(dive) -- 水压渐暗
 
   -- ============================== 背景层 ==============================
   -- 海雪：越深越暗的悬浮微尘
   for _, s in ipairs(snow) do
     local x, y = math.floor(s.x + 0.5), math.floor(s.y + 0.5)
-    if x >= 0 and x < W and y >= 0 and y < H then
-      S.put(x, y, s.lum > 0.9 and "," or ".", C.dark_gray)
-    end
+    if x >= 0 and x < W and y >= 0 and y < H then S.put(x, y, s.lum > 0.9 and "," or ".", C.dark_gray) end
   end
 
   -- 远海底剪影：随下潜渐显，作中景地形背后的暗层
   if dive > 0.12 then
     for x = 0, W - 1 do
       local y = floor_top[x]
-      if y >= 0 and y < H then
-        S.put(x, y, (x % 2 == 0) and "-" or "~", C.dark_gray)
-      end
+      if y >= 0 and y < H then S.put(x, y, (x % 2 == 0) and "-" or "~", C.dark_gray) end
     end
   end
 
@@ -279,11 +307,14 @@ function draw()
   end
 
   -- 声呐栅格（ping 段淡入，揭露前淡出）
-  local grid = smoothstep(PING_T - 0.1, PING_T + 0.5, t) *
-               (1 - smoothstep(REVEAL_T - 0.4, REVEAL_T + 0.4, t))
+  local grid = smoothstep(PING_T - 0.1, PING_T + 0.5, t) * (1 - smoothstep(REVEAL_T - 0.4, REVEAL_T + 0.4, t))
   if grid > 0.02 then
-    for x = 0, W - 1, 4 do S.put(x, CY, ".", C.dark_gray) end
-    for y = 0, H - 1, 3 do S.put(CX, y, ".", C.dark_gray) end
+    for x = 0, W - 1, 4 do
+      S.put(x, CY, ".", C.dark_gray)
+    end
+    for y = 0, H - 1, 3 do
+      S.put(CX, y, ".", C.dark_gray)
+    end
   end
 
   -- 海底 / 机台成像：点亮即常驻，回声点按段连线成轮廓
@@ -291,11 +322,8 @@ function draw()
     local prev = {}
     for _, e in ipairs(echoes) do
       if e.lit then
-        if prev[e.seg] then
-          line(S, prev[e.seg], e, e.kind == "floor" and "-" or ":", C.blue)
-        end
-        S.put(e.x, e.y, e.kind == "floor" and "=" or "+",
-              e.kind == "floor" and C.cyan or C.gray)
+        if prev[e.seg] then line(S, prev[e.seg], e, e.kind == "floor" and "-" or ":", C.blue) end
+        S.put(e.x, e.y, e.kind == "floor" and "=" or "+", e.kind == "floor" and C.cyan or C.gray)
         prev[e.seg] = e
       end
     end
@@ -336,9 +364,7 @@ function draw()
   for _, b in ipairs(bubbles) do
     local x = math.floor(b.x + 0.5)
     local y = math.floor(b.y + 0.5)
-    if x >= 0 and x < W and y >= 0 and y < H then
-      S.put(x, y, b.spd > 6 and "o" or ".", C.gray)
-    end
+    if x >= 0 and x < W and y >= 0 and y < H then S.put(x, y, b.spd > 6 and "o" or ".", C.gray) end
   end
 
   -- ============================== HUD ==============================
@@ -369,7 +395,7 @@ function draw()
     local sw = phos.text.width(SUB)
     local sx = CX - sw // 2
     local np = math.floor(clamp01((t - REVEAL_T - 0.55) / 0.7) * sw + 0.5)
-    if np > 0 then S.print(sx, name_y + 3, phos.text.truncate(SUB,np), C.cyan) end
+    if np > 0 then S.print(sx, name_y + 3, phos.text.truncate(SUB, np), C.cyan) end
 
     -- 深度 / 就绪读数（缓入）
     if t >= REVEAL_T + 0.75 then
@@ -378,26 +404,32 @@ function draw()
       S.print(math.max(1, CX - rw // 2), name_y + 4, readout, C.green)
     end
   end
-  if t>=PING_T and t<REVEAL_T then
-    local a=(t-PING_T)*2*math.pi/3
-    local fade=math.min(1,(REVEAL_T-t)*2)
-    for r=36,144,36 do
-      for i=0,719 do
-        local b=i*math.pi/360
-        film:plot(math.floor(324+r*math.cos(b)),math.floor(180+r*math.sin(b)),C.cyan,fade*.58)
+  if t >= PING_T and t < REVEAL_T then
+    local a = (t - PING_T) * 2 * math.pi / 3
+    local fade = math.min(1, (REVEAL_T - t) * 2)
+    for r = 36, 144, 36 do
+      for i = 0, 719 do
+        local b = i * math.pi / 360
+        film:plot(math.floor(324 + r * math.cos(b)), math.floor(180 + r * math.sin(b)), C.cyan, fade * 0.58)
       end
     end
-    for i=0,32 do
-      local b=a-i*.012
-      local x,y=math.floor(324+144*math.cos(b)),math.floor(180+144*math.sin(b))
-      film:line(324,180,x,y,C.cyan,fade*(i==0 and .85 or .09*(1-i/33)))
+    for i = 0, 32 do
+      local b = a - i * 0.012
+      local x, y = math.floor(324 + 144 * math.cos(b)), math.floor(180 + 144 * math.sin(b))
+      film:line(324, 180, x, y, C.cyan, fade * (i == 0 and 0.85 or 0.09 * (1 - i / 33)))
     end
-    for i=0,71 do
-      local b=i*math.pi/36
-      local l=i%6==0 and 8 or 3
-      local x,y=math.cos(b),math.sin(b)
-      film:line(math.floor(324+x*144),math.floor(180+y*144),
-                math.floor(324+x*(144+l)),math.floor(180+y*(144+l)),C.muted,fade)
+    for i = 0, 71 do
+      local b = i * math.pi / 36
+      local l = i % 6 == 0 and 8 or 3
+      local x, y = math.cos(b), math.sin(b)
+      film:line(
+        math.floor(324 + x * 144),
+        math.floor(180 + y * 144),
+        math.floor(324 + x * (144 + l)),
+        math.floor(180 + y * (144 + l)),
+        C.muted,
+        fade
+      )
     end
   end
   film:present("film")

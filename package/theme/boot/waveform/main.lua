@@ -7,7 +7,7 @@
 -- 叠加（确定性、不依赖随机数），锁相后噪声项按 lock 衰减到 0。
 
 local W, H = 80, 45
-local PX, PY, PW, PH = 6, 8, 68, 24  -- 示波器绘图区
+local PX, PY, PW, PH = 6, 8, 68, 24 -- 示波器绘图区
 
 -- 文案按界面语言给（启动动画跑在完整 API 沙箱里，取值走 phos.lang）
 local Text = {
@@ -19,11 +19,11 @@ local L = phos.lang.dict(Text)
 local t = 0
 local clicked, chimed = false, false
 
-local function lock()                       -- 锁相进度：0.45s 起、2.3s 满
+local function lock() -- 锁相进度：0.45s 起、2.3s 满
   local p = (t - 0.45) / 1.85
   if p < 0 then return 0 end
   if p > 1 then return 1 end
-  return p * p * (3 - 2 * p)                -- 平滑起步与收尾
+  return p * p * (3 - 2 * p) -- 平滑起步与收尾
 end
 
 -- 采样：返回值 ∈ [-1,1]；x 用**半格**为单位，所以整格精度是它的两倍
@@ -59,9 +59,13 @@ function draw()
   film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
-  local grid=C.mix(C.background,C.green,.10)
-  for x=PX,PX+PW,4 do S.back_rect(x,PY,1,PH,grid) end
-  for y=PY,PY+PH,4 do S.back_rect(PX,y,PW,1,grid) end
+  local grid = C.mix(C.background, C.green, 0.10)
+  for x = PX, PX + PW, 4 do
+    S.back_rect(x, PY, 1, PH, grid)
+  end
+  for y = PY, PY + PH, 4 do
+    S.back_rect(PX, y, PW, 1, grid)
+  end
 
   -- 栅格：每 4 半格（= 2 格）一条点线，中线用实线
   local mid = PY + PH // 2
@@ -77,24 +81,22 @@ function draw()
 
   -- 每像素采样一次，准星跟踪同一条曲线。
   local col = lock() >= 1 and C.green or C.yellow
-  local function ordinate(x)
-    return mid*8+4-math.floor(sample(x/4)*(PH//2-1)*8+.5)
-  end
+  local function ordinate(x) return mid * 8 + 4 - math.floor(sample(x / 4) * (PH // 2 - 1) * 8 + 0.5) end
   local prev = ordinate(0)
-  for x=1,PW*8-1 do
+  for x = 1, PW * 8 - 1 do
     local y = ordinate(x)
-    local u = PX*8+x
-    film:line(u-1,prev+2,u,y+2,col,.25)
-    film:line(u-1,prev,u,y,col)
+    local u = PX * 8 + x
+    film:line(u - 1, prev + 2, u, y + 2, col, 0.25)
+    film:line(u - 1, prev, u, y, col)
     prev = y
   end
-  local u = math.floor(t * 208) % (PW*8)
-  local x,y = PX*8+u, ordinate(u)
-  local cx,cy = x//8,y//8
+  local u = math.floor(t * 208) % (PW * 8)
+  local x, y = PX * 8 + u, ordinate(u)
+  local cx, cy = x // 8, y // 8
   for y = PY, PY + PH do
     if y ~= cy then S.put(cx, y, ":", C.dark_gray) end
   end
-  film:line(x-5,y,x+5,y,C.text)
+  film:line(x - 5, y, x + 5, y, C.text)
 
   -- 读数：标题 / 通道 / 频率 / 状态
   S.print(PX, 2, L.title, C.green)
@@ -113,9 +115,9 @@ function draw()
     S.put(PX + 2 + i, H - 5, on and "#" or "-", on and C.green or C.dark_gray)
   end
   S.print(PX + 2 + w + 2, H - 5, string.format("%3d%%", pct), C.gray)
-  film:glow(x, y, 17, C.green, .45)
+  film:glow(x, y, 17, C.green, 0.45)
   film:disc(x, y, 2, C.text)
   film:present("film")
 end
 
-duration = 4.8   -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s
+duration = 4.8 -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s

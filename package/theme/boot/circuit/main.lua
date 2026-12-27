@@ -5,7 +5,9 @@ local t = 0
 local W, H = 80, 45
 do
   local _, _, pw, ph_ = phos.screen.playfield()
-  if pw and pw > 8 then W, H = pw, ph_ end
+  if pw and pw > 8 then
+    W, H = pw, ph_
+  end
 end
 local LOGO = phos.sys.product()
 local TXT = { zh = { title = "通电自检" }, en = { title = "POWER RAIL" } }
@@ -36,29 +38,31 @@ local function seg_len(wire)
   return n
 end
 local LENS = {}
-for i, w in ipairs(wires) do LENS[i] = seg_len(w) end
+for i, w in ipairs(wires) do
+  LENS[i] = seg_len(w)
+end
 
 function update(dt) t = t + dt end
 
 -- 按走线累计长度裁切亮段。跨拐点时，拖尾留在上一段。
 local function trace(d, wire, start, stop, color, alpha)
   local offset = 0
-  for j=2,#wire do
-    local a,b = wire[j-1],wire[j]
-    local dx,dy = b[1]-a[1],b[2]-a[2]
-    local len = math.abs(dx)+math.abs(dy)
-    local lo,hi = math.max(0,start-offset),math.min(len,stop-offset)
-    if len>0 and hi>=lo then
+  for j = 2, #wire do
+    local a, b = wire[j - 1], wire[j]
+    local dx, dy = b[1] - a[1], b[2] - a[2]
+    local len = math.abs(dx) + math.abs(dy)
+    local lo, hi = math.max(0, start - offset), math.min(len, stop - offset)
+    if len > 0 and hi >= lo then
       local function at(u)
-        return math.floor(8*(a[1]+dx*u/len)+4),math.floor(8*(a[2]+dy*u/len)+4)
+        return math.floor(8 * (a[1] + dx * u / len) + 4), math.floor(8 * (a[2] + dy * u / len) + 4)
       end
-      local x,y = at(lo)
-      local u,v = at(hi)
-      d:line(x,y,u,v,color,alpha)
-      if lo==0 then d:disc(x,y,2,color,alpha) end
-      if offset+len>=stop then return u,v end
+      local x, y = at(lo)
+      local u, v = at(hi)
+      d:line(x, y, u, v, color, alpha)
+      if lo == 0 then d:disc(x, y, 2, color, alpha) end
+      if offset + len >= stop then return u, v end
     end
-    offset=offset+len
+    offset = offset + len
   end
 end
 
@@ -72,24 +76,26 @@ function draw()
   film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
-  local pad = C.mix(C.background,C.accent,.12)
-  for y=5,H-4,5 do
-    for x=4,W-4,6 do S.back(x,y,pad) end
+  local pad = C.mix(C.background, C.accent, 0.12)
+  for y = 5, H - 4, 5 do
+    for x = 4, W - 4, 6 do
+      S.back(x, y, pad)
+    end
   end
-  S.back_rect(3,1,74,1,C.surface)
+  S.back_rect(3, 1, 74, 1, C.surface)
   S.print(3, 1, L.title, C.muted)
 
   for i, wire in ipairs(wires) do
     local total = LENS[i]
-    local prog = t * (total / 2.4) - i * 2     -- 各线略有先后
-    trace(film,wire,0,total,C.muted,.32)
+    local prog = t * (total / 2.4) - i * 2 -- 各线略有先后
+    trace(film, wire, 0, total, C.muted, 0.32)
     if prog > 0 then
-      trace(film,wire,0,math.min(prog,total),C.green,.78)
+      trace(film, wire, 0, math.min(prog, total), C.green, 0.78)
       local head = prog % total
-      local x,y = trace(film,wire,head-5,head,C.warning,1)
+      local x, y = trace(film, wire, head - 5, head, C.warning, 1)
       if x then
-        film:glow(x,y,15,C.warning,.5)
-        film:disc(x,y,2,C.text)
+        film:glow(x, y, 15, C.warning, 0.5)
+        film:disc(x, y, 2, C.text)
       end
     end
   end
@@ -97,10 +103,12 @@ function draw()
   if t > 3.0 then
     local lit = math.floor((t - 3.0) * 12)
     local lx = W // 2 - #LOGO // 2
-    for k = 1, math.min(lit, #LOGO) do S.put(lx + k - 1, H - 4, LOGO:sub(k, k), C.white) end
+    for k = 1, math.min(lit, #LOGO) do
+      S.put(lx + k - 1, H - 4, LOGO:sub(k, k), C.white)
+    end
   end
 
   film:present("film")
 end
 
-duration = 5.0   -- 本动画自报时长（秒）
+duration = 5.0 -- 本动画自报时长（秒）

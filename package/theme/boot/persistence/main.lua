@@ -8,7 +8,7 @@
 -- 所以"显影"与"留住"是同一套数据，不需要任何逐帧的补间状态。
 
 local W, H = 80, 45
-local DECAY = 0.9                    -- 余辉衰减速率（每秒）
+local DECAY = 0.9 -- 余辉衰减速率（每秒）
 
 -- 文案按界面语言给：启动动画跑在完整 API 沙箱里，取值同样走 phos.lang
 local Text = {
@@ -26,15 +26,17 @@ local GLYPH = {
   R = { "####.", "#...#", "####.", "#..#.", "#...#" },
 }
 local WORD = "PHOSPHOR"
-local PITCH = 6                      -- 字形宽 5 + 1 列间隔
-local WORD_W = #WORD * PITCH - 1     -- 47
+local PITCH = 6 -- 字形宽 5 + 1 列间隔
+local WORD_W = #WORD * PITCH - 1 -- 47
 local OX, OY = (W - WORD_W) // 2, 14
 
 -- 余辉：heat[y][x] ∈ [0,1]；0 = 全暗
 local heat = {}
 for y = 0, H - 1 do
   heat[y] = {}
-  for x = 0, W - 1 do heat[y][x] = 0 end
+  for x = 0, W - 1 do
+    heat[y][x] = 0
+  end
 end
 
 -- 第 i 列字形属于哪个字母的第几列（col < 5 才是笔画，5 是字间距）
@@ -45,9 +47,7 @@ local function strokes(i)
   local ch = WORD:sub(li, li)
   for row = 0, 4 do
     local g = GLYPH[ch]
-    if g and g[row + 1]:sub(col + 1, col + 1) == "#" then
-      letters[#letters + 1] = OY + row
-    end
+    if g and g[row + 1]:sub(col + 1, col + 1) == "#" then letters[#letters + 1] = OY + row end
   end
   return letters, col
 end
@@ -81,7 +81,9 @@ function update(dt)
     local cursor = math.max(0, math.min(WORD_W - 1, p1 - 1))
     for i = math.max(0, cursor - 2), cursor do
       local rows = strokes(i)
-      for _, y in ipairs(rows) do heat[y][OX + i] = 1 end
+      for _, y in ipairs(rows) do
+        heat[y][OX + i] = 1
+      end
     end
     -- 每扫过几列给一声轻响（写头的咔哒）
     local c = math.floor(p1 / 6)
@@ -108,9 +110,9 @@ function draw()
   film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
-  local band = math.floor(t*13)%H
-  for j=0,5 do
-    S.back_rect(0,(band-j)%H,W,1,C.mix(C.background,C.green,.08-j*.012))
+  local band = math.floor(t * 13) % H
+  for j = 0, 5 do
+    S.back_rect(0, (band - j) % H, W, 1, C.mix(C.background, C.green, 0.08 - j * 0.012))
   end
 
   -- 字形：按余辉强度选块字符与颜色（越亮越实、越冷越白）。
@@ -129,8 +131,11 @@ function draw()
 
   -- 写头：一道竖直亮线 + 脚下的光斑，扫过时最亮
   local head = nil
-  if t <= 1.30 then head = math.floor(t * (WORD_W / 1.3))
-  elseif t > 1.65 and t <= 2.50 then head = math.floor((t - 1.65) * (WORD_W / 0.85)) end
+  if t <= 1.30 then
+    head = math.floor(t * (WORD_W / 1.3))
+  elseif t > 1.65 and t <= 2.50 then
+    head = math.floor((t - 1.65) * (WORD_W / 0.85))
+  end
   if head then
     local hx = OX + math.max(0, math.min(WORD_W - 1, head - 1))
     for y = OY - 3, OY + 7 do
@@ -147,14 +152,15 @@ function draw()
     S.print((W - w) // 2, OY + 9, L.ready, (math.floor(t * 5) % 2 == 0) and C.white or C.green)
   end
   S.print(2, 1, L.title, C.green)
-  S.print(W - 2 - phos.text.width("v" .. phos.sys.version()), 1,
-          "v" .. phos.sys.version(), C.dark_gray)
+  S.print(W - 2 - phos.text.width("v" .. phos.sys.version()), 1, "v" .. phos.sys.version(), C.dark_gray)
   if head then
-    local x=8*(OX+math.max(0,math.min(WORD_W-1,head-1)))+4
-    for i=0,23 do film:rect(x-i,OY*8-10,1,80,C.green,.36*(1-i/24)^2) end
-    film:line(x,OY*8-10,x,OY*8+69,C.text,.76)
+    local x = 8 * (OX + math.max(0, math.min(WORD_W - 1, head - 1))) + 4
+    for i = 0, 23 do
+      film:rect(x - i, OY * 8 - 10, 1, 80, C.green, 0.36 * (1 - i / 24) ^ 2)
+    end
+    film:line(x, OY * 8 - 10, x, OY * 8 + 69, C.text, 0.76)
   end
   film:present("film")
 end
 
-duration = 5.4   -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s
+duration = 5.4 -- 本动画自报时长（秒）：由 App 读取，未声明则用出厂 3.2s

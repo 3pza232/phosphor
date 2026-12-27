@@ -6,15 +6,19 @@
 --   2.5s~     核心聚光 → 产品名亮起，同步率爬满
 -- 分工：状态只在 update 推进，draw 只按当前状态作画（dt 不进 draw）
 local t = 0
-duration = 4.8               -- 本动画自报时长（秒）：环扩散 2s + 收束 + 锁定后留白欣赏
+duration = 4.8 -- 本动画自报时长（秒）：环扩散 2s + 收束 + 锁定后留白欣赏
 local W, H = 80, 45
 do
   local _, _, pw, ph_ = phos.screen.playfield()
-  if pw and pw > 8 then W, H = pw, ph_ end
+  if pw and pw > 8 then
+    W, H = pw, ph_
+  end
 end
 local LOGO = phos.sys.product()
-local TXT = { zh = { title = "脉冲校准", sync = "同步" },
-              en = { title = "PULSE ALIGN", sync = "SYNC" } }
+local TXT = {
+  zh = { title = "脉冲校准", sync = "同步" },
+  en = { title = "PULSE ALIGN", sync = "SYNC" },
+}
 local L = phos.lang.dict(TXT)
 
 local CX, CY = W // 2, H // 2 + 1
@@ -23,7 +27,7 @@ local GATHER_T = 2.0
 local R_MAX = math.max(W, H)
 local rings, sparks = {}, {}
 local next_spawn, locked = 0.0, false
-local sync = 0                    -- 假装的"同步率"，随时间爬升
+local sync = 0 -- 假装的"同步率"，随时间爬升
 
 local function rnd() return phos.sys.random(0, 999) / 1000 end
 
@@ -49,10 +53,15 @@ function update(dt)
   for i = #rings, 1, -1 do
     local rg = rings[i]
     rg.r = rg.r + rg.grow * dt
-    if rnd() < 0.25 then                       -- 环上随机蹦出火花
+    if rnd() < 0.25 then -- 环上随机蹦出火花
       local a = rnd() * 2 * math.pi
-      sparks[#sparks + 1] = { x = CX + rg.r * math.cos(a), y = CY + rg.r * math.sin(a),
-                              vx = math.cos(a) * 6, vy = math.sin(a) * 6, life = 0.35 }
+      sparks[#sparks + 1] = {
+        x = CX + rg.r * math.cos(a),
+        y = CY + rg.r * math.sin(a),
+        vx = math.cos(a) * 6,
+        vy = math.sin(a) * 6,
+        life = 0.35,
+      }
     end
     if rg.r < 0.5 or rg.r > R_MAX then table.remove(rings, i) end
   end
@@ -78,11 +87,11 @@ function draw()
   film:clear()
   local S, C = phos.screen, phos.color
   S.clear()
-  local radial=C.mix(C.background,C.accent,.16)
-  for d=4,20,2 do
-    for _,sign in ipairs({-1,1}) do
-      S.back(CX,CY+d*sign,radial)
-      S.back(CX+(d-1)*2*sign,CY,radial)
+  local radial = C.mix(C.background, C.accent, 0.16)
+  for d = 4, 20, 2 do
+    for _, sign in ipairs({ -1, 1 }) do
+      S.back(CX, CY + d * sign, radial)
+      S.back(CX + (d - 1) * 2 * sign, CY, radial)
     end
   end
   S.print(3, 1, L.title, C.gray)
@@ -94,8 +103,12 @@ function draw()
 
   if not locked then
     -- 十字准星 + 雷达扫描线（锁定后撤掉，免得压住产品名）
-    for x = 0, W - 1, 4 do S.put(x, CY, ".", C.dark_gray) end
-    for y = 0, H - 1, 2 do S.put(CX, y, ".", C.dark_gray) end
+    for x = 0, W - 1, 4 do
+      S.put(x, CY, ".", C.dark_gray)
+    end
+    for y = 0, H - 1, 2 do
+      S.put(CX, y, ".", C.dark_gray)
+    end
     local rr = math.min(W, H) * 0.42
     for k = 0, 10 do
       -- 尾迹跟在亮头**后面**（a 随 k 递减）：原来写成 +k，拖尾跑到头前面去了
@@ -123,18 +136,20 @@ function draw()
     S.put(CX, CY, "O", C.white)
     S.print(CX - #LOGO // 2, CY - 1, LOGO, C.white)
     local u = #LOGO // 2 + 3
-    for x = CX - u, CX + u do S.put(x, CY + 1, "-", C.green) end
+    for x = CX - u, CX + u do
+      S.put(x, CY + 1, "-", C.green)
+    end
   else
     S.put(CX, CY, "+", C.green)
   end
-  for _,r in ipairs(rings) do
-    local radius=r.r*8
-    for i=1,360 do
-      local a=i*math.pi/180
-      local x=math.floor(CX*8+4+math.cos(a)*radius)
-      local y=math.floor(CY*8+4+math.sin(a)*radius)
-      film:plot(x,y,C.accent,.85)
-      if i%45==0 then film:glow(x,y,9,C.cyan,.44) end
+  for _, r in ipairs(rings) do
+    local radius = r.r * 8
+    for i = 1, 360 do
+      local a = i * math.pi / 180
+      local x = math.floor(CX * 8 + 4 + math.cos(a) * radius)
+      local y = math.floor(CY * 8 + 4 + math.sin(a) * radius)
+      film:plot(x, y, C.accent, 0.85)
+      if i % 45 == 0 then film:glow(x, y, 9, C.cyan, 0.44) end
     end
   end
   film:present("film")
