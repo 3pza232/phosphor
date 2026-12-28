@@ -6,13 +6,13 @@
 
 namespace phos {
 
-/// 一帧的组成（**纯数据**，不依赖 Renderer）：哪块当底、是否叠图层、是否叠主机 chrome、
-/// 内容区几何。present / CPU 截图都从这里取参数，不再各自拼 layered/overlay。
+/// 一帧的非拥有视图。Shell 用 compose_frame 选择底图，独立 Runtime 始终传入未合成的底图。
+/// 两者共用窗口呈现接口，各自管理字符网格的生命周期。
 struct FrameView {
     CabinetFrame cabinet;  // 不参与显像管后处理
-    const Screen* base = nullptr;          // 底：有层用 Display::base，无层用 Display::screen
+    const Screen* base = nullptr;          // 底图。空视图没有可呈现的底图。
     const LayeredScreen* layers = nullptr;  // 有层合成时指向层集；否则 nullptr
-    const Screen* chrome = nullptr;         // 主机 chrome（present 叠层用；始终指向 Display::chrome）
+    const Screen* chrome = nullptr;         // 侧栏分隔线、通知等，按 overlay 决定是否叠画
     ui::Rect content;                       // 内容区几何（原点只取 content.x / content.y）
     bool layered = false;                   // 本帧是否走图层合成
     bool overlay = false;                   // 本帧是否该叠主机 chrome（如侧栏分隔线或消息提示）
@@ -32,13 +32,13 @@ inline const Screen* frame_base(const Display& display, bool layered) {
 inline const LayeredScreen* frame_layers(const LayeredScreen& layers, bool layered) {
     return layered ? &layers : nullptr;
 }
-/// CPU 截图/像素光栅化的 overlay：无层时 screen 已含分隔线、不需要再叠 chrome；
+/// 仅供 Shell 的 CPU 截图使用。无层时 screen 已含分隔线、不需要再叠 chrome；
 /// 有层时 base 快照在写分隔线之前，必须补 chrome 才与窗口一致
 inline const Screen* frame_cpu_overlay(const FrameView& view) {
     return view.layered && view.overlay ? view.chrome : nullptr;
 }
 
-/// 从三块面 + 层集 + 内容区几何算出这一帧的组成（唯一决策点）。
+/// 根据 Shell 的三块显示面、层集和内容区几何确定这一帧的组成。
 /// playing / chrome_visible 是外部游戏状态；层是否真的在用由 LayeredScreen::active() 决定
 FrameView compose_frame(const Display& display, const LayeredScreen& layers,
                         const ui::Rect& content, bool playing, bool chrome_visible);

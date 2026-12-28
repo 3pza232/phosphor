@@ -33,6 +33,13 @@ int main() {
             return 7;
         std::cout << path << " OK\n";
     }
+    // 替换失败不能留下旧卡带的画面、标题或观察状态。宿主仍可重新加载。
+    if (game.load("tests-out/engine/absent") || game.error().empty() || game.frame_view().base ||
+        !game.title().empty() || !game.observe().empty() || game.layers().active() || game.render(8))
+        return 11;
+    if (!game.load("carts/snake") || !game.error().empty() || !game.step() || !game.frame_view().base)
+        return 12;
+    game.unload();
     game.unload();
     return game.step() || game.layers().active() ? 6 : 0;
 }
