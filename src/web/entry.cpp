@@ -3,12 +3,11 @@
 
 #include <emscripten/emscripten.h>
 #include <memory>
-#include <optional>
 #include <string>
 
 namespace {
 std::unique_ptr<phos::Runtime> game;
-std::optional<phos::ScreenImage> image;
+phos::ScreenImage image;
 std::string result;
 constexpr int cell = 8;
 static_assert(phos::kContentW * cell == 640 && phos::kContentH * cell == 360 && phos::kLogicFps == 60,
@@ -19,7 +18,7 @@ extern "C" {
 
 EMSCRIPTEN_KEEPALIVE int phos_load(const char* language, int audio) {
     game.reset();
-    image.reset();
+    image = {};
     game = std::make_unique<phos::Runtime>("/saves", std::vector<std::string>{"/font.ttf", "/font-cn.otf"},
         language, phos::RuntimeServices{audio != 0, false, cell});
     return game->load("/game.phos");
@@ -64,7 +63,6 @@ EMSCRIPTEN_KEEPALIVE void phos_pause(int paused) {
 
 EMSCRIPTEN_KEEPALIVE const unsigned char* phos_frame(int steps) {
     for (int i = 0; i < steps; ++i) if (!game->step()) return nullptr;
-    image = game->render(cell);
-    return image ? image->rgba.data() : nullptr;
+    return game->render_into(image, cell) ? image.rgba.data() : nullptr;
 }
 }

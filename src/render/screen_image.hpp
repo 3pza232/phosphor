@@ -50,6 +50,12 @@ std::optional<ScreenImage> render_screen_image(const Screen& screen,
                                                int origin_x = 0, int origin_y = 0,
                                                const Screen* overlay = nullptr);
 
+/// 重复绘制到同一个缓冲区，尺寸不变时复用内存。失败返回 false。
+bool render_screen_into(ScreenImage& image, const Screen& screen,
+                        const std::vector<std::string>& font_files, const ScreenImageOptions& options,
+                        std::string& error, const LayeredScreen* layers = nullptr,
+                        int origin_x = 0, int origin_y = 0, const Screen* overlay = nullptr);
+
 /// 写出 PNG（父目录按需创建）
 bool write_png(const ScreenImage& image, const std::string& path, std::string& error);
 

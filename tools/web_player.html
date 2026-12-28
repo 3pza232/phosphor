@@ -211,6 +211,7 @@ async function play() {
     el.onpointerup = el.onpointercancel = el.onlostpointercapture = e => release(e.pointerId);
   }
 
+  let frameImage;
   const timings = new Float32Array(240);
   function schedule() {
     if (!pending && !suspended) {
@@ -229,8 +230,11 @@ async function play() {
         const start = performance.now();
         const ptr = M._phos_frame(steps);
         if (!ptr) { failed = suspended = true; M._phos_pause(1); fail(M.UTF8ToString(M._phos_error()) || 'Render failed'); return; }
-        const pixels = new Uint8ClampedArray(M.HEAPU8.buffer,ptr,640*360*4);
-        context.putImageData(new ImageData(pixels,640,360),0,0);
+        // Wasm 扩容后旧 ArrayBuffer 会失效，即使地址相同也必须重建视图。
+        if (!frameImage || frameImage.data.buffer !== M.HEAPU8.buffer || frameImage.data.byteOffset !== ptr) {
+          frameImage = new ImageData(new Uint8ClampedArray(M.HEAPU8.buffer,ptr,640*360*4),640,360);
+        }
+        context.putImageData(frameImage,0,0);
         timings[frame++ % timings.length] = performance.now()-start;
       }
     }

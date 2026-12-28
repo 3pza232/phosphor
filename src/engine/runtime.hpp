@@ -40,6 +40,7 @@ public:
     const Screen& screen() const; // 字符合成结果
     const LayeredScreen& layers() const;
     std::optional<ScreenImage> render(int cell_px = 16);
+    bool render_into(ScreenImage& target, int cell_px = 16);
     std::string observe();
     const std::string& error() const;
 

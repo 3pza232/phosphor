@@ -143,17 +143,23 @@ bool Runtime::step() {
 }
 
 std::optional<ScreenImage> Runtime::render(int px) {
+    ScreenImage result;
+    if (!render_into(result, px)) return std::nullopt;
+    return result;
+}
+
+bool Runtime::render_into(ScreenImage& target, int px) {
     auto& s = *state_;
     if (!s.binding || px < 1 || px > 64) {
         s.error = s.binding ? "cell size must be 1..64" : "no cart loaded";
-        return std::nullopt;
+        return false;
     }
     s.error.clear();
     ScreenImageOptions opts;
     opts.cell_w = opts.cell_h = px;
     opts.font = &s.fonts;
     opts.crt.glow = 0;
-    return render_screen_image(s.base, {}, opts, s.error, &s.host.layers, 0, 0, &s.overlay);
+    return render_screen_into(target, s.base, {}, opts, s.error, &s.host.layers, 0, 0, &s.overlay);
 }
 
 bool Runtime::captures_escape() const { return state_->capture; }

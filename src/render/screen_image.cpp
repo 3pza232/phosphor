@@ -123,6 +123,16 @@ std::optional<ScreenImage> render_screen_image(const Screen& screen,
                                                const LayeredScreen* layers,
                                                int origin_x, int origin_y,
                                                const Screen* overlay) {
+    ScreenImage image;
+    if (!render_screen_into(image, screen, font_files, options, error, layers, origin_x, origin_y, overlay))
+        return std::nullopt;
+    return image;
+}
+
+bool render_screen_into(ScreenImage& image, const Screen& screen,
+                        const std::vector<std::string>& font_files, const ScreenImageOptions& options,
+                        std::string& error, const LayeredScreen* layers,
+                        int origin_x, int origin_y, const Screen* overlay) {
     FontChain local;
     auto& fonts = options.font ? *options.font : local;
     std::string load_error;
@@ -133,24 +143,24 @@ std::optional<ScreenImage> render_screen_image(const Screen& screen,
     }
     if (fonts.empty()) {
         error = "no usable font file";
-        return std::nullopt;
+        return false;
     }
 
     const int cell_w = std::max(1, options.cell_w);
     const int cell_h = std::max(1, options.cell_h);
 
-    ScreenImage image;
     image.width = screen.width() * cell_w;
     image.height = screen.height() * cell_h;
     if (image.width <= 0 || image.height <= 0) {
         error = "screen is empty";
-        return std::nullopt;
+        return false;
     }
 
     Canvas canvas;
     canvas.width = image.width;
     canvas.height = image.height;
-    image.rgba.assign(static_cast<size_t>(image.width) * static_cast<size_t>(image.height) * 4, 0);
+    image.rgba.resize(static_cast<size_t>(image.width) * static_cast<size_t>(image.height) * 4);
+    std::fill(image.rgba.begin(), image.rgba.end(), 0);
     canvas.data = image.rgba.data();
 
     // 一格的字形：先按**追加顺序**画笔迹，最后画 ch —— ch 是最前面那一笔。
@@ -289,9 +299,9 @@ std::optional<ScreenImage> render_screen_image(const Screen& screen,
                 row[4*x] = p.r; row[4*x+1] = p.g; row[4*x+2] = p.b; row[4*x+3] = 255;
             }
         }
-        return output;
+        image = std::move(output);
     }
-    return image;
+    return true;
 }
 
 bool write_png(const ScreenImage& image, const std::string& path, std::string& error) {

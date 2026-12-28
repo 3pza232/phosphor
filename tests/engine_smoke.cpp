@@ -1,6 +1,7 @@
 #include "engine/runtime.hpp"
 #include "core/font_files.hpp"
 
+#include <algorithm>
 #include <iostream>
 
 int main() {
@@ -18,6 +19,14 @@ int main() {
             std::cerr << path << ": " << game.error();
             return 4;
         }
+        phos::ScreenImage buffer;
+        if (!game.render_into(buffer, 8) || buffer.rgba != frame->rgba) return 8;
+        const auto* first = buffer.rgba.data();
+        std::fill(buffer.rgba.begin(), buffer.rgba.end(), 0x55);
+        if (!game.render_into(buffer, 8) || first != buffer.rgba.data() || buffer.rgba != frame->rgba)
+            return 9;
+        if (game.render_into(buffer, 0) || !game.render_into(buffer, 6) || buffer.width != 480)
+            return 10;
         if (std::string(path) == "carts/bumble" && game.observe().find("slots") == std::string::npos)
             return 5;
         if (std::string(path) == "devkit/examples/orbit" && game.observe().find("paused") == std::string::npos)
