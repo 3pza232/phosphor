@@ -1,4 +1,5 @@
 #include "agent/debug_console.hpp"
+#include "core/json_lite.hpp"
 
 #include <imgui.h>
 #include <backends/imgui_impl_glfw.h>
@@ -95,6 +96,8 @@ bool DebugConsole::init(GLFWwindow* window, const std::vector<std::string>& font
         err = "ImGui OpenGL3 后端初始化失败";
         return false;
     }
+    paused = pause_on_open_;
+    watch_open_ = false;
     initialized_ = true;
     return true;
 }
@@ -112,6 +115,54 @@ void DebugConsole::sample(float ms) {
     costs_[cursor_] = ms;
     cursor_ = (cursor_ + 1) % static_cast<int>(costs_.size());
     count_ = std::min(count_ + 1, static_cast<int>(costs_.size()));
+}
+
+void DebugConsole::draw_watch(const DebugInfo& info) {
+    const bool en = info.english;
+    if (!info.observe) return;
+    if (ImGui::IsKeyPressed(ImGuiKey_F8, false)) ImGui::SetNextItemOpen(!watch_open_);
+    watch_open_ = ImGui::CollapsingHeader(en ? "Watch   /   phos.observe    F8###watch"
+                                             : "变量观察   /   phos.observe    F8###watch");
+    if (!watch_open_) return;
+    // 连续运行时限频，暂停时立即显示当前帧。参数调节后也可以手动刷新。
+    const bool refresh = ImGui::SmallButton(en ? "Refresh" : "刷新");
+    const bool stopped = info.agent_stepping || paused;
+    const auto now = ImGui::GetTime();
+    if (refresh || watched_frame_ < 0 ||
+        (watched_frame_ != info.frame && (stopped || now - last_read_ >= .2))) {
+        last_read_ = now;
+        watched_frame_ = info.frame;
+        fields_.clear();
+        const auto snapshot = info.observe();
+        json::Value state;
+        std::string error;
+        if (!snapshot.empty() && state.parse(snapshot, error)) {
+            if (state.kind == json::Value::Kind::object) {
+                for (const auto& [key, value] : state.members)
+                    fields_.emplace_back(key, value.dump());
+            } else {
+                fields_.emplace_back("debug", state.dump());
+            }
+        }
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled(en ? "Frame %ld" : "第 %ld 帧", watched_frame_);
+    if (fields_.empty()) {
+        ImGui::TextDisabled(en ? "No observed values" : "卡带没有提供观察值");
+        return;
+    }
+    if (ImGui::BeginTable("##values", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
+                         ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY, ImVec2(0, 160))) {
+        ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch, .37f);
+        ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, .63f);
+        for (const auto& [key, value] : fields_) {
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(key.c_str());
+            ImGui::TableNextColumn();
+            ImGui::TextWrapped("%s", value.c_str());
+        }
+        ImGui::EndTable();
+    }
 }
 
 void DebugConsole::render(const DebugInfo& info) {
@@ -137,9 +188,21 @@ void DebugConsole::render(const DebugInfo& info) {
                 info.fps, info.logic_hz, info.frame);
     if (!info.cart_error.empty())
         ImGui::TextWrapped("%s", info.cart_error.c_str());
-    if (info.pause_when_open)
-        ImGui::Checkbox(en ? "Pause gameplay while open" : "打开面板时暂停游戏", info.pause_when_open);
+    if (info.agent_stepping) {
+        ImGui::TextDisabled(en ? "Agent controls stepping" : "控制通道正在单步驱动");
+    } else if (info.playing) {
+        if (ImGui::Button(paused ? (en ? "Resume  F9" : "继续  F9") : (en ? "Pause  F9" : "暂停  F9")) ||
+            ImGui::IsKeyPressed(ImGuiKey_F9, false)) paused = !paused;
+        ImGui::SameLine();
+        if (ImGui::Button(en ? "Step  F10" : "单帧  F10") || ImGui::IsKeyPressed(ImGuiKey_F10, false)) {
+            paused = true;
+            step_requested = true;
+        }
+        ImGui::SameLine();
+        ImGui::Checkbox(en ? "Pause on open" : "打开时暂停", &pause_on_open_);
+    }
 
+    draw_watch(info);
     if (ImGui::CollapsingHeader(en ? "Cartridge CPU###cpu" : "卡带 CPU 耗时###cpu", ImGuiTreeNodeFlags_DefaultOpen)) {
         if (count_) {
             auto sorted = costs_;

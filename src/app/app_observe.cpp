@@ -99,7 +99,8 @@ void App::fill_debug_info(DebugInfo& info) {
         }
     }
     info.params_root = &params_root_;
-    info.pause_when_open = &pause_when_open_;
+    info.agent_stepping = control_time_driven();
+    if (cart() && playing()) info.observe = [this] { return cart()->debug_state_json(); };
 
     // 键名表是动态的（卡带想用什么键就是什么键），所以这里遍历"见过的键名"，
     // 而不是某张写死在主机里的固定表

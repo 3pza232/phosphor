@@ -252,8 +252,6 @@ private:
     /// 卡带注册的可调参数**分组树**（`phos.debug.number`）：每帧由 fill_debug_info 重建（文案按当前
     /// 语言解析），控制台在叶子上改值，帧末写回卡带
     DebugGroup params_root_;
-    /// "打开调试台即暂停游戏"：控制台里的复选框写它，主循环据此冻结卡带
-    bool pause_when_open_ = false;
     bool escape_flag_ = false;
     bool capture_escape_ = false;  // 卡带是否接管 Esc（phos.sys.capture_escape）
     /// 场景栈当前是否把音频暂停着（只在"要变"时调用 set_paused，避免与卡带自己的暂停互相盖）

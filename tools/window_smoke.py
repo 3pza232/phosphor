@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import time
 
 from phos import Host, HostError, main_guard, reporter
@@ -78,6 +79,54 @@ def tail_of(path: str, lines: int = 12) -> str:
     return "\n".join(text[-lines:])
 
 
+def debug_console(host: Host) -> None:
+    """只给本次 GLFW 窗口发键，不移动指针，也不依赖当前焦点。"""
+    import ctypes as ct
+    from ctypes import wintypes as w
+
+    user = ct.WinDLL("user32")
+    windows = []
+
+    @ct.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def find(raw, _):
+        hwnd, owner = w.HWND(raw), w.DWORD()
+        user.GetWindowThreadProcessId(hwnd, ct.byref(owner))
+        if owner.value == host.pid:
+            name = ct.create_unicode_buffer(128)
+            user.GetClassNameW(hwnd, name, len(name))
+            if name.value.startswith("GLFW") and user.IsWindowVisible(hwnd):
+                windows.append(hwnd)
+        return True
+
+    user.EnumWindows(find, 0)
+    assert len(windows) == 1, windows
+
+    def key(vk, scan):
+        param = 1 | (scan << 16)
+        for message, bits in ((0x100, param), (0x101, param | 0xC0000000)):
+            assert user.PostMessageW(windows[0], message, vk, bits)
+            host.state()  # 往返窗口消息循环
+            host.state()
+
+    key(0xC0, 0x29)  # 反引号
+    key(0x78, 0x43)  # F9
+    key(0x77, 0x42)  # F8
+    a = host.state()
+    time.sleep(.12)
+    assert a["frame"] == host.state()["frame"], "调试台暂停期间仍在推进"
+    key(0x79, 0x44)  # F10
+    b = host.state()
+    assert b["frame"] == a["frame"] + 1
+    assert abs(b["host_time"] - a["host_time"] - 1 / 60) < .001
+    assert host.step(7)["frame"] == b["frame"] + 7
+    key(0x79, 0x44)
+    assert host.state()["frame"] == b["frame"] + 7
+    key(0x1B, 1)
+    host.send("time.resume")
+    time.sleep(.15)
+    assert host.state()["frame"] > b["frame"] + 7
+
+
 def run(seconds: float, cart: str) -> int:
     report, _ = reporter("window smoke")
     host = Host(cart=cart, headless=False, timeout=20.0)
@@ -106,6 +155,10 @@ def run(seconds: float, cart: str) -> int:
             phase = "实时浸泡"
             host.send("time.resume")
             soak(host, seconds)
+            if sys.platform == "win32":
+                phase = "调试台暂停、变量、单帧与控制通道接管"
+                debug_console(host)
+                report.check(True, phase)
         except HostError as err:
             failure = err
 

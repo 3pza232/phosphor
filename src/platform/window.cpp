@@ -160,6 +160,9 @@ void key_callback(GLFWwindow* window, int key, int, int action, int) {
         if (action == GLFW_PRESS) *handlers->console_flag = true;
         return;
     }
+    // 面板快捷键由 ImGui 后端读取，释放仍需传回，避免开面板前的按键卡住。
+    if (handlers->console_open && *handlers->console_open && action != GLFW_RELEASE &&
+        (key == GLFW_KEY_F8 || key == GLFW_KEY_F9 || key == GLFW_KEY_F10)) return;
     // 设置键用 F2 而不是字母：字母会被卡带的文本输入吃掉（F2 不产生字符）
     if (key == GLFW_KEY_F2 && action == GLFW_PRESS) {
         *handlers->settings_flag = true;

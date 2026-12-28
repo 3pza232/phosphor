@@ -140,9 +140,7 @@ void App::advance(float dt, Renderer* renderer, Window* window) {
     log::set_frame(frame_count_);  // 日志挂到帧时间线上
     // 本帧"要不要中文"由输入框 feed 时重新举手（见 HostContext::ime_wanted）：不举手 = 关输入法
     host_.ime_wanted = false;
-    // 调试台"打开即暂停"时，卡带看到的时间与**帧号**都冻结（画面仍重绘）——只冻结时间的话，
-    // 按帧驱动的绘制还会动
-    if (!(console_.open && pause_when_open_)) host_.frame = frame_count_;
+    host_.frame = frame_count_;
 
     // 帧缓冲尺寸（物理像素）每帧交给渲染器：高 DPI 下它不等于逻辑网格尺寸，
     // 视口/读回要用它，画面才铺满窗口（见 Renderer::set_framebuffer_size）
@@ -208,17 +206,14 @@ void App::tick_playing(float dt) {
     // 网络：把后台连接线程的结果落地（连接是异步的，主线程只管每帧收口）
     net_.tick();
 
-    // 调试台"打开即暂停"：**整机**冻结——卡带不推进、主机时间不走、声音也停（画面仍重绘、参数照调）
-    const bool frozen = console_.open && pause_when_open_;
-    audio_.set_host_paused(frozen);  // 主机级暂停（与卡带自己的 paused 各记一个，不互相盖）
     // 场景栈的 audio_pause：只在"进入/离开"时切一次，避免每帧覆盖卡带自己设的暂停
     const bool scene_pauses_audio = host_.scenes != nullptr && host_.scenes->wants_audio_pause();
     if (scene_pauses_audio != scene_audio_paused_) {
         scene_audio_paused_ = scene_pauses_audio;
         audio_.set_paused(scene_pauses_audio);
     }
-    if (!frozen) host_.time += dt;
-    if (!frozen) toasts_.update(dt);  // toast 计时跟逻辑帧走：暂停时冻结
+    host_.time += dt;
+    toasts_.update(dt);  // toast 计时跟逻辑帧走：暂停时冻结
     shell_.draw_chassis(display_state_.display().screen);
     shell_.set_lamps_solid(true);
 
@@ -238,8 +233,8 @@ void App::tick_playing(float dt) {
     const auto t0 = clock::now();
     // 场景栈：栈上有 pause_world 时跳过卡带 update（世界冻结），但场景本身照常推进
     const bool scene_pauses_world = host_.scenes != nullptr && host_.scenes->pause_world();
-    bool ok = frozen || scene_pauses_world || cart()->update(dt);  // 冻结时不推进卡带（短路 ||）
-    if (ok && !frozen && host_.scenes != nullptr && host_.scenes->depth() > 0)
+    bool ok = scene_pauses_world || cart()->update(dt);
+    if (ok && host_.scenes != nullptr && host_.scenes->depth() > 0)
         ok = cart()->scene_update(dt);
     const auto t1 = clock::now();
     // 插卡瞬间的画面抖动：隔帧跳过一次绘制，形成电压不稳的闪烁
@@ -247,7 +242,7 @@ void App::tick_playing(float dt) {
     const bool drawn = ok && !flicker;
     if (drawn) ok = cart()->draw();
     // 场景画在卡带之后：它们是界面/模态层，必须压在世界之上
-    if (ok && drawn && !frozen && host_.scenes != nullptr && host_.scenes->depth() > 0)
+    if (ok && drawn && host_.scenes != nullptr && host_.scenes->depth() > 0)
         ok = cart()->scene_draw();
     const auto t2 = clock::now();
 
@@ -275,7 +270,7 @@ void App::tick_playing(float dt) {
 
     timing_.update_ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
     timing_.draw_ms = std::chrono::duration<float, std::milli>(t2 - t1).count();
-    if (console_.open && ok && drawn && !frozen)
+    if (console_.open && ok && drawn)
         console_.sample(timing_.update_ms + timing_.draw_ms + timing_.merge_ms);
     // 峰值按约 1 秒窗口滚动：瞬时值抓不到偶发卡顿，而卡顿恰恰是要查的东西
     timing_.update_peak_ms = std::max(timing_.update_peak_ms, timing_.update_ms);

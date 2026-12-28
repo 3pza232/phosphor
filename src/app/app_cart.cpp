@@ -10,6 +10,8 @@ namespace phos {
 void App::load_cart_path(const std::string& path) {
     if (path.empty()) return;
 
+    console_.reset_samples();
+    timing_.reset();
     audio_.stop_music();  // 上一张卡带的音乐到此为止
     net_.stop();          // 联机随卡带生命周期：换卡/重载都先收线，端口不跨卡带留
     arm_script_binding(std::make_unique<Cartridge>());

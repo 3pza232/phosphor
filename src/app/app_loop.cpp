@@ -153,6 +153,21 @@ void App::poll_window(Window& window) {
 
 void App::advance_window(const CliOptions& opts, Renderer& renderer, Window& window,
                          float dt, float& accumulator) {
+    // 暂停时只呈现上次完整的画面，不重入 Lua、清图层或消耗输入边沿。
+    // 不积累暂停期间的墙钟时间。控制通道接管时，调试台不能吞掉 time.step。
+    const bool local = console_.open && playing() && !control_time_driven();
+    if (!local) console_.paused = false;
+    const bool paused = local && console_.paused;
+    audio_.set_host_paused(paused);
+    const bool step = console_.step_requested;
+    console_.step_requested = false;
+    if (paused) {
+        accumulator = 0.0f;
+        if (step && !quit_ && !window.should_close())
+            step_frame(opts, &renderer, &window, /*consumes_step=*/false);
+        return;
+    }
+
     // 单步只消费请求帧，切回实时后从零累积墙钟时间。
     if (control_time_driven()) {
         accumulator = 0.0f;

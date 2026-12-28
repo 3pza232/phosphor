@@ -5,6 +5,8 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -65,8 +67,8 @@ struct DebugInfo {
     /// 卡带注册的可调参数**分组树**（`phos.debug.number`）。App 每帧重建（文案已按当前语言解析），
     /// 控制台递归渲染——分组折叠默认关闭，将来新增的组 / 参数自动出现
     DebugGroup* params_root = nullptr;
-    /// "打开面板即暂停游戏"开关：控制台写、App 读（是否冻结卡带）
-    bool* pause_when_open = nullptr;
+    bool agent_stepping = false;
+    std::function<std::string()> observe;  // 只在展开观察面板时读取 Lua 状态
 };
 
 /// ImGui 参数仪表盘（` 键呼出）。
@@ -81,7 +83,14 @@ public:
 
     // 按逻辑帧采样（窗口可能重复呈现同一帧，或一次推进多帧）。
     void sample(float ms);
-    void reset_samples() { count_ = cursor_ = 0; }
+    void reset_samples() {
+        count_ = cursor_ = 0;
+        step_requested = false;
+        watched_frame_ = -1;
+        fields_.clear();
+    }
+    bool step_requested = false;
+    bool paused = false;
 
     bool open = false;
 
@@ -92,6 +101,11 @@ public:
     void render(const DebugInfo& info);
 
 private:
+    void draw_watch(const DebugInfo& info);
+    bool pause_on_open_ = false, watch_open_ = false;
+    long watched_frame_ = -1;
+    double last_read_ = 0.0;
+    std::vector<std::pair<std::string, std::string>> fields_;
     std::array<float, 180> costs_{};
     int count_ = 0, cursor_ = 0;
     bool initialized_ = false;
