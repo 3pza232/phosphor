@@ -33,11 +33,12 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 
 | 操作 | 看到的内容 |
 |---|---|
-| 文件动态 | 启动时显示近期已有文件。之后显示本次会话观察到的新增、修改与删除，可跟随最近变更的卡带 |
+| F11 或双击预览 | 收起或恢复两侧栏，Esc 退出放大模式 |
+| 文件动态 | 可筛选当前卡带。启动时显示近期已有文件。之后显示本次会话观察到的新增、修改与删除，可跟随最近变更的卡带 |
 | 旁观游戏窗口 | 通过 Windows DWM 缩略图查看本仓库已打开的主机或独立播放器窗口。只显示一个匹配窗口，界面标明进程号，与左侧选中项目无关 |
 | 预览最新提交或 F5 | 使用本地 Git 读取选中项目的 HEAD，在临时目录离线、静音运行 60 帧。显示截图和提交号，退出后清理副本与存档 |
-| 点击文件动态 | 读取所选路径在最新提交中的内容。已有更新时可能与当时的内容不同 |
-| 性能报告 | 手动打开已经完成的[卡带预算或独立窗口报告](engine/performance.md)，不会启动基准测试 |
+| 点击文件动态 | 读取所选路径在最新提交中的内容，Lua 文件带语法高亮。已有更新时可能与当时的内容不同 |
+| 性能报告 | 手动打开已经完成的[卡带预算或独立窗口报告](engine/performance.md)，显示 P95 最高的四项，不会启动基准测试 |
 | 暂停观察 | 停止定时扫描并断开窗口缩略图，继续时恢复观察 |
 
 **工作树保护。** 默认每两秒在低优先级工作线程枚举 `package/carts` 和 `package/devkit/examples` 下的文件元数据。连续两次稳定才显示变化，快速连续写入可能合并。观察器不打开开发中的源文件内容，不写工作树和 Git 索引，不启动构建，不监听控制端口，不向游戏发送输入。无需接入 Agent 会话。事件覆盖所有写入者，无法区分人工与 Agent，也不展示对话或内部推理。
@@ -49,7 +50,7 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 `--edit` 显式进入可写工作台。请避免与 Agent 同时修改同一张卡带。
 
 安装带 Tk 的 Python 3.10+ 与 Pillow，从仓库根执行 `python tools/studio.py`。也可用 `--cart package/carts/bumble` 定位项目。
-工作台直接读写 `package/carts` 及 `package/devkit/examples`（带 ◇ 的项目）。刷新可重新扫描外部修改。
+工作台直接读写 `package/carts` 及 `package/devkit/examples`（标为「示例」的项目）。刷新可重新扫描外部修改。
 F5 使用独立播放器试玩源码，存档隔离在 `build/tests-out/studio/saves`。导出页与命令行共用同一个导出器。
 
 地图页支持等宽 ASCII 地图，左键拖动画笔，右键擦除。Ctrl+Z 撤销，Ctrl+Y 重做，Ctrl+S 保存。
@@ -70,7 +71,9 @@ local walls = phos.collision.grid(rows, "#")
 
 ## 导出独立游戏
 
-当前支持 Windows x64。Android、普通网页与广告平台的适配边界见[跨平台导出评估](engine/export-targets.md)。
+在源码版 Builder 的编辑模式选择「导出游戏」，可以选择 Windows 单个 EXE、游戏 ZIP 或实验性的 Web 单 HTML。Web 需要先构建运行库，详见源码仓库中的 [Web 导出与兼容性](engine/export-targets.md)。使用动态文字时可勾选完整中文字体。Android 原生与可玩广告仍处于规划阶段。
+
+### Windows x64
 
 从源码仓库构建后，在仓库根目录运行。导出需安装 Python 与 Pillow。
 

@@ -275,7 +275,7 @@ $w.WriteLine('{"id":3,"cmd":"quit"}')
 > `tools/gl_smoke.py` 覆盖 **GL 渲染路**：开窗用 `frame.read` 读回真实帧，核对不是全黑、
 > 同格两笔、半格与逐层叠画（CPU 的 `screenshot` 覆盖不到着色器与图层叠画）。
 > 完整应用见：`agent_play.py`（开窗挑一张卡带玩起来，任意卡带都行）、
-> `agent_shell_demo.py`（操作系统界面）。各脚本的跑法见仓库 README 的"开发脚本"表。
+> `agent_shell_demo.py`（操作系统界面）。从源码构建后，在 `build/` 中以 `python ../tools/agent_play.py --help` 查看参数。
 
 ### 让它玩起来：agent 操控闭环
 

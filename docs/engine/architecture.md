@@ -9,6 +9,8 @@
 桌面程序和[独立卡带运行库](embedding.md)共用 `phos::engine`。`engine/Runtime` 是供外部程序选择的单卡宿主。
 桌面 `app/` 直接装配同一套卡带、Lua API 和绘制模块，另行管理窗口、外壳、设备及服务。
 `player/` 是直接使用 `engine/Runtime` 的第二个桌面入口。窗口、路径与 OpenGL 后端由两个桌面入口共享 `phos_desktop`，单卡入口不链接机壳、控制通道或主机调试台。
+`web/` 只依赖 `engine/` 和 `core/`，通过 Emscripten 输出 WebAssembly。浏览器负责调度、输入和显示，使用同一套 Lua 卡带与 CPU 光栅化接口。[构建及限制](export-targets.md)。
+
 API 15 的精灵变换归 `core/raster`，文字度量和绘制归 `core/pixel_text`，由 `render/font` 供应字形。
 
 ```
@@ -269,12 +271,11 @@ skin / boot 列表为空时插入内置项）。App 只负责把选中项**应�
 ### agent —— 机器接口
 
 命令行参数解析（headless / dump-screen / screenshot / frames 等）、
-调试仪表盘（ImGui，`~` 键呼出；含卡带可调参数的 **CART PARAMS** 页）、
+按需加载的 ImGui 调试台（反引号打开，支持运行时调参和逻辑帧采样）、
 本地控制通道（NDJSON over TCP，含 `debug.set`）、日志落盘（`--log`）。
 本模块**基本只读**（观测状态 + 注入输入）。**唯一会写游戏状态的入口，是卡带自己登记的可调参数**
 （`phos.debug.number`）——人用面板拖、agent 用 `debug.set`，写的都是**卡带自己的变量**，
-主机不为卡带内容背书，也不含任何玩法逻辑。（调试台另有一个 `Pause while panel is open` 开关，
-只冻结卡带的 `update`，不写任何状态。）
+主机不为卡带内容背书，也不含任何玩法逻辑。面板关闭时释放 ImGui 上下文、字体与回调。
 
 ### shell —— 外壳
 
