@@ -10,6 +10,7 @@
 #include "api/score_api.hpp"
 #include "api/ui_api.hpp"
 #include "cart/cartridge.hpp"
+#include "core/audio.hpp"
 
 #include <sol/sol.hpp>
 
@@ -60,6 +61,7 @@ const Palette* HostContext::colors() const {
 }
 
 void HostContext::reset_script() {
+    if (audio) audio->release_cart_samples();
     cart = nullptr;
     cart_info = nullptr;
     cart_files = nullptr;

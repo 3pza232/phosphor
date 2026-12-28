@@ -158,7 +158,10 @@ public:
 
     // --- 采样（卡带包内的音频文件，内存解码） ---
     /// 解码并登记（同名重复登记返回既有句柄）。失败返回 0。
-    int load_sample(const std::string& name, const std::string& bytes);
+    int load_sample(const std::string& name, const std::string& bytes, bool cart = false);
+    int cart_sample(const std::string& name) const;
+    bool owns_cart_sample(int handle) const;
+    void release_cart_samples();
     /// priority：池满时的抢占权重（kPriority*）；默认 0（采样通常按普通音效传 kPrioritySfx）
     void play_sample(int handle, float volume, bool loop, int priority = kPriorityMin,
                      AudioBus bus = AudioBus::sfx, float pan = 0, float pitch = 1);
@@ -190,7 +193,6 @@ private:
             tone,
             note,
             sample,
-            register_sample,
             stop_sample,
             stop_all,
             tune,
@@ -206,7 +208,7 @@ private:
         bool loop = false;
         int priority = kPriorityMin;
         std::unique_ptr<Tune> tune;      // Kind::tune 时携带
-        std::unique_ptr<Sample> sample;  // Kind::register_sample 时携带（所有权交给音频线程）
+        std::shared_ptr<const Sample> sample;  // 排队和淡出期间仍持有样本
     };
     static constexpr size_t kRequestQueue = 64;
     bool push(Request&& request);  // 队列入参；满则计数丢弃
@@ -235,12 +237,15 @@ private:
 
     std::vector<std::unique_ptr<Voice>> voices_;
 
-    // 采样登记分两侧：主线程独占名字表（去重 + 句柄编号），数据本体经请求队列
-    // 移交给音频线程后只由音频线程持有——回调侧读样本因此不需要锁，也不会与
-    // 主线程的追加撞车（追加会让 vector 重分配，而回调正拿着里面的裸指针）。
-    // 句柄在音频子系统存活期间一直有效：登记即常驻，不做回收。
-    std::vector<std::string> sample_names_;               // 主线程侧：名字 → 句柄（下标 + 1）
-    std::vector<std::unique_ptr<Sample>> sample_table_;   // 音频线程侧：样本本体
+    // 名字表只由主线程访问。声部和请求持有独立引用，不读取本表。
+    struct Entry {
+        std::string name;
+        int handle;
+        bool cart;
+        std::shared_ptr<Sample> sample;
+    };
+    std::vector<Entry> samples_;
+    int next_handle_ = 1;
 
     // SPSC 请求队列：head/tail 由各自线程独占写入，用原子发布
     std::array<Request, kRequestQueue> queue_;

@@ -1,4 +1,5 @@
 #include "core/audio.hpp"
+#include <climits>
 #include "core/sample_mix.hpp"
 
 #include "core/log.hpp"
@@ -18,8 +19,6 @@ constexpr int kMaxVoices = 48;
 /// 抢占用的**尾巴槽**：被抢占的声部要 ~6ms 淡出，这期间仍占原槽，新声部因此需要额外槽位。
 /// 只在池满→抢占时使用；池未满时的并发上限仍是 kMaxVoices（未竞争行为不变）
 constexpr int kPreemptTails = 8;
-/// 可登记的采样上限：音频线程侧的 sample_table_ 按它预留，登记时不再重分配
-/// （回调正拿着表里的裸指针，重分配会把它失效）；超限在 load_sample 处就拒
 constexpr size_t kMaxSamples = 128;
 constexpr float kTwoPi = 6.2831853f;
 constexpr float kMusicNoteVolume = 0.22f;  // 音序器单音音量（多轨叠加后的基准）
@@ -134,6 +133,7 @@ bool percussion_spec(char token, ToneSpec& out) {
 struct Audio::Sample {
     std::vector<float> pcm;  // 交错立体声
     uint64_t frames = 0;
+    std::atomic<bool> retired{false};
 };
 
 struct Audio::Voice {
@@ -155,7 +155,7 @@ struct Audio::Voice {
     uint32_t noise_state = 0x1234567u;
 
     // 采样
-    const Sample* sample = nullptr;
+    std::shared_ptr<const Sample> sample;
     double pos = 0;
     audio_mix::Stereo balance{1, 1};
     float pitch = 1;
@@ -211,8 +211,7 @@ bool Audio::init(std::string& err) {
     voices_.reserve(kMaxVoices + kPreemptTails);
     for (int i = 0; i < kMaxVoices + kPreemptTails; ++i)
         voices_.push_back(std::make_unique<Voice>());
-    // 采样表按上限预留（此刻设备还没启动，音频线程未起）：登记时就地放入，不重分配
-    sample_table_.reserve(kMaxSamples);
+    samples_.reserve(kMaxSamples);
 
     if (ma_device_start(device_.get()) != MA_SUCCESS) {
         ma_device_uninit(device_.get());
@@ -240,8 +239,9 @@ void Audio::shutdown() {
         context_.reset();
     }
     voices_.clear();
-    sample_table_.clear();  // 混音线程已停：此时清样本表是安全的
-    sample_names_.clear();
+    samples_.clear();
+    for (auto& request : queue_) request = Request{};
+    queue_head_ = queue_tail_ = 0;
     active_ = false;
 }
 
@@ -432,17 +432,8 @@ void Audio::apply(Request& request) {
         case Request::Kind::note:
             spawn_voice_note(request.note, request.spec, request.bus);
             break;
-        case Request::Kind::register_sample:
-            // 采样数据在这里**移交**给音频线程：此后只有音频线程持有它，
-            // 回调侧读样本因此不需要任何同步（寿命由 sample_table_ 决定）
-            if (request.sample) sample_table_.push_back(std::move(request.sample));
-            break;
         case Request::Kind::sample: {
-            const Sample* sample =
-                (request.handle > 0 && request.handle <= static_cast<int>(sample_table_.size()))
-                    ? sample_table_[static_cast<size_t>(request.handle - 1)].get()
-                    : nullptr;
-            if (!sample) break;
+            if (!request.sample || request.sample->retired.load()) break;
             const int priority = clamp_priority(request.priority);
             Voice* voice = reserve_voice(priority);
             if (!voice) break;  // 已计 dropped：池满且没有可抢目标
@@ -450,7 +441,7 @@ void Audio::apply(Request& request) {
             voice->is_sample = true;
             voice->bus = request.bus;  // 采样走请求指定的总线：不复位会继承上一支的标记
             voice->priority = priority;
-            voice->sample = sample;
+            voice->sample = std::move(request.sample);
             voice->pos = 0;
             voice->loop = request.loop;
             voice->balance = audio_mix::balance(request.pan);
@@ -502,14 +493,31 @@ void Audio::drain_requests() {
     }
 }
 
-int Audio::load_sample(const std::string& name, const std::string& bytes) {
-    if (!active_ || bytes.empty()) return 0;
+int Audio::cart_sample(const std::string& name) const {
+    for (const auto& entry : samples_)
+        if (entry.cart && entry.name == name) return entry.handle;
+    return 0;
+}
 
-    for (size_t i = 0; i < sample_names_.size(); ++i)
-        if (sample_names_[i] == name) return static_cast<int>(i) + 1;
-    // 上限在**主线程**侧就拦住：音频线程的 sample_table_ 只按 kMaxSamples 预留，
-    // 两个表必须一一对应（句柄 = 登记序号），不能让音频线程单方面丢登记
-    if (sample_names_.size() >= kMaxSamples) return 0;
+bool Audio::owns_cart_sample(int handle) const {
+    for (const auto& entry : samples_)
+        if (entry.cart && entry.handle == handle) return true;
+    return false;
+}
+
+void Audio::release_cart_samples() {
+    // 队列满时也能作废尚未开始播放的请求。旧声部在混音线程完成淡出。
+    for (auto& entry : samples_)
+        if (entry.cart) entry.sample->retired.store(true);
+    samples_.erase(std::remove_if(samples_.begin(), samples_.end(),
+        [](const Entry& e) { return e.cart; }), samples_.end());
+}
+
+int Audio::load_sample(const std::string& name, const std::string& bytes, bool cart) {
+    if (!active_ || bytes.empty()) return 0;
+    for (const auto& entry : samples_)
+        if (entry.cart == cart && entry.name == name) return entry.handle;
+    if (samples_.size() >= kMaxSamples || next_handle_ == INT_MAX) return 0;
 
     ma_decoder_config config =
         ma_decoder_config_init(ma_format_f32, 2, static_cast<ma_uint32>(sample_rate_));
@@ -532,7 +540,7 @@ int Audio::load_sample(const std::string& name, const std::string& bytes) {
         return 0;
     }
 
-    auto sample = std::make_unique<Sample>();
+    auto sample = std::make_shared<Sample>();
     sample->pcm.resize(static_cast<size_t>(frame_count) * 2);
     ma_uint64 read = 0;
     if (ma_decoder_read_pcm_frames(&decoder, sample->pcm.data(), frame_count, &read) !=
@@ -545,20 +553,17 @@ int Audio::load_sample(const std::string& name, const std::string& bytes) {
     sample->pcm.resize(static_cast<size_t>(read) * 2);
     ma_decoder_uninit(&decoder);
 
-    // 句柄 = 登记序号（1 基）。数据本体移交给音频线程，名字留在主机侧供下次去重
-    const int handle = static_cast<int>(sample_names_.size()) + 1;
-    Request request;
-    request.kind = Request::Kind::register_sample;
-    request.sample = std::move(sample);
-    if (!push(std::move(request))) return 0;  // 队列满：本次登记作废，不占句柄
-    sample_names_.push_back(name);
+    const int handle = next_handle_++;
+    samples_.push_back({name, handle, cart, std::move(sample)});
     return handle;
 }
 
 void Audio::play_sample(int handle, float volume, bool loop, int priority, AudioBus bus,
                         float pan, float pitch) {
-    if (handle <= 0 || handle > static_cast<int>(sample_names_.size())) return;
     Request request;
+    for (const auto& entry : samples_)
+        if (entry.handle == handle) { request.sample = entry.sample; break; }
+    if (!request.sample) return;
     request.kind = Request::Kind::sample;
     request.handle = handle;
     request.volume = volume;
@@ -725,6 +730,9 @@ void Audio::mix(float* out, uint32_t frames) {
         Voice& voice = *voice_ptr;
         if (!voice.active) continue;
 
+        if (voice.is_sample && voice.sample && voice.sample->retired.load())
+            start_voice_stop(voice);
+
         // 停止淡出：本块的样本数只算到增益归零为止；归零后直接失活
         uint32_t voice_frames = render_frames;
         if (voice.stop_fade_step > 0.0f && voice.stop_fade > 0.0f) {
@@ -754,6 +762,7 @@ void Audio::mix(float* out, uint32_t frames) {
                     voice.stop_fade = ramp_toward(voice.stop_fade, 0.0f, voice.stop_fade_step);
             }
             if (voice.stop_fade_step > 0.0f && voice.stop_fade <= 0.0f) voice.active = false;
+            if (!voice.active) voice.sample.reset();
             continue;
         }
 

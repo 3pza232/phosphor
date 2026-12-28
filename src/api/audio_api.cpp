@@ -252,12 +252,13 @@ void register_audio_api(sol::state& lua, HostContext& host) {
     // 采样：sample("assets/hit.wav") → 句柄（0 表示失败），数据来自卡带包
     audio["sample"] = [&host](const std::string& path) -> int {
         if (!host.audio || !host.cart_files) return 0;
+        if (int cached = host.audio->cart_sample(path)) return cached;
         auto bytes = host.cart_files->read(path);
         if (!bytes) return 0;
-        return host.audio->load_sample(path, *bytes);
+        return host.audio->load_sample(path, *bytes, true);
     };
     audio["play_sample"] = [&host](int handle, sol::object opts) {
-        if (!host.audio) return;
+        if (!host.audio || !host.audio->owns_cart_sample(handle)) return;
         float volume = 0.8f, pan = 0, pitch = 1;
         bool loop = false;
         int priority = kPriorityMin;
@@ -276,7 +277,7 @@ void register_audio_api(sol::state& lua, HostContext& host) {
         host.audio->play_sample(handle, volume, loop, priority, AudioBus::sfx, pan, pitch);
     };
     audio["stop_sample"] = [&host](int handle) {
-        if (host.audio) host.audio->stop_sample(handle);
+        if (host.audio && host.audio->owns_cart_sample(handle)) host.audio->stop_sample(handle);
     };
 }
 
