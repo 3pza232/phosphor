@@ -9,4 +9,4 @@
 - python dev/phos.py pack 打包单卡
 - python dev/phos.py mcp 启动可选的 stdio MCP，工具包括 check_cart、preview_cart、test_cart、pack_cart 和 api_reference
 
-按键按顺序从第一帧开始，每键按下一帧，松开一帧。按玩法调整输入并检查 debug 状态。输出和存档隔离在 .phosphor/。不要提交该目录或 dev/sdk.local。更换机器后设置 PHOSPHOR_SDK 指向共享源码根目录。使用 MCP 时需为共享 Python 安装 mcp 1.x。普通命令只用 Python 标准库。
+preview 的按键按顺序从第一帧开始，每键按下一帧，松开一帧。按玩法调整输入并检查 debug 状态。输出和存档隔离在 .phosphor/。不要提交该目录或 dev/sdk.local。更换机器后设置 PHOSPHOR_SDK 指向解压后的 SDK 或共享源码根目录。使用 MCP 时需为共享 Python 安装 mcp 1.x。普通命令只用 Python 标准库。

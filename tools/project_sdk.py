@@ -14,6 +14,7 @@ import time
 
 from project_scenario import compile_steps, evaluate
 
+PROJECT_FILES = ("AGENTS.md", "dev/phos.py", "dev/test.json", "README.txt")
 SDK = (
     Path(sys.executable).resolve().parent.parent
     if getattr(sys, "frozen", False)
@@ -67,7 +68,7 @@ def create_project(parent, name):
         )
         dev = stage / "dev"
         dev.mkdir(exist_ok=True)
-        for filename in ("AGENTS.md", "dev/phos.py", "dev/test.json", "README.txt"):
+        for filename in PROJECT_FILES:
             shutil.copyfile(SDK / "tools/project" / filename, stage / filename)
         (dev / "sdk.local").write_text(str(SDK), encoding="utf8")
         (stage / ".gitignore").write_text("/dev/sdk.local\n/.phosphor/\n__pycache__/\n", encoding="utf8")
