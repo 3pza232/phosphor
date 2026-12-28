@@ -17,6 +17,20 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 截图与日志放在 `build/tests-out/cart-verify/<id>/`。按键和 `debug.mode` 断言按玩法选填。
 保存源码后重新构建可同步到卡带架。发行包用户可直接使用下面的命令。
 
+## 图形工作台
+
+安装带 Tk 的 Python 3.10+ 与 Pillow，从仓库根执行 `python tools/studio.py`。也可用 `--cart package/carts/bumble` 定位项目。
+工作台直接读写 `package/carts` 及 `package/devkit/examples`（带 ◇ 的项目）。刷新可重新扫描外部修改。
+F5 使用独立播放器试玩源码，存档隔离在 `build/tests-out/studio/saves`。导出页与命令行共用同一个导出器。
+
+地图页支持等宽 ASCII 地图，左键拖动画笔，右键擦除。Ctrl+Z 撤销，Ctrl+Y 重做，Ctrl+S 保存。
+切换项目时打开根目录第一张 `.map`。也可在资源页双击 `.map` 或 `.txt`。选用 `#` 作为墙，`.` 作为空格时，卡带可这样读图。
+
+```lua
+local rows = assert(phos.assets.rows("level.map"))
+local walls = phos.collision.grid(rows, "#")
+```
+
 ## 导出独立游戏
 
 从源码仓库构建后，在仓库根目录运行。导出需安装 Python 与 Pillow。
