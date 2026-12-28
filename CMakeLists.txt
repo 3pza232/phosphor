@@ -245,7 +245,9 @@ add_custom_target(assemble_package ALL
     COMMAND ${CMAKE_COMMAND}
         -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/package
         -DDOCS=${CMAKE_CURRENT_SOURCE_DIR}/docs
-        -DDEST=$<TARGET_FILE_DIR:phosphor-shell>
+        -DDEST=$<TARGET_FILE_DIR:phosphor-cli>
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/sync_package.cmake
     COMMENT "同步 PHOSPHOR 运行包（真实文件，可直接发包）")
-add_dependencies(assemble_package phosphor-shell)
+# Agent 和 Editor 共享开发命令及播放器，开发单卡时无需构建游戏机外壳。
+add_custom_target(phosphor-sdk)
+add_dependencies(phosphor-sdk assemble_package phosphor-cli phosphor_player)

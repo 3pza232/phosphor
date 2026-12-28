@@ -56,9 +56,28 @@ def main():
             (cart / "resources").mkdir(parents=True)
             for name in ("manifest.lua", "main.lua", "resources/board.png"):
                 (cart / name).write_bytes(b"demo")
+            for name in release.CART_PRIVATE:
+                hidden = cart / "resources" / name / "private.txt"
+                hidden.parent.mkdir()
+                hidden.write_bytes(b"private")
             sync()
+            assert not list(build.rglob("private.txt"))
             files = set(dict(release.collect(build)).values())
             assert {"carts/demo/manifest.lua", "carts/demo/main.lua", "carts/demo/resources/board.png"} <= files
+            entries = release.collect(build)
+            target = root / "demo.zip"
+            manifest, _ = release.manifest_text("1.0.0", entries)
+            release.publish_zip(target, entries, "readme", manifest, False)
+            old_zip = target.read_bytes()
+            local.write_bytes(b"after manifest")
+            try:
+                release.publish_zip(target, entries, "readme", manifest, True)
+            except release.PackageError as exc:
+                assert "carts/sample" in str(exc)
+            else:
+                raise AssertionError("压缩期间的更改未被识别")
+            assert target.read_bytes() == old_zip
+            local.write_bytes(source.read_bytes())
             (src / "carts/demo.phos").touch()
             sync()
             try:

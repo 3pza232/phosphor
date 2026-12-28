@@ -4,7 +4,7 @@
 与 release_check 的分工：release_check 回答"能不能发"（版本/CHANGELOG/门禁/基线），
 本脚本回答"发出去的东西长什么样"——只读收集构建目录里的运行包，压成
 `dist/phosphor-<version>-win64.zip`，并在 zip 根写入 README.txt 与 MANIFEST.txt
-（逐文件字节数 + SHA-256）。构建目录只读：本脚本不往里写任何东西。
+（逐文件字节数 + SHA-256）。演练仅写入 build/tests-out/release/。
 
 收集是**白名单**而不是"全拷再排除"：
   - 根：`phosphor-shell.exe`、`*.dll`（MinGW 静态链接时没有）
@@ -18,7 +18,7 @@
 用法（仓库根或 tools/ 下均可）::
 
     python tools/package_release.py                              # dist/phosphor-<version>-win64.zip
-    python tools/package_release.py --build .cache/build/clean            # 换构建目录
+    python tools/package_release.py --rehearse                   # 验证整包，不更新 dist
     python tools/package_release.py --out dist/x.zip --force     # 覆盖同名 zip
 """
 
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import re
 import subprocess
 import sys
@@ -41,6 +42,8 @@ ROOT_FILES = ("phosphor-shell.exe",)
 REPO_FILES = ("LICENSE", "CHANGELOG.md", "README.md")
 CONTENT_DIRS = ("carts", "theme", "devkit", "mods", "docs")
 DLL_GLOB = "*.dll"
+CART_PRIVATE = {"dev", ".git", ".gitignore", ".gitattributes", ".phosphor", ".mcp.json",
+                ".vscode", ".idea", "__pycache__", "AGENTS.md"}
 
 #: 明确不进包的东西（白名单天然排除；写完 zip 后再核对一遍，防止收集逻辑被改坏）
 EXCLUDED = ("tests/", "saves/", "config.json", "recent.txt")
@@ -130,7 +133,7 @@ def collect(build: Path) -> list[tuple[Path, str]]:
             rel = source.relative_to(source_root)
             if name == "docs" and rel.parts[0] == "engine":
                 continue
-            if name == "carts" and "dev" in rel.parts[:-1]:
+            if name == "carts" and not CART_PRIVATE.isdisjoint(rel.parts):
                 continue
             if name == "carts" and rel.suffix.lower() == ".phos":
                 raise PackageError(f"出厂卡带应使用源码目录，请移出单卡包：{display(source)}")
@@ -199,19 +202,42 @@ def write_zip(out: Path, items: list[tuple[Path, str]], readme: str, manifest: s
             archive.write(source, arcname)
 
 
-def verify_zip(out: Path, items: list[tuple[Path, str]]) -> None:
+def verify_zip(out: Path, items: list[tuple[Path, str]], readme: str, manifest: str) -> None:
+    expected = ["README.txt", "MANIFEST.txt", *(name for _, name in items)]
     with zipfile.ZipFile(out) as archive:
-        bad = archive.testzip()
-        names = set(archive.namelist())
-    if bad is not None:
-        raise PackageError(f"zip 内 {bad} 的 CRC 校验不通过")
-    expected = {"README.txt", "MANIFEST.txt"} | {arcname for _, arcname in items}
-    missing = expected - names
-    if missing:
-        raise PackageError(f"zip 缺少 {len(missing)} 个文件，例如 {sorted(missing)[0]}")
-    leaks = [name for name in names if name.startswith(EXCLUDED)]
-    if leaks:
-        raise PackageError(f"zip 混进了不该发的 {len(leaks)} 个文件，例如 {sorted(leaks)[0]}")
+        if len(set(expected)) != len(expected) or archive.namelist() != expected:
+            raise PackageError("zip 文件列表与交付清单不一致或存在重名文件")
+        if any(name.startswith(EXCLUDED) for name in expected):
+            raise PackageError("zip 混入了不应发行的文件")
+        if archive.read("MANIFEST.txt") != manifest.encode() or archive.read("README.txt") != readme.encode():
+            raise PackageError("zip 说明或文件清单不一致")
+        # 读取到 EOF 时 zipfile 同时校验 CRC。比对先前生成的清单，发现压缩期间的改写。
+        entries = manifest.splitlines()[2:-1]
+        if len(entries) != len(items):
+            raise PackageError("文件清单条目数不符")
+        for line, (_, name) in zip(entries, items):
+            digest = hashlib.sha256()
+            size = 0
+            with archive.open(name) as stream:
+                for chunk in iter(lambda: stream.read(1 << 20), b""):
+                    digest.update(chunk)
+                    size += len(chunk)
+            if line != f"{digest.hexdigest()}  {size:9d}  {name}":
+                raise PackageError(f"zip 内容与清单不一致：{name}")
+
+
+def publish_zip(out: Path, items: list[tuple[Path, str]], readme: str, manifest: str, force: bool) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent, prefix=".phos-") as folder:
+        staged = Path(folder) / "package.zip"
+        write_zip(staged, items, readme, manifest)
+        verify_zip(staged, items, readme, manifest)
+        if force:
+            os.replace(staged, out)
+        elif os.name == "nt":
+            staged.rename(out)  # Windows 已有文件时失败
+        else:
+            os.link(staged, out)
 
 
 def main() -> int:
@@ -220,16 +246,23 @@ def main() -> int:
     parser.add_argument("--version", help="版本号（默认读 src/core/version.hpp，并与 exe 对表）")
     parser.add_argument("--out", help="输出 zip 路径（默认 dist/phosphor-<version>-win64.zip）")
     parser.add_argument("--force", action="store_true", help="覆盖已存在的同名 zip")
+    parser.add_argument("--rehearse", action="store_true", help="只更新 build/tests-out/release/ 下的演练包")
     args = parser.parse_args()
+    if args.rehearse and args.out:
+        parser.error("--rehearse 不能指定 --out")
 
     build = Path(args.build).resolve() if args.build else REPO / "build"
     version = source_version()
     if args.version and args.version != version:
         raise PackageError(f"指定版本 {args.version} 与源码版本 {version} 不一致")
     out = Path(args.out).resolve() if args.out else REPO / "dist" / f"phosphor-{version}-win64.zip"
-    if out.exists() and not args.force:
+    if args.rehearse:
+        out = build / "tests-out" / "release" / out.name
+        if out.resolve() != out:
+            raise PackageError("演练路径不能重定向")
+    if out.exists() and not (args.force or args.rehearse):
         raise PackageError(f"{display(out)} 已存在（拒绝覆盖；确认要换就加 --force）")
-    if build in out.parents:
+    if build in out.parents and not args.rehearse:
         raise PackageError(f"输出不能写进构建目录（只读收集）：{display(out)}")
     exe = build / "phosphor-shell.exe"
     if not exe.is_file():
@@ -255,17 +288,9 @@ def main() -> int:
     manifest, total = manifest_text(version, items)
     print(f"  ok   清单 MANIFEST.txt：{len(items)} 条 SHA-256")
 
-    out.parent.mkdir(parents=True, exist_ok=True)
-
-    try:
-        write_zip(out, items, readme_text(version, len(items), total), manifest)
-        verify_zip(out, items)
-    except (PackageError, OSError):
-        out.unlink(missing_ok=True)
-        raise
-
+    publish_zip(out, items, readme_text(version, len(items), total), manifest, args.force or args.rehearse)
     zip_size = out.stat().st_size
-    print(f"  ok   zip 完整性（CRC）通过：{len(items) + 2} 项")
+    print(f"  ok   zip 完整性（CRC 与 SHA-256）通过：{len(items) + 2} 项")
     print()
     print(f"输出：{display(out)}")
     print(f"大小：{human_size(zip_size)}（压缩后 / {human_size(total)} 原始）")
@@ -276,6 +301,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except PackageError as err:
+    except (PackageError, OSError, zipfile.BadZipFile) as err:
         print(f"FAIL {err}", file=sys.stderr)
         sys.exit(2)
