@@ -5,13 +5,15 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import subprocess
 from tempfile import TemporaryDirectory
 import zipfile
 
 from game_resources import embed, icons
 
-ROOT = Path(__file__).resolve().parents[1]
+# 打包后的工作台放在仓库 build/，PyInstaller 临时展开目录不含项目。
+ROOT = (Path(sys.executable) if getattr(sys, "frozen", False) else Path(__file__)).resolve().parents[1]
 BUILD = ROOT / "build"
 OUT = BUILD / "tests-out" / "exports"
 
