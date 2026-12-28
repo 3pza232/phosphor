@@ -6,6 +6,11 @@
 
 ## 一、分层与依赖铁律
 
+桌面程序和[独立卡带运行库](embedding.md)共用 `phos::engine`。`engine/Runtime` 是供外部程序选择的单卡宿主。
+桌面 `app/` 直接装配同一套卡带、Lua API 和绘制模块，另行管理窗口、外壳、设备及服务。
+`player/` 是直接使用 `engine/Runtime` 的第二个桌面入口。窗口、路径与 OpenGL 后端由两个桌面入口共享 `phos_desktop`，单卡入口不链接机壳、控制通道或主机调试台。
+API 15 的精灵变换归 `core/raster`，文字度量和绘制归 `core/pixel_text`，由 `render/font` 供应字形。
+
 ```
 ┌───────────────────────────────────────────────────────────────────────┐
 │ app      组装层：App 生命周期 / 主循环 / 各子系统接线（唯一知道全层） │
@@ -70,6 +75,8 @@
 | net | core、platform |
 | cart、pack | core、api |
 | api | core、cart、net、ui |
+| engine | core、api、cart、net、render、ui |
+| player | core、engine、platform、render |
 | devkit | api、cart、core、pack、ui |
 | app、程序入口 | 全部 |
 

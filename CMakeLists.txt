@@ -22,17 +22,7 @@ if(PHOSPHOR_SANITY AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-D_GLIBCXX_ASSERTIONS -fstack-protector-all)
 endif()
 
-set(EXTERN ${CMAKE_SOURCE_DIR}/extern)
-
-# --- glad：OpenGL 3.3 Core 函数加载 ---
-add_library(glad STATIC ${EXTERN}/glad/src/glad.c)
-target_include_directories(glad PUBLIC ${EXTERN}/glad/include)
-
-# --- GLFW：预编译 MinGW 静态库 ---
-add_library(glfw STATIC IMPORTED GLOBAL)
-set_target_properties(glfw PROPERTIES
-    IMPORTED_LOCATION ${EXTERN}/glfw-3.5.1.bin.WIN64/lib-mingw-w64/libglfw3.a
-    INTERFACE_INCLUDE_DIRECTORIES ${EXTERN}/glfw-3.5.1.bin.WIN64/include)
+set(EXTERN ${CMAKE_CURRENT_SOURCE_DIR}/extern)
 
 # --- Lua 5.4：静态库（排除解释器与编译器入口） ---
 file(GLOB LUA_SOURCES ${EXTERN}/lua-5.4.2/src/*.c)
@@ -50,6 +40,51 @@ add_library(miniz STATIC
     ${EXTERN}/miniz/miniz_tinfl.c)
 target_include_directories(miniz PUBLIC ${EXTERN}/miniz)
 
+# --- phosphor 主机 ---
+# WIN32：GUI 子系统（双击无控制台黑框）；CLI 输出由 main 中 AttachConsole 保留
+file(GLOB_RECURSE PHOS_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
+
+# sol2 的安全检查是**全工程编译期策略**：必须在每个翻译单元里于包含 sol 之前定义，
+# 所以集中在这里定义一次。散在各文件里容易漏——漏一处就少一份运行时检查，
+# 而编译器不会提醒你漏了。
+add_compile_definitions(SOL_ALL_SAFETIES_ON=1)
+# 主机与测试共享同一组对象文件。底层目标不继承 Lua 和 OpenGL 的头文件搜索路径。
+foreach(module IN ITEMS core ui)
+    file(GLOB module_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/${module}/*.cpp")
+    list(REMOVE_ITEM PHOS_SOURCES ${module_sources})
+    add_library(phos_${module} STATIC ${module_sources})
+    target_include_directories(phos_${module} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+endforeach()
+target_include_directories(phos_core PRIVATE ${EXTERN}/miniaudio)
+target_link_libraries(phos_ui PUBLIC phos_core)
+# 可嵌入的 Lua 卡带运行库，含 CPU 呈现。与桌面共用同一组编译单元。
+set(PHOS_ENGINE_SOURCES ${PHOS_SOURCES})
+list(FILTER PHOS_ENGINE_SOURCES INCLUDE REGEX "/src/(api/|cart/|engine/|net/|platform/socket[.]cpp|render/(font|screen_image)[.]cpp)")
+list(REMOVE_ITEM PHOS_SOURCES ${PHOS_ENGINE_SOURCES})
+add_library(phos_engine STATIC ${PHOS_ENGINE_SOURCES})
+add_library(phos::engine ALIAS phos_engine)
+target_compile_features(phos_engine PUBLIC cxx_std_17)
+target_include_directories(phos_engine PRIVATE ${EXTERN}/stb ${EXTERN}/sol2)
+target_link_libraries(phos_engine PUBLIC phos_ui PRIVATE lua miniz)
+if(WIN32)
+    target_link_libraries(phos_engine PRIVATE ws2_32)
+endif()
+
+# 父工程 add_subdirectory 时无需桌面依赖，也不向父工程同步内容包。
+if(NOT PROJECT_IS_TOP_LEVEL)
+    return()
+endif()
+
+# --- glad：OpenGL 3.3 Core 函数加载 ---
+add_library(glad STATIC ${EXTERN}/glad/src/glad.c)
+target_include_directories(glad PUBLIC ${EXTERN}/glad/include)
+
+# --- GLFW：预编译 MinGW 静态库 ---
+add_library(glfw STATIC IMPORTED GLOBAL)
+set_target_properties(glfw PROPERTIES
+    IMPORTED_LOCATION ${EXTERN}/glfw-3.5.1.bin.WIN64/lib-mingw-w64/libglfw3.a
+    INTERFACE_INCLUDE_DIRECTORIES ${EXTERN}/glfw-3.5.1.bin.WIN64/include)
+
 # --- ImGui：调试台（核心 + GLFW/OpenGL3 后端） ---
 set(IMGUI_DIR ${EXTERN}/imgui)
 add_library(imgui STATIC
@@ -62,32 +97,30 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 target_link_libraries(imgui PUBLIC glfw)
 
-# --- phosphor 主机 ---
-# WIN32：GUI 子系统（双击无控制台黑框）；CLI 输出由 main 中 AttachConsole 保留
-file(GLOB_RECURSE PHOS_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.cpp)
-
-# sol2 的安全检查是**全工程编译期策略**：必须在每个翻译单元里于包含 sol 之前定义，
-# 所以集中在这里定义一次。散在各文件里容易漏——漏一处就少一份运行时检查，
-# 而编译器不会提醒你漏了。
-add_compile_definitions(SOL_ALL_SAFETIES_ON=1)
-# 主机与测试共享同一组对象文件。底层目标不继承 Lua 和 OpenGL 的头文件搜索路径。
-foreach(module IN ITEMS core ui shell)
-    file(GLOB module_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/${module}/*.cpp")
-    list(REMOVE_ITEM PHOS_SOURCES ${module_sources})
-    add_library(phos_${module} STATIC ${module_sources})
-    target_include_directories(phos_${module} PUBLIC "${CMAKE_SOURCE_DIR}/src")
-endforeach()
-target_include_directories(phos_core PRIVATE ${EXTERN}/miniaudio)
-target_link_libraries(phos_ui PUBLIC phos_core)
+file(GLOB shell_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/shell/*.cpp")
+list(REMOVE_ITEM PHOS_SOURCES ${shell_sources})
+add_library(phos_shell STATIC ${shell_sources})
 target_link_libraries(phos_shell PUBLIC phos_ui)
+
+# 窗口、输入、GL 呈现由两个桌面入口共用。单游戏程序不链接 shell、控制台和内容管理。
+set(PHOS_DESKTOP_SOURCES
+    src/platform/window.cpp src/platform/paths.cpp
+    src/render/renderer.cpp src/render/shader.cpp src/render/present.cpp)
+list(TRANSFORM PHOS_DESKTOP_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+list(REMOVE_ITEM PHOS_SOURCES ${PHOS_DESKTOP_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/src/player/main.cpp")
+add_library(phos_desktop STATIC ${PHOS_DESKTOP_SOURCES})
+target_include_directories(phos_desktop PRIVATE ${EXTERN}/stb)
+target_link_libraries(phos_desktop PUBLIC phos_engine PRIVATE glad glfw opengl32 gdi32 user32 shell32 imm32)
+add_executable(phosphor_player WIN32 src/player/main.cpp)
+target_link_libraries(phosphor_player PRIVATE phos_desktop)
 
 add_executable(phosphor WIN32 ${PHOS_SOURCES})
 target_include_directories(phosphor PRIVATE
-    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${EXTERN}/stb
     ${EXTERN}/sol2
     ${EXTERN}/miniaudio)
-target_link_libraries(phosphor PRIVATE phos_shell glad glfw lua miniz imgui opengl32 gdi32 user32 shell32)
+target_link_libraries(phosphor PRIVATE phos_desktop phos_shell glad glfw lua miniz imgui opengl32 gdi32 user32 shell32)
 # 控制通道使用 Winsock，输入法开关使用 IMM32（均仅 Windows）
 if(WIN32)
     target_link_libraries(phosphor PRIVATE ws2_32 imm32)
@@ -95,6 +128,7 @@ endif()
 
 # MinGW：静态链接运行时，产出免依赖 exe
 if(MINGW)
+    target_link_options(phosphor_player PRIVATE -static-libgcc -static-libstdc++)
     target_link_options(phosphor PRIVATE -static-libgcc -static-libstdc++)
 endif()
 
@@ -105,8 +139,8 @@ endif()
 # 版本号从 version.hpp 解析，保持单一真源；非 Windows 平台跳过（图标随平台而异）。
 if(WIN32)
     enable_language(RC)
-    set(PHOS_ICON_FILE "${CMAKE_SOURCE_DIR}/package/theme/icon/phos_icon.ico")
-    file(STRINGS "${CMAKE_SOURCE_DIR}/src/core/version.hpp" PHOS_VERSION_LINE
+    set(PHOS_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/package/theme/icon/phos_icon.ico")
+    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/src/core/version.hpp" PHOS_VERSION_LINE
          REGEX "kVersion[ \t]*=")
     string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" PHOS_VERSION "${PHOS_VERSION_LINE}")
     if(NOT PHOS_VERSION)
@@ -114,8 +148,9 @@ if(WIN32)
     endif()
     string(REPLACE "." "," PHOS_VERSION_COMMA "${PHOS_VERSION}")
     set(PHOS_VERSION_COMMA "${PHOS_VERSION_COMMA},0")  # VERSIONINFO 的 FILEVERSION 要四段
-    configure_file("${CMAKE_SOURCE_DIR}/tools/phos_icon.rc.in"
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tools/phos_icon.rc.in"
                    "${CMAKE_BINARY_DIR}/phos_icon.rc" @ONLY)
+    target_sources(phosphor_player PRIVATE "${CMAKE_BINARY_DIR}/phos_icon.rc")
     target_sources(phosphor PRIVATE "${CMAKE_BINARY_DIR}/phos_icon.rc")
 endif()
 
@@ -138,7 +173,7 @@ if(PHOSPHOR_BUILD_TESTS)
         src/pack/builtin.cpp
         src/cart/save_store.cpp
         src/cart/cart_files.cpp)
-    target_include_directories(phosphor_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_include_directories(phosphor_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     # 符号表：崩溃时 gdb 能指到行；不改变优化级别（测的是 Release 代码）
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(phosphor_tests PRIVATE -g)
@@ -147,7 +182,13 @@ if(PHOSPHOR_BUILD_TESTS)
     if(MINGW)
         target_link_options(phosphor_tests PRIVATE -static-libgcc -static-libstdc++)
     endif()
+    add_executable(phosphor_engine_tests tests/engine_smoke.cpp)
+    target_link_libraries(phosphor_engine_tests PRIVATE phos::engine)
+    if(MINGW)
+        target_link_options(phosphor_engine_tests PRIVATE -static-libgcc -static-libstdc++)
+    endif()
     enable_testing()
+    add_test(NAME phosphor_engine COMMAND phosphor_engine_tests)
     add_test(NAME phosphor_unit COMMAND phosphor_tests)
 endif()
 
@@ -157,9 +198,9 @@ endif()
 # 合并式复制的规则与告警见 tools/sync_package.cmake
 add_custom_target(assemble_package ALL
     COMMAND ${CMAKE_COMMAND}
-        -DSRC=${CMAKE_SOURCE_DIR}/package
-        -DDOCS=${CMAKE_SOURCE_DIR}/docs
+        -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/package
+        -DDOCS=${CMAKE_CURRENT_SOURCE_DIR}/docs
         -DDEST=$<TARGET_FILE_DIR:phosphor>
-        -P ${CMAKE_SOURCE_DIR}/tools/sync_package.cmake
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/sync_package.cmake
     COMMENT "同步 PHOSPHOR 运行包（真实文件，可直接发包）")
 add_dependencies(assemble_package phosphor)

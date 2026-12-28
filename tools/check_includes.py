@@ -22,6 +22,8 @@ DEPS = {
     "cart": {"core", "api"},
     "api": {"core", "cart", "net", "ui"},
     "devkit": {"api", "cart", "core", "pack", "ui"},
+    "engine": {"api", "cart", "core", "render", "ui", "net"},
+    "player": {"core", "engine", "platform", "render"},
     "app": set(),
 }
 LUA = {"sol.hpp", "lua.hpp", "lua.h", "lauxlib.h", "lualib.h", "luaconf.h"}

@@ -17,6 +17,39 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 截图与日志放在 `build/tests-out/cart-verify/<id>/`。按键和 `debug.mode` 断言按玩法选填。
 保存源码后重新构建可同步到卡带架。发行包用户可直接使用下面的命令。
 
+## 导出独立游戏
+
+从源码仓库构建后，在仓库根目录运行。以下三个命令分别演示直接试玩、导出出厂卡带和导出开发示例。
+
+```powershell
+./build/phosphor_player.exe --cart package/carts/bumble
+python tools/export_game.py --cart bumble
+python tools/export_game.py --cart package/devkit/examples/orbit
+```
+
+`--cart` 可传出厂卡带 ID、卡带目录或已打包的 `.phos`。默认生成 `build/tests-out/exports/<id>-win64.zip`。
+`--out` 指向自选 ZIP 文件，覆盖已有输出需显式加 `--force`。独立游戏请放在 `dist/` 之外。
+导出会先静态检查、打包，再用独立程序在临时存档目录试跑 3 帧，最后检查 ZIP 完整性。
+发行前应进一步实际游玩。导入现成 `.phos` 时，原包所有内容都会保留，请先核对包内资源。
+
+解压整个 ZIP，保留 `<id>.exe`、`game.phos`、`theme/` 和随附说明。双击游戏即可运行。
+程序直接进入卡带，沿用 PHOSPHOR 键盘、鼠标和手柄映射。
+Esc 暂停或恢复，卡带主动接管 Esc 时由卡带处理。F2 切换静音，F12 截图。关闭窗口退出。
+默认存档在程序旁的 `saves/`，截图位于 `screenshots/`。请选择可写目录。
+
+支持 Windows x64。窗口需要 OpenGL 3.3。音频设备不可用时自动静音。
+窗口默认每格 12 像素，内容区为 960×540。`--cell 16` 使用 1280×720，`--lang en` 选择英语。
+`--offline` 禁用局域网服务，`--mute` 跳过音频初始化。
+
+自动测试可以从仓库根执行以下命令。显式传入的路径都按调用者的工作目录解析。
+
+```powershell
+./build/phosphor_player.exe --cart package/devkit/examples/orbit --headless --frames 60 --save-dir build/tests-out/orbit/saves --screenshot build/tests-out/orbit/frame.png --report build/tests-out/orbit/state.json
+```
+
+`--headless` 关闭窗口、音频及网络，需要 `--frames` 指定正整数步数。删除 `--headless` 可以读回真实窗口画面。
+`--report` 写入游戏名、音频设备可用性和 `phos.observe` 状态。交互模式只需 `--cart`，双击导出包时默认读取程序旁的 `game.phos`。
+
 ## 发行包开发
 
 ```bash
@@ -66,7 +99,11 @@ phosphor --new carts/mygame --id mygame --name "My Game" --author "你"
 **2. 起名与身份**——全在 `manifest.lua`：`id` / `name` / `desc`（后两者均可双语）/ `version`、
 是否要右栏（`sidebar = { w = 18 }`）、是否要存档（`save = true`）、
 目标接口世代 `phos_api`。使用语义色或混色需 `8`，透明半格画布需 `9`。独立像素画布、点投影与碰撞需 `10`。
-透视相机与网格需 `12`。鼠标查询与捕获需 `13`。其他接口按
+透视相机与网格需 `12`。鼠标查询与捕获需 `13`。画布鼠标坐标和存档容量查询需 `14`。
+[精灵变换、画布文字和共享贴图](api-reference.md#api-15-精灵变换)需 `15`。
+在运行目录执行 `./phosphor.exe --cart devkit/examples/orbit` 体验环星观测站。
+左右键手动转动，A 暂停或继续，B 切换光照。`devkit/examples/orbit/main.lua` 演示如何围绕卫星中心旋转、缩放和乘色，以及用文字度量绘制自适应底板。
+`carts/bumble/paint.lua` 演示进入关卡时只加载本关贴图，切换时释放旧图。其他接口按
 [版本兼容](cart-format.md) 选择所需的最低世代。
 
 **3. 写玩法**
