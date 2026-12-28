@@ -80,7 +80,7 @@ def bankshot(page, file, mobile):
     tag = "touch" if mobile else "keyboard"
     page.screenshot(path=OUT / (tag + ".png"))
     if mobile:
-        page.set_viewport_size(dict(width=844, height=390))
+        rotate(page,844,390)
         screen = page.locator("canvas").bounding_box()
         assert page.locator(".center").bounding_box()["y"] >= screen["y"] + screen["height"]
         page.screenshot(path=OUT / "landscape.png")
@@ -127,6 +127,37 @@ def bumble(page, file):
     page.keyboard.press("a")
     expect("s.board.n===2")
     assert page.evaluate("phosphor.observe().graphics.decodes") == decodes
+
+
+def rotate(page, width, height, tag=None):
+    page.set_viewport_size(dict(width=width, height=height))
+    page.wait_for_function("wide => document.body.classList.contains('side')===wide", arg=width>height)
+    page.evaluate("() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))")
+    errors = page.evaluate("""() => {
+        const screen=document.querySelector('canvas').getBoundingClientRect();
+        const errors=[];
+        if (Math.abs(screen.width-screen.height*16/9)>1 || screen.width<120) errors.push('aspect');
+        const boxes=[screen];
+        for (const el of document.querySelectorAll('button:not([hidden]):not(#begin)')) {
+            const r=el.getBoundingClientRect();
+            if (!r.width || !r.height || r.x<0 || r.y<0 || r.right>innerWidth || r.bottom>innerHeight)
+                errors.push([el.outerHTML,r.toJSON()]);
+            if (boxes.some(b=>r.x<b.right && r.right>b.x && r.y<b.bottom && r.bottom>b.y))
+                errors.push(['overlap',el.outerHTML]);
+            boxes.push(r);
+        }
+        for (const pad of document.querySelectorAll('.pad')) {
+            const [up,left,right,down]=Array.from(pad.children,el=>el.getBoundingClientRect());
+            if (up.x!==down.x || left.y!==right.y || left.x>=up.x || right.x<=up.x)
+                errors.push('pad symmetry');
+        }
+        const doc=document.documentElement;
+        if (doc.scrollWidth>innerWidth || doc.scrollHeight>innerHeight) errors.push('scroll');
+        return errors;
+    }""")
+    assert not errors, (width,height,errors)
+    if tag:
+        page.screenshot(path=OUT / (tag+".png"))
 
 
 def playable(browser, folder):
@@ -177,11 +208,30 @@ def playable(browser, folder):
         page.locator("#begin").wait_for(timeout=8000)
         assert not page.evaluate("!!window.phosphor") and not page.locator("#store").is_visible()
         page.screenshot(path=OUT / (platform + "-intro.png"))
+        rotate(page, 480, 270)
+        assert not page.evaluate("!!window.phosphor")
         page.locator("#begin").tap()
         page.wait_for_function("window.phosphor?.stats().frame>0", timeout=5000)
         assert not page.evaluate("phosphor.stats().persistent")
         page.locator('[data-key="right"]').tap()
         page.wait_for_function("phosphor.observe().selected===2")
+        page.locator("#pause").tap()
+        paused = page.evaluate("phosphor.stats().frame")
+        for dims in ((320,480),(320,240),(300,300),(568,320),(390,844)):
+            rotate(page,*dims)
+        assert page.evaluate("phosphor.stats().frame") == paused
+        page.locator("#pause").tap()
+        rotate(page, 844, 390, platform+"-landscape")
+        assert page.evaluate("phosphor.observe().selected") == 2
+        page.locator('[data-key="right"]').tap()
+        page.wait_for_function("phosphor.observe().selected===3")
+        held = page.locator('[data-key="up"]')
+        held.hover()
+        page.mouse.down()
+        assert "on" in held.get_attribute("class")
+        rotate(page, 375, 720, platform+"-portrait")
+        assert "on" not in (held.get_attribute("class") or "")
+        page.mouse.up()
         if platform == "applovin":
             assert page.evaluate("clicks.length") == 0
             frame = page.evaluate("() => {show(false);return phosphor.stats().frame}")

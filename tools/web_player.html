@@ -8,51 +8,55 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at 50% 33%,#172539,#090c14 75%);color:#f4f6fc;font:14px system-ui,sans-serif;
-  display:grid;place-items:center;min-height:100vh;min-height:100dvh;user-select:none;
-  padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right))
-          max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
-main{width:min(100%,1100px,calc((100dvh - 120px)*16/9));min-width:0}
+  height:100vh;height:100dvh;user-select:none;display:grid;grid-template:100% / 100%;
+  padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right))
+          max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+main{min-width:0;min-height:0;display:grid;justify-content:center;align-content:center;
+  grid-template-columns:var(--game,80%);gap:var(--gap,8px)}
 header:before{content:"";width:24px;height:24px;flex:none;background:#6df1c3;
   clip-path:polygon(0 12%,12% 12%,12% 0,88% 0,88% 12%,100% 12%,100% 88%,88% 88%,88% 100%,76% 100%,76% 80%,24% 80%,24% 100%,12% 100%,12% 88%,0 88%,0 24%,24% 24%,24% 52%,76% 52%,76% 24%,0 24%)}
 header,footer,nav{display:flex;align-items:center;gap:8px}
-header{margin-bottom:12px}
+header{min-width:0;height:var(--bar,36px)}
+header button{flex:none;min-height:100%;padding:0 10px}
+.touch header b,.touch footer{display:none}
+.touch nav{display:flex}
+.side header{grid-column:1/-1}
+.side main{grid-template-columns:var(--pad) var(--game) var(--pad)}
+.side section{grid-area:2/2}
+.side nav{display:contents}
+.side .pad{grid-row:2;align-self:center}
+.side .pad:first-child{grid-column:1}
+.side .pad:last-child{grid-column:3}
+.side .center{grid-area:3/1/4/-1;display:flex;justify-content:center}
+.side .center button{width:72px}
 b{color:#6df1c3;font-size:12px;letter-spacing:2px}
 strong{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-section{position:relative;background:#111823;border-radius:5px;overflow:hidden;outline:1px solid #2b364a}
+section{align-self:center;position:relative;background:#111823;border-radius:5px;overflow:hidden;outline:1px solid #2b364a}
 canvas{display:block;width:100%;image-rendering:pixelated;touch-action:none}
 output{position:absolute;inset:0;background:#0f1424db;display:grid;place-items:center;
   padding:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 [hidden]{display:none}
-footer{margin-top:14px;justify-content:space-between;color:#9ba8c3}
+footer{height:24px;justify-content:space-between;color:#9ba8c3}
 button{background:#222938;color:inherit;border:none;border-radius:7px;min-height:35px;padding:0 14px;
   font:600 13px system-ui;touch-action:none;cursor:pointer}
 button:active,.on{background:#6df1c3!important;color:#0b1821!important}
-nav{display:none;justify-content:space-between;margin-top:20px}
+nav{display:none;justify-content:space-between}
 .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
-.pad button{padding:0;width:clamp(36px,11vw,58px);aspect-ratio:1;font-size:18px;border-radius:14px}
+.pad button{padding:0;width:var(--key);height:var(--key);min-height:0;font-size:18px;border-radius:14px}
 .pad button:first-child{grid-column:2}
 .pad button:nth-child(2){grid-column:1}
+.pad button:nth-child(3){grid-column:3}
 .pad button:last-child{grid-column:2}
 .pad:last-child button{border-radius:50%;background:#283454;color:#96c8ff}
 .pad:last-child button:nth-child(3){color:#6df1c3;background:#143d38}
 .center{display:grid;gap:12px}
-.center button{font-size:10px;padding:0 6px}
-@media(pointer:coarse),(max-width:660px){
-  main{width:100%}
-  nav{display:flex;margin-top:clamp(22px,7dvh,70px)}footer{display:none}header b{display:none}
-  button{min-height:40px}
-}
-@media(pointer:coarse) and (orientation:landscape) and (min-width:520px){
-  main{width:min(100%,calc((100dvh - 120px)*16/9),100vw - 270px);margin-bottom:42px}
-  nav{position:fixed;inset:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));pointer-events:none;margin:0}
-  nav button{pointer-events:auto;opacity:.82}.pad button{width:clamp(35px,4.5vw,55px)}
-  .center{position:absolute;bottom:max(3px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex}
-}
+.center button{font-size:10px;padding:0 6px;min-height:var(--bar,36px);min-width:50px}
 #begin{position:absolute;inset:0;width:100%;background:#060d1c52;display:grid;place-items:center}
 #begin span,#store{background:#6df1c3;color:#071421;padding:10px 16px;border-radius:8px}
 #begin span{font-size:18px;padding:14px 32px;box-shadow:0 4px #155949}
 #begin[hidden]{display:none}
-@media(max-width:520px){header button,#store{padding:0 8px;font-size:12px}}
+@media(max-width:520px){header{gap:4px}header button,#store{padding:0 7px;font-size:12px}}
+@media(max-height:300px),(max-width:320px){#begin span{padding:7px 14px;font-size:15px}}
 </style>
 </head>
 <body>
@@ -77,6 +81,44 @@ const canvas = $('canvas'), statusBox = $('output'), pauseBtn = $('#pause'), sou
 const context = canvas.getContext('2d', {alpha:false});
 const english = payload.lang === 'en';
 document.documentElement.lang = payload.lang;
+
+// 以扣除安全区后的实测宽高分配画面、手柄和工具栏，保持引擎像素尺寸不变。
+const main = $('main');
+let releasePointers = () => {};
+let pendingLayout = false;
+function layout() {
+  pendingLayout = false;
+  const w = main.clientWidth, h = main.clientHeight;
+  if (!w || !h) return;
+  const touch = payload.target !== 'web' || matchMedia('(pointer:coarse)').matches || w < 660;
+  const side = touch && w > h;
+  const bar = Math.min(40, Math.max(26, Math.floor(h*.105)));
+  const gap = Math.max(4, Math.min(14, Math.floor(h*.024)));
+  const avail = h - bar - 2*gap;
+  // 窄竖屏给 SELECT/START 留出独立一列，横屏将两组按键分置在画面左右。
+  const key = Math.floor(side ? Math.min(54, w*.070, (avail-bar-6)/3)
+                               : Math.min(60,(w-72)/6,(avail-6)/6));
+  const pad = 3*key + 6;
+  const width = Math.floor(Math.min(1100, side ? w-2*(pad+gap) : w,
+                      (avail-(side ? bar : touch ? pad : 24))*16/9));
+  const style = main.style;
+  document.body.classList.toggle('touch',touch);
+  document.body.classList.toggle('side',side);
+  for (const [k,n] of Object.entries({bar,gap,pad,key,game:width}))
+    style.setProperty('--'+k,Math.max(1,n)+'px');
+}
+function requestLayout() {
+  if (!pendingLayout) {
+    pendingLayout = true;
+    releasePointers();
+    requestAnimationFrame(layout);
+  }
+}
+layout();
+window.addEventListener('resize',requestLayout);
+window.addEventListener('orientationchange',requestLayout);
+window.visualViewport?.addEventListener('resize',requestLayout);
+if (window.ResizeObserver) new ResizeObserver(requestLayout).observe(main);
 
 async function inflate(key) {
   const bytes = atob(payload[key]);
@@ -148,6 +190,7 @@ async function play() {
   }
   viewable = !bridge || bridge.isViewable();
   if (bridge) {
+    bridge.addEventListener('sizeChange',requestLayout);
     bridge.addEventListener('viewableChange',value => {
       viewable = value;
       visibilityChanged();
@@ -214,6 +257,15 @@ async function play() {
     if (!Array.from(held.values()).includes(name)) key(name,true);
     held.set(id,name);
   }
+  releasePointers = () => {
+    for (const id of held.keys()) {
+      if (typeof id === 'number') {
+        for (const el of document.querySelectorAll('canvas,[data-key]'))
+          if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+        release(id);
+      }
+    }
+  };
   let failed = false;
   function sync() {
     if (failed) return;
