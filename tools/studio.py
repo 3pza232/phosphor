@@ -18,32 +18,7 @@ EXAMPLES = ROOT / "package/devkit/examples"
 CLI = BUILD / "phosphor.exe"
 PLAYER = BUILD / "phosphor_player.exe"
 WORK = BUILD / "tests-out/studio"
-BG, SURFACE, PANEL, INK, DIM, MINT = "#141f31", "#1d2c43", "#0c1421", "#edf4fc", "#9bb1c8", "#63e3c6"
-
-
-def theme(root):
-    root.configure(bg=BG)
-    root.option_add("*TCombobox*Listbox.background", SURFACE)
-    root.option_add("*TCombobox*Listbox.foreground", INK)
-    s = ttk.Style(root)
-    s.theme_use("clam")
-    s.configure(".", background=BG, foreground=INK, fieldbackground=SURFACE,
-                borderwidth=0, font=("Microsoft YaHei UI", 10))
-    s.configure("Title.TLabel", font=("Microsoft YaHei UI", 15, "bold"))
-    s.configure("Logo.TLabel", foreground=MINT, font=("Consolas", 16, "bold"))
-    s.configure("Dim.TLabel", foreground=DIM)
-    s.configure("TButton", background=SURFACE, padding=(10, 7), relief="flat", anchor="center")
-    s.map("TButton", background=[("active", "#354867")])
-    s.configure("Go.TButton", background=MINT, foreground=PANEL, font=("Microsoft YaHei UI", 10, "bold"))
-    s.map("Go.TButton", background=[("active", "#a0f6df")])
-    s.configure("TNotebook", bordercolor=SURFACE, lightcolor=BG, darkcolor=BG, tabmargins=0)
-    s.configure("TNotebook.Tab", bordercolor=BG, lightcolor=BG, darkcolor=BG, padding=(18, 9), foreground=DIM, background=BG)
-    s.map("TNotebook.Tab", padding=[("selected", (18, 9))], background=[("selected", SURFACE)], foreground=[("selected", MINT)])
-    s.configure("TEntry", padding=7, insertcolor=INK, bordercolor=SURFACE)
-    s.configure("TCombobox", padding=6, arrowcolor=INK, background=SURFACE)
-    s.map("TCombobox", fieldbackground=[("readonly", SURFACE)])
-    s.configure("Vertical.TScrollbar", gripcount=0, bordercolor=PANEL, lightcolor=PANEL, darkcolor=PANEL, background=SURFACE, troughcolor=PANEL, arrowcolor=DIM)
-    s.map("TCheckbutton", background=[("active", BG)], indicatorbackground=[("selected", MINT)])
+from builder_ui import BG, SURFACE, PANEL, INK, DIM, MINT, Action, Rows, Tabs, brand, theme
 
 
 def listing(parent, width, select):
@@ -77,23 +52,24 @@ class Studio:
         left = ttk.Frame(root, padding=(18, 16, 10, 0), width=236)
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
-        ttk.Label(left, text="▤ PHOSPHOR", style="Logo.TLabel").pack(anchor="w", pady=(0, 12))
+        brand(left, BG).pack(anchor="w", pady=(0,18))
         ttk.Button(left, text="＋  新建卡带", command=self.create).pack(fill="x")
         row = ttk.Frame(left)
         row.pack(fill="x", pady=(18, 8))
         ttk.Label(row, text="筛选项目", style="Dim.TLabel").pack(side="left")
         ttk.Button(row, text="刷新", width=5, command=self.refresh).pack(side="right")
         ttk.Entry(left, textvariable=self.query).pack(fill="x", pady=(0, 8))
-        self.projects = listing(left, 20, self.select)
+        self.projects = Rows(left, self.select)
+        self.projects.pack(fill="both",expand=True)
         self.query.trace_add("write", lambda *_: self.filter())
         main = ttk.Frame(root, padding=(10, 16, 18, 0))
         main.pack(fill="both", expand=True)
         head = ttk.Frame(main)
         head.pack(fill="x", pady=(0, 12))
-        ttk.Button(head, text="▶  试玩", command=self.play, style="Go.TButton").pack(side="right")
-        ttk.Button(head, text="检查卡带", command=self.check).pack(side="right", padx=8)
+        Action(head,"试玩",self.play,94,"\ue768",True).pack(side="right")
+        Action(head,"检查卡带",self.check,114,"\ue73e").pack(side="right",padx=8)
         ttk.Label(head, textvariable=self.heading, style="Title.TLabel").pack(side="left")
-        self.tabs = ttk.Notebook(main)
+        self.tabs = Tabs(main, "\ue8b7\ue707\ue74e")
         self.tabs.pack(fill="both", expand=True)
         assets = ttk.Frame(self.tabs, padding=12)
         self.editor = MapEditor(self.tabs, self.message.set, self.scan)
@@ -125,18 +101,13 @@ class Studio:
             self.scan()
 
     def filter(self):
-        self.projects.delete(0, "end")
         self.filtered = [p for p in self.paths if self.query.get().lower() in p.name.lower()]
-        for p in self.filtered:
-            self.projects.insert("end", ("◇ " if p.parent == self.examples else "  ") + p.name)
+        self.projects.populate([(p, p.parent == self.examples) for p in self.filtered], reset=True)
         self.highlight()
 
     def highlight(self):
-        self.projects.selection_clear(0, "end")
         if self.project in self.filtered:
-            idx = self.filtered.index(self.project)
-            self.projects.selection_set(idx)
-            self.projects.see(idx)
+            self.projects.selection_set(self.filtered.index(self.project))
 
     def select(self, idx):
         path = self.filtered[idx]

@@ -4,6 +4,8 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import json
+import math
+import re
 import os
 from pathlib import Path
 import tempfile
@@ -15,7 +17,8 @@ from PIL import Image, ImageTk
 
 from builder_watch import Change, Watch, catalog, committed, load_image, preview
 from builder_mirror import Mirror
-from studio import BUILD, CARTS, DIM, EXAMPLES, INK, MINT, PANEL, ROOT, SURFACE, Studio, listing, theme
+from studio import BUILD, CARTS, EXAMPLES, ROOT, Studio
+from builder_ui import BG, DEEP, DIM, EDGE, INK, MINT, PANEL, SOFT, SURFACE, UI, Action, Rows, Tabs, brand, idle_art, label, plot_timings, rounded, theme
 
 OUT = BUILD / "tests-out"
 RUNTIME = (Path(sys._MEIPASS) / "runtime" if getattr(sys, "frozen", False)
@@ -56,89 +59,175 @@ class Builder:
         self.follow = tk.BooleanVar(value=not initial)
         self.filter = tk.StringVar()
         root.title("PHOSPHOR Builder   /   开发观察")
-        root.geometry("1160x760")
-        root.minsize(920, 620)
+        root.geometry(f"{min(1380,root.winfo_screenwidth()-64)}x{min(840,root.winfo_screenheight()-96)}")
+        root.minsize(970, 570)
         theme(root)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind("<F5>", lambda event: self.capture())
-        header = ttk.Frame(root, padding=(20, 14))
+        root.bind("<F11>", lambda event: self.expand())
+        root.bind("<Escape>", lambda event: self.expand() if self.large else None)
+        self.large = False
+
+        header = tk.Frame(root, bg=PANEL, padx=22, pady=13)
         header.pack(fill="x")
-        ttk.Label(header, text="▤ PHOSPHOR", style="Logo.TLabel").pack(side="left")
-        ttk.Label(header, text="   /   BUILDER", style="Dim.TLabel").pack(side="left")
-        self.pause_btn = ttk.Button(header, text="暂停观察", command=self.toggle)
+        brand(header).pack(side="left")
+        self.pause_btn = Action(header,"暂停观察",self.toggle,110,"\ue769",bg=PANEL,height=34)
         self.pause_btn.pack(side="right")
-        ttk.Label(header, textvariable=self.live, foreground=MINT).pack(side="right", padx=16)
-        footer = ttk.Frame(root, padding=(20, 12))
+        self.light = label(header,textvariable=self.live,fg=MINT)
+        self.light.pack(side="right", padx=20)
+        tk.Frame(root,bg=EDGE,height=1).pack(fill="x")
+
+        footer = tk.Frame(root, bg=PANEL, padx=18, pady=7)
         footer.pack(side="bottom", fill="x")
-        ttk.Label(footer, text="本机文件   /   每 2 秒检查", style="Dim.TLabel").pack(side="right")
-        ttk.Label(footer, textvariable=self.status, style="Dim.TLabel").pack(side="left")
-        left = ttk.Frame(root, width=245, padding=(20, 0, 10, 0))
-        left.pack(side="left", fill="y")
+        label(footer,"每 2 秒检查    ·    F5 预览    ·    F11 展开",size=12,fg=DIM).pack(side="right")
+        label(footer,"\ue72e",face="Segoe MDL2 Assets",fg=MINT).pack(side="left",padx=(0,8))
+        label(footer,textvariable=self.status,fg=DIM,size=12).pack(side="left",fill="x",expand=True)
+        self.left = left = tk.Frame(root,bg=PANEL,width=222)
+        left.pack(side="left",fill="y")
         left.pack_propagate(False)
-        ttk.Checkbutton(left, text="跟随最近变更的卡带", variable=self.follow).pack(anchor="w", pady=(2, 12))
-        line = ttk.Frame(left)
-        line.pack(fill="x", pady=(0, 10))
-        ttk.Label(line, text="筛选  ", style="Dim.TLabel").pack(side="left")
-        ttk.Entry(line, textvariable=self.filter).pack(fill="x")
-        self.projects = listing(left, 19, self.choose)
-        self.filter.trace_add("write", lambda *_: self.list_projects())
-        main = ttk.Frame(root, padding=(10, 0, 20, 0))
-        main.pack(side="left", fill="both", expand=True)
-        bar = ttk.Frame(main)
-        bar.pack(fill="x")
-        ttk.Button(bar, text="预览最新提交", style="Go.TButton", command=self.capture).pack(side="right")
-        self.mirror_btn = ttk.Button(bar, text="旁观游戏窗口", command=self.toggle_mirror)
-        self.mirror_btn.pack(side="right", padx=8)
-        ttk.Label(bar, textvariable=self.caption, style="Title.TLabel").pack(side="left")
-        ttk.Label(main, textvariable=self.subtitle, style="Dim.TLabel").pack(anchor="w", pady=(3, 8))
-        self.tabs = ttk.Notebook(main)
-        self.tabs.pack(fill="both", expand=True)
-        stage = ttk.Frame(self.tabs)
-        code = ttk.Frame(self.tabs)
-        perf = ttk.Frame(self.tabs, padding=10)
+        title = tk.Frame(left,bg=PANEL)
+        title.pack(fill="x",padx=18,pady=(20,13))
+        label(title,"卡带库",fg=INK,size=16,bold=True).pack(side="left")
+        self.count = label(title,face="Consolas",fg=DIM)
+        self.count.pack(side="right")
+        search = tk.Frame(left,bg=SURFACE,padx=10,pady=7)
+        search.pack(fill="x",padx=13,pady=(0,13))
+        label(search,"\ue721",face="Segoe MDL2 Assets",fg=DIM,bg=SURFACE).pack(side="left")
+        field = tk.Entry(search,textvariable=self.filter,bg=SURFACE,fg=INK,font=(UI,-13),
+                         insertbackground=MINT,bd=0,highlightthickness=0)
+        field.pack(side="left",fill="x",expand=True,padx=(8,0))
+        hint = label(field,"搜索卡带",fg=DIM,bg=SURFACE)
+        hint.bind("<Button-1>",lambda e:field.focus_set())
+        field.bind("<FocusIn>",lambda e:hint.place_forget())
+        field.bind("<FocusOut>",lambda e:hint.place(x=0,y=0) if not self.filter.get() else None)
+        hint.place(x=0,y=0)
+        root.bind("<Control-f>", lambda e: field.focus_set())
+        follow = tk.Frame(left,bg=PANEL,padx=15,pady=13)
+        follow.pack(side="bottom",fill="x")
+        label(follow,"跟随最近变更",size=13).pack(side="left")
+        self.switch = tk.Canvas(follow,width=34,height=20,highlightthickness=0,bg=PANEL,cursor="hand2",takefocus=1)
+        self.switch.pack(side="right")
+        for key in ("<Button-1>","<space>"):
+            self.switch.bind(key,lambda e:self.follow.set(not self.follow.get()))
+        self.follow.trace_add("write", lambda *_:self.paint_switch())
+        self.paint_switch()
+        tk.Frame(left,bg=EDGE,height=1).pack(side="bottom",fill="x",padx=15)
+        self.projects = Rows(left,self.choose)
+        self.projects.pack(fill="both",expand=True)
+        self.filter.trace_add("write",lambda *_:self.list_projects())
+
+        self.right = right = tk.Frame(root,bg=PANEL,width=268)
+        right.pack(side="right",fill="y")
+        right.pack_propagate(False)
+        feed = tk.Frame(right,bg=PANEL)
+        feed.pack(fill="x",padx=18,pady=(19,10))
+        label(feed,"文件动态",size=16,fg=INK,bold=True).pack(side="left")
+        self.scope = tk.BooleanVar()
+        self.scope_btn = label(feed,"全部卡带  ↓",fg=MINT,size=12,cursor="hand2",takefocus=1)
+        self.scope_btn.pack(side="right")
+        for key in ("<Button-1>","<space>"):
+            self.scope_btn.bind(key,lambda e:self.scope.set(not self.scope.get()))
+        self.scope.trace_add("write", lambda *_:self.list_history())
+        label(right,"点击文件查看 Git 已提交版本",size=12,fg=DIM).pack(anchor="w",padx=18,pady=(0,10))
+        self.history = Rows(right,lambda i:self.inspect(None),history=True)
+        self.history.pack(fill="both",expand=True)
+
+        self.main = main = tk.Frame(root,bg=BG,padx=20,pady=18)
+        main.pack(fill="both",expand=True)
+        bar = tk.Frame(main,bg=BG)
+        bar.pack(fill="x",pady=(0,16))
+        Action(bar,"预览提交",self.capture,118,"\ue768",True).pack(side="right")
+        self.mirror_btn = Action(bar,"旁观窗口",self.toggle_mirror,112,"\ue7f4")
+        self.mirror_btn.pack(side="right",padx=8)
+        label(bar,textvariable=self.caption,fg=INK,face="Segoe UI",size=25,bold=True,bg=BG).pack(anchor="w")
+        label(bar,textvariable=self.subtitle,fg=DIM,size=12,bg=BG).pack(anchor="w",pady=(3,0))
+
+        self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9")
+        self.tabs.pack(fill="both",expand=True)
+        stage = tk.Frame(self.tabs,bg=EDGE,padx=1,pady=1)
+        code = tk.Frame(self.tabs,bg=PANEL)
+        perf = ttk.Frame(self.tabs)
         for frame, title in ((stage, "成果预览"), (code, "文件内容"), (perf, "性能报告")):
             self.tabs.add(frame, text=title)
-        ttk.Label(stage, textvariable=self.origin, foreground=DIM).pack(side="bottom", anchor="w", pady=(6, 0))
-        self.screen = tk.Canvas(stage, bg=PANEL, highlightthickness=0)
+        info = tk.Frame(stage,bg=PANEL,padx=12,pady=9)
+        info.pack(side="bottom",fill="x")
+        self.expand_btn = label(info,"\ue740",size=16,fg=SOFT,face="Segoe MDL2 Assets",cursor="hand2")
+        self.expand_btn.pack(side="right")
+        self.expand_btn.bind("<Button-1>", lambda e:self.expand())
+        label(info,textvariable=self.origin,fg=DIM,size=12).pack(side="left",fill="x",expand=True)
+        self.screen = tk.Canvas(stage,width=1,height=1,bg=DEEP,highlightthickness=0)
         self.screen.pack(fill="both", expand=True)
-        self.screen.bind("<Configure>", lambda e: self.draw())
-        self.screen.bind("<Unmap>", lambda e: self.mirror.close())
-        self.screen.bind("<Map>", lambda e: self.draw())
-        self.code = tk.Text(code, bg=PANEL, fg=INK, font=("Consolas", 11), relief="flat", padx=14,
-                            pady=12, height=6, width=40, state="disabled", wrap="none")
-        self.code.pack(fill="both", expand=True)
+        self.screen.bind("<Configure>", lambda e:self.draw())
+        self.screen.bind("<Unmap>", lambda e:self.mirror.close())
+        self.screen.bind("<Map>", lambda e:self.draw())
+        self.screen.bind("<Double-Button-1>",lambda e:self.expand())
+        self.code = tk.Text(code,bg=PANEL,fg=INK,font=("Consolas",-15),relief="flat",padx=15,pady=12,
+                            height=6,width=30,state="disabled",wrap="none",spacing1=3)
+        for axis, key, view in (("horizontal", "x", self.code.xview), ("vertical", "y", self.code.yview)):
+            scroll = ttk.Scrollbar(code,orient=axis,command=view)
+            scroll.pack(side="bottom" if axis=="horizontal" else "right",fill="x" if axis=="horizontal" else "y")
+            self.code.configure(**{key+"scrollcommand":scroll.set})
+        self.code.pack(fill="both",expand=True)
         self.perf_ui(perf)
-        line = ttk.Frame(main)
-        line.pack(fill="x", pady=(12, 6))
-        ttk.Label(line, text="文件动态", foreground=MINT).pack(side="left")
-        ttk.Label(line, text="点击查看 Git 已提交版本    ·    包含所有写入者", style="Dim.TLabel").pack(side="right")
-        self.history = tk.Listbox(main, height=6, bg=PANEL, fg=INK, bd=8, relief="flat",
-                                  font=("Consolas", 10), highlightthickness=0, exportselection=False,
-                                  selectbackground="#254860", selectforeground=MINT, activestyle="none")
-        self.history.pack(fill="x")
-        self.history.insert("end", "正在整理最近保存的文件")
-        self.history.bind("<<ListboxSelect>>", self.inspect)
         self.schedule(1)
+
+    def expand(self):
+        self.large = not self.large
+        if self.large:
+            self.left.pack_forget()
+            self.right.pack_forget()
+        else:
+            self.left.pack(side="left",fill="y",before=self.main)
+            self.right.pack(side="right",fill="y",before=self.main)
+        self.expand_btn.configure(text="\ue73f" if self.large else "\ue740")
+
+    def paint_switch(self):
+        c = self.switch
+        c.delete("all")
+        on = self.follow.get()
+        rounded(c,0,1,34,18,9,MINT if on else "#394255")
+        x = 24 if on else 10
+        c.create_oval(x-7,3,x+7,17,width=0,fill=DEEP if on else SOFT)
+
+    def list_history(self):
+        local = self.scope.get()
+        self.scope_btn.configure(text="当前卡带  ↑" if local else "全部卡带  ↓")
+        self.history.populate([(stamp,e) for stamp,e in self.events+self.recent
+                               if not local or e.project==self.project],reset=True)
 
     def perf_ui(self, parent):
         bar = ttk.Frame(parent)
         bar.pack(fill="x", pady=(0, 8))
-        ttk.Button(bar, text="打开报告", command=self.report).pack(side="right")
-        self.summary = tk.StringVar(value="选择 perf_budget.py 生成的 JSON。这里不会启动测试。")
+        Action(bar,"打开报告",self.report,113,"\ue8e5",height=34).pack(side="right")
+        self.timings = []
+        self.graph = tk.Canvas(parent,height=130,width=1,bg=PANEL,highlightthickness=0)
+        self.graph.bind("<Configure>",lambda e:plot_timings(self.graph,self.timings))
+        self.summary = tk.StringVar(value="打开本地性能报告，查看耗时与内存")
         ttk.Label(bar, textvariable=self.summary, style="Dim.TLabel").pack(side="left")
-        style = ttk.Style(self.root)
-        style.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=INK, rowheight=26)
-        style.configure("Treeview.Heading", background=SURFACE, foreground=INK)
         cols = ("卡带", "P95 ms", "P99 ms", "最慢 ms", "超预算帧", "峰值 MiB")
         self.table = ttk.Treeview(parent, columns=cols, show="headings", height=5)
         for idx, name in enumerate(cols):
             self.table.heading(name, text=name)
-            self.table.column(name, width=150 if not idx else 85, anchor="w" if not idx else "center")
+            self.table.column(name, width=126 if not idx else 70, minwidth=50, anchor="w" if not idx else "center")
         self.table.tag_configure("warn", foreground="#ffbe75")
+        self.table.tag_configure("alt", background="#191e2a")
         scroll = ttk.Scrollbar(parent, command=self.table.yview)
+        self.table_scroll = scroll
         self.table.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.table.pack(fill="both", expand=True)
+
+    def set_rows(self, rows, warnings=()):
+        if any(not isinstance(name, str) or type(p95) not in (int, float)
+               or not 0 <= p95 < math.inf for name, p95, *_ in rows):
+            raise ValueError("卡带名或 P95 耗时无效")
+        self.table.delete(*self.table.get_children())
+        self.timings=rows
+        self.graph.pack(fill="x",pady=(0,12),before=self.table_scroll)
+        plot_timings(self.graph,rows)
+        for idx,row in enumerate(rows):
+            tags = ("warn",) if row[0] in warnings else ("alt",) if idx%2 else ()
+            self.table.insert("", "end", values=row, tags=tags)
 
     def report(self, path=None):
         name = path or filedialog.askopenfilename(initialdir=OUT, filetypes=[("性能报告", "*.json")])
@@ -155,10 +244,8 @@ class Builder:
                 rows = [(label, *(profile[key][p] for p in ("p95", "p99", "max")), "—", "—")
                         for key, label in (("frame","窗口整帧"),("step","运行引擎"),
                                            ("submit","提交绘制"),("swap","交换缓冲"))]
-                self.table.delete(*self.table.get_children())
                 self.table.heading("卡带", text="窗口阶段")
-                for row in rows:
-                    self.table.insert("", "end", values=row)
+                self.set_rows(rows)
                 self.summary.set(f"{data['title']}    /    {profile['samples']} 帧    ·    包含等待，非 GPU 独立计时")
                 self.status.set(path.name)
                 return
@@ -166,11 +253,8 @@ class Builder:
             warnings = set(data["warnings"]) | set(data.get("regressions", []))
             rows = [(c["cart"], c["total"]["p95"], c["total"].get("p99","—"), c["total"]["max"],
                      c.get("over_budget","—"), c.get("working_set_peak_mib") or "—") for c in data["carts"]]
-            self.table.delete(*self.table.get_children())
-            for row in rows:
-                self.table.insert("", "end", values=row, tags=("warn",) if row[0] in warnings else ())
-            self.summary.set(f"逻辑与绘制   /   {len(rows)} 张卡带    {len(warnings)} 项提示    "
-                             f"{len(data.get('errors', {}))} 项失败    ·    不含 GPU 呈现")
+            self.set_rows(rows, warnings)
+            self.summary.set(f"{len(rows)} 张卡带   ·   {len(warnings)} 提示   ·   {len(data.get('errors', {}))} 失败   ·   不含 GPU")
             self.status.set(path.name)
         except (ValueError, KeyError, TypeError, AttributeError, OSError) as err:
             self.status.set("无法读取报告    " + str(err)[:70])
@@ -224,13 +308,7 @@ class Builder:
         if first or events:
             self.events = [(now(), e) for e in reversed(events)] + self.events
             self.events = self.events[:200]
-            self.history.delete(0, "end")
-            for stamp, event in self.events + self.recent:
-                self.history.insert("end", f"{stamp:<12}   {event.action}    {event.project.name:<19} {event.name.as_posix()}")
-                if event.action == "已有":
-                    self.history.itemconfigure("end", foreground=DIM)
-                else:
-                    self.history.itemconfigure("end", foreground=MINT)
+            self.list_history()
         target = self.project
         if first:
             target = self.pending_initial or (max(items, key=items.get)[0] if items else None)
@@ -241,12 +319,12 @@ class Builder:
         if target != self.project:
             self.select(target)
         if first:
-            self.status.set("已建立只读索引    ·    不打开工作树内的源码，不启动游戏")
+            self.status.set("只读模式    /    仅跟踪文件变化，不自动运行卡带")
         if events:
             self.status.set(f"{now()}    已确认 {len(events)} 个文件变化")
-        self.live.set("●  只读观察    " + now())
+        self.live.set("●   观察中     " + now())
         if self.project:
-            self.subtitle.set(f"{len(self.entries())} 个源文件与资源    /    工作区仅观察文件变化")
+            self.subtitle.set(self.describe())
         if self.mirroring:
             self.draw()
         if first and self.preview_initial:
@@ -260,17 +338,18 @@ class Builder:
 
     def list_projects(self):
         self.filtered = [p for p in self.paths if self.filter.get().lower() in p.name.lower()]
-        self.projects.delete(0, "end")
-        for p in self.filtered:
-            self.projects.insert("end", ("◇ " if p.parent == self.roots[-1] else "  ") + p.name)
+        self.projects.populate([(p,p.parent==self.roots[-1]) for p in self.filtered],reset=True)
+        self.count.configure(text=str(len(self.filtered)))
         self.highlight()
 
     def highlight(self):
-        self.projects.selection_clear(0, "end")
         if self.project in self.filtered:
-            idx = self.filtered.index(self.project)
-            self.projects.selection_set(idx)
-            self.projects.see(idx)
+            self.projects.selection_set(self.filtered.index(self.project))
+
+    def describe(self):
+        entries = self.entries()
+        scripts = sum(name.suffix==".lua" for name in entries)
+        return f"{scripts} 个脚本   ·   {len(entries)-scripts} 个资源"
 
     def choose(self, idx):
         self.follow.set(False)
@@ -280,14 +359,16 @@ class Builder:
         self.project = project
         self.highlight()
         self.caption.set(project.name)
-        self.subtitle.set(f"{len(self.entries())} 个源文件与资源")
+        self.subtitle.set(self.describe())
+        if self.scope.get():
+            self.list_history()
         self.show(None, "实时窗口显示当前运行画面    ·    提交预览使用隔离副本")
         self.text("点击下方文件动态查看最新提交版本")
         self.schedule(20)
 
     def toggle_mirror(self):
         self.mirroring = not self.mirroring
-        self.mirror_btn.configure(text="停止旁观" if self.mirroring else "旁观游戏窗口")
+        self.mirror_btn.rename("停止旁观" if self.mirroring else "旁观窗口","\ue71a" if self.mirroring else "\ue7f4")
         if self.mirroring:
             self.tabs.select(0)
         else:
@@ -317,11 +398,20 @@ class Builder:
         self.code.configure(state="normal")
         self.code.delete("1.0", "end")
         self.code.insert("1.0", content)
+        if ".lua " in content.partition("\n")[0]:
+            for tag,color in (("comment","#8095ab"),("literal","#f8c788"),("key","#b098f6"),("api",MINT)):
+                self.code.tag_configure(tag, foreground=color)
+            tokens = (r"(?P<comment>--[^\n]*)|(?P<literal>\"[^\"\n]*\"|'[^'\n]*')|"
+                      r"(?P<key>\b(?:and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)\b)|"
+                      r"(?P<api>\bphos(?:\.\w+)*)")
+            for n,line in enumerate(content[:65536].splitlines()[2:], 3):
+                for m in re.finditer(tokens,line):
+                    self.code.tag_add(m.lastgroup,f"{n}.{m.start()}",f"{n}.{m.end()}")
         self.code.configure(state="disabled")
 
     def inspect(self, event):
         selection = self.history.curselection()
-        events = self.events + self.recent
+        events = self.history.rows
         if not selection or selection[0] >= len(events) or self.busy:
             return
         _, change = events[selection[0]]
@@ -365,8 +455,8 @@ class Builder:
             return
         self.origin.set(getattr(self, "label", ""))
         if self.image is None:
-            c.create_text(w/2, h/2-16, fill=INK, text="查看运行画面或已提交的成果", font=("Microsoft YaHei UI", 14, "bold"))
-            c.create_text(w/2, h/2+20, fill=DIM, text="旁观现有游戏窗口，或从最新 Git 提交生成隔离快照")
+            if min(w,h)>1:
+                idle_art(c,w,h)
             return
         ratio = min(w/self.image.width, h/self.image.height)
         size = tuple(max(1, round(n*ratio)) for n in self.image.size)
@@ -376,7 +466,8 @@ class Builder:
 
     def toggle(self):
         self.paused = not self.paused
-        self.pause_btn.configure(text="继续观察" if self.paused else "暂停观察")
+        self.pause_btn.rename("继续观察" if self.paused else "暂停观察","\ue768" if self.paused else "\ue769")
+        self.light.configure(fg=DIM if self.paused else MINT)
         self.live.set("已暂停" if self.paused else "●  只读观察")
         self.mirror.close()
         self.draw()
