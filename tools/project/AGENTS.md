@@ -2,6 +2,8 @@
 
 项目根目录就是卡带。先读 manifest.lua、main.lua，用 python dev/phos.py info 定位共享 Lua 接口注解。规则、显示和输入分离。让 phos.observe 返回可断言的局面、目标和结果。不要改动共享 SDK。
 
+SDK 搬迁后先运行 python dev/phos.py info，按提示检查生效的路径配置。修复后用同一命令核对注解路径，再重启 MCP。如果客户端直接引用了旧的 SDK 脚本绝对路径，还需更新客户端配置。
+
 - python dev/phos.py check 静态检查
 - python dev/phos.py preview --frames 90 --keys right a 离线按键并返回截图和状态
 - python dev/phos.py test 按 dev/test.json 在同一局内分段检查状态。修改玩法后同步更新测试。每步 keys 表示持续按住的键，省略即全部松开。frames 默认 1。expect 按 phos.observe 路径断言，失败查看对应步骤的 errors 与截图

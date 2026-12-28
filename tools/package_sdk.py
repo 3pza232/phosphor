@@ -95,6 +95,27 @@ def verify_install(root, mcp):
     versions.mkdir()
     moved = versions / source_version()
     sdk.rename(moved)
+
+    # 搬迁后先验证真实的旧路径故障。MCP 的 stdout 必须留给协议。
+    def expect_stale(source, missing, **settings):
+        result = subprocess.run(
+            [sys.executable, entry, "mcp"],
+            cwd=project,
+            env={**env, **settings},
+            capture_output=True,
+            timeout=10,
+        )
+        error = result.stderr.decode("utf8")
+        if (
+            not result.returncode
+            or result.stdout
+            or source not in error
+            or str(missing / "tools/project_sdk.py") not in error
+            or "dev/phos.py info" not in error
+        ):
+            raise ValueError(f"SDK 失效提示异常，来源为 {source}，错误输出为 {error}")
+
+    expect_stale("dev/sdk.local", sdk)
     runtime = moved / "build"
     diagnosis = subprocess.run(
         [runtime / "phosphor-cli.exe", "doctor", "--json"],
@@ -116,6 +137,8 @@ def verify_install(root, mcp):
     (project / "dev/sdk.version").write_text(source_version(), encoding="utf8")
     if Path(run(project, entry, "info")) != moved / "build/devkit/phos.lua":
         raise ValueError("项目未按指定版本选取 SDK")
+    expect_stale("PHOSPHOR_SDK", root / "旧路径", PHOSPHOR_SDK=str(root / "旧路径"))
+    expect_stale("PHOSPHOR_SDKS", sdk / source_version(), PHOSPHOR_SDKS=str(sdk))
     trace = json.loads(run(project, entry, "test"))
     if not trace["ok"] or not trace["checks"] or not Path(trace["steps"][0]["screenshot"]).is_file():
         raise ValueError("独立 SDK 验收失败")
