@@ -65,6 +65,7 @@ function draw() end
                           "--step", "1:a", "--seed", "17"], cwd=root, check=True, timeout=15)
     data = json.loads(report.read_text(encoding="utf8"))
     assert data["seed"] == 17 and data["debug"] == data["steps"][-1]["debug"]
+    assert all(0 <= s["step_ms"]["p95"] <= s["step_ms"]["peak"] for s in data["steps"])
     assert [s["frame"] for s in data["steps"]] == [3, 5, 6, 7]
     assert [s["debug"]["counts"] for s in data["steps"]] == [
         [1, 0, 3, 0], [1, 0, 5, 2], [1, 1, 5, 2], [2, 1, 6, 2]]

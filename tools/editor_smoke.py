@@ -200,8 +200,16 @@ def observe(carts, examples, base, project):
             Path(frame["screenshot"]).unlink()
             view.show_artifact(row)
             assert "已清理" in view.status.get()
+        golden = project / "dev/golden"
+        golden.mkdir(parents=True)
+        from PIL import Image
+
+        Image.new("RGB", (640, 360), "magenta").save(golden / "expected.png")
         report = Project(project).scenario(
-            [{"keys": ["right"], "expect": {"mode": "wrong"}}, {"frames": 2, "capture": False}]
+            [
+                {"keys": ["right"], "expect": {"mode": "wrong"}, "baseline": "expected"},
+                {"frames": 2, "capture": False},
+            ]
         )
         assert not report["ok"]
         scan()
@@ -210,10 +218,16 @@ def observe(carts, examples, base, project):
         root.update()
         assert view.trace.rows.selection() == ("0",) and view.trace.image.size == (640, 360)
         assert "期望" in view.trace.text.get("1.0", "end")
+        for idx, color in ((1, (255, 0, 255)), (2, (255, 92, 67))):
+            view.trace.layer.current(idx)
+            view.trace.layer.event_generate("<<ComboboxSelected>>")
+            root.update()
+            assert view.trace.image.getpixel((0, 0)) == color
         view.trace.rows.selection_set("1")
         root.update()
         assert view.trace.image is None and "未请求" in view.trace.message
         view.trace.close()
+        (golden / "expected.png").unlink()
         assert not view.trace.winfo_ismapped()
         view.toggle()
         path.rename(project / "stage.lua")

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -46,9 +47,17 @@ inline void save_frame(Runtime& game, int cell, const std::string& path) {
     if (!write_png(*image, path, error)) throw std::runtime_error(error);
 }
 
-inline std::vector<std::string> run_scenario(Runtime& game, const std::vector<Segment>& steps,
-                                             int cell, const std::string& report) {
-    std::vector<std::string> states, held;
+struct Checkpoint {
+    std::string debug;
+    double p95_ms, peak_ms;
+};
+
+inline std::vector<Checkpoint> run_scenario(Runtime& game, const std::vector<Segment>& steps,
+                                            int cell, const std::string& report) {
+    std::vector<Checkpoint> states;
+    std::vector<std::string> held;
+    std::vector<double> samples;
+    using Clock = std::chrono::steady_clock;
     int frame = 0;
     for (const auto& step : steps) {
         for (const auto& key : held)
@@ -58,13 +67,21 @@ inline std::vector<std::string> run_scenario(Runtime& game, const std::vector<Se
             if (std::find(held.begin(), held.end(), key) == held.end())
                 game.input().set_key(key, true);
         held = step.keys;
+        // 只测定长逻辑步，不把 PNG 编码、观察回调和报告写入算入帧预算。
+        samples.clear();
+        samples.reserve(step.frames);
         for (int i = 0; i < step.frames; ++i) {
+            const auto start = Clock::now();
             ++frame;
             if (!game.step()) throw std::runtime_error("frame " + std::to_string(frame) + ": " + game.error());
+            samples.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
         }
         if (step.capture) save_frame(game, cell, report + "." + std::to_string(frame) + ".png");
         auto debug = game.observe();
-        states.push_back(debug.empty() ? "null" : std::move(debug));
+        const size_t rank = (samples.size() * 95 + 99) / 100 - 1;
+        std::nth_element(samples.begin(), samples.begin() + rank, samples.end());
+        states.push_back({debug.empty() ? "null" : std::move(debug), samples[rank],
+                          *std::max_element(samples.begin(), samples.end())});
     }
     return states;
 }

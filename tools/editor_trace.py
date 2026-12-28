@@ -8,7 +8,7 @@ from PIL import Image, ImageTk
 
 from editor_ui import BG, DEEP, DIM, INK, MINT, MONO, PANEL, UI, label
 from editor_watch import load_image, shared_read
-from project_scenario import compare
+from project_scenario import checks_for
 
 FAIL = "#ff9789"
 
@@ -41,7 +41,10 @@ def read_trace(folder):
             or "debug" not in item
         ):
             raise ValueError("无效的步骤")
-        item["errors"] = compare(item["debug"], item["expect"])
+        try:
+            item["checks"], item["errors"] = checks_for(item)
+        except (TypeError, KeyError) as error:
+            raise ValueError("验收记录格式错误") from error
         last = item["frame"]
     return data
 
@@ -72,8 +75,14 @@ class TraceView(ttk.Frame):
         self.rows.configure(yscrollcommand=scroll.set)
         self.rows.pack(side="left", fill="both", expand=True)
         self.rows.bind("<<TreeviewSelect>>", self.select)
-        self.caption = label(self, bg=BG, fg=INK, bold=True)
-        self.caption.pack(fill="x", pady=(0, 8))
+        bar = ttk.Frame(self)
+        bar.pack(fill="x", pady=(0, 8))
+        self.caption = label(bar, bg=BG, fg=INK, bold=True)
+        self.caption.pack(side="left")
+        self.layer = ttk.Combobox(
+            bar, values=("实际画面", "参考画面", "差异高亮"), width=10, state="readonly"
+        )
+        self.layer.bind("<<ComboboxSelected>>", self.select)
         self.canvas = tk.Canvas(self, bg=DEEP, width=1, height=1, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda _: self.draw())
@@ -115,14 +124,14 @@ class TraceView(ttk.Frame):
         self.close()
         self.folder = folder
         self.steps = data["steps"]
-        checks = sum(len(s["expect"]) for s in self.steps)
+        checks = sum(s["checks"] for s in self.steps)
         failures = sum(len(s["errors"]) for s in self.steps)
         first = None
         for i, step in enumerate(self.steps):
             count = len(step["errors"])
             if count and first is None:
                 first = i
-            result = f"{count} 失败" if count else f"{len(step['expect'])} 通过" if step["expect"] else "—"
+            result = f"{count} 失败" if count else f"{step['checks']} 通过" if step["checks"] else "—"
             self.rows.insert(
                 "",
                 "end",
@@ -145,7 +154,7 @@ class TraceView(ttk.Frame):
         self.rows.see(index)
         self.rows.focus_set()
 
-    def select(self, _):
+    def select(self, event):
         if not self.rows.selection():
             return
         index = int(self.rows.selection()[0])
@@ -155,12 +164,20 @@ class TraceView(ttk.Frame):
         keys = " + ".join(step["keys"]) or "松开全部"
         span = str(frame) if frame == start else f"{start} – {frame}"
         self.caption.configure(text=f"步骤 {index + 1}    /    第 {span} 帧    ·    {keys}")
+        if event.widget is self.rows:
+            self.layer.current(0)
+        if "visual" in step:
+            self.layer.pack(side="right")
+        else:
+            self.layer.pack_forget()
+            self.layer.current(0)
         self.image = None
         self.message = "此步骤未请求截图"
         if "screenshot" in step:
             # 只使用经过校验的帧号，忽略报告中原机器的绝对路径。
             try:
-                self.image = load_image(read_local(self.folder / f"state.json.{frame}.png"))
+                suffix = ("png", "ref.png", "diff.png")[self.layer.current()]
+                self.image = load_image(read_local(self.folder / f"state.json.{frame}.{suffix}"))
             except (OSError, RuntimeError, ValueError, Image.DecompressionBombError):
                 self.message = "截图已清理或不可读"
         self.draw()
@@ -177,6 +194,18 @@ class TraceView(ttk.Frame):
         passed = [f"{k} = {fmt(v)}" for k, v in step["expect"].items() if k not in errors]
         if passed:
             self.text.insert("end", "通过    " + "    ·    ".join(passed) + "\n", "pass")
+        if "visual" in step:
+            v = step["visual"]
+            self.text.insert(
+                "end",
+                f"参考图 {v.get('baseline')}    差异 {v['changed']} 像素    上限 {v['max_pixels']}    范围 {v.get('bbox')}\n",
+                "debug",
+            )
+        timing = step.get("step_ms")
+        if isinstance(timing, dict):
+            self.text.insert(
+                "end", f"逻辑步    P95 {timing.get('p95')} ms    峰值 {timing.get('peak')} ms\n", "debug"
+            )
         self.text.insert("end", "观察状态    " + fmt(step["debug"]), "debug")
         self.text.configure(state="disabled")
 

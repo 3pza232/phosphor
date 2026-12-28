@@ -21,5 +21,9 @@ frames 是持续帧数，默认 1。expect 对照 phos.observe，支持点分隔
 
 使用 MCP 时为客户端所用的 Python 安装 python -m pip install "mcp>=1.27,<2"。
 让客户端以游戏项目目录为工作目录，使用 python dev/phos.py mcp 作为 stdio 服务命令。
-普通检查、验收和打包只用 Python 标准库及随包工具。本包提供命令行和 MCP，
+普通检查、验收和打包只用 Python 标准库及随包工具。
+可选的画面验收需安装 Pillow。把已确认的 640×360 PNG 保存在 dev/golden/ 中。
+在步骤设置 baseline 为文件名（不含扩展名），tolerance 为单通道容差，max_pixels 为差异像素上限。
+max_p95_ms 对该步的逻辑帧耗时设上限。普通验收不限制耗时。
+本包提供命令行和 MCP，
 图形编辑器、Shell 和跨平台导出器单独提供。版本和校验值见 MANIFEST.txt。

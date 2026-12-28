@@ -5,6 +5,7 @@
 - python dev/phos.py check 静态检查
 - python dev/phos.py preview --frames 90 --keys right a 离线按键并返回截图和状态
 - python dev/phos.py test 按 dev/test.json 在同一局内分段检查状态。修改玩法后同步更新测试。每步 keys 表示持续按住的键，省略即全部松开。frames 默认 1。expect 按 phos.observe 路径断言，失败查看对应步骤的 errors 与截图
+- 画面验收可用 baseline 指定 dev/golden/ 下已确认的 PNG 文件名（不含扩展名，需要 Pillow）。不可自动改写基线。max_p95_ms 可选，先在稳定环境下测量
 - python dev/phos.py play 启动独立窗口
 - python dev/phos.py pack 打包单卡
 - python dev/phos.py mcp 启动可选的 stdio MCP，工具包括 check_cart、preview_cart、test_cart、pack_cart 和 api_reference

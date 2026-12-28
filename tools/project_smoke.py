@@ -57,6 +57,37 @@ async def client(project):
         print("MCP stdio / initialize / list / all tools OK")
 
 
+def visual(project, trace):
+    from PIL import Image
+    from project_sdk import Project
+
+    golden = project / "dev/golden"
+    golden.mkdir()
+    original = Path(trace["steps"][0]["screenshot"])
+    with Image.open(original) as im:
+        altered = im.convert("RGB")
+    pixel = altered.getpixel((11, 18))
+    altered.putpixel((11, 18), (pixel[0] ^ 8, *pixel[1:]))
+    base = golden / "signal.png"
+    altered.save(base)
+    saved = base.read_bytes()
+    step = {"keys": ["right", "a"], "baseline": "signal", "max_p95_ms": 60000}
+    runner = Project(project)
+    report = runner.scenario([step], 7)
+    assert not report["ok"] and report["checks"] == 2 and report["failures"] == 1
+    first = report["steps"][0]
+    assert first["visual"]["changed"] == 1 and first["visual"]["bbox"] == [11, 18, 12, 19]
+    with Image.open(Path(first["screenshot"]).with_suffix(".diff.png")) as diff:
+        assert diff.getpixel((11, 18)) == (255, 92, 67)
+    assert runner.scenario([dict(step, tolerance=8)], 7)["ok"]
+    assert runner.scenario([dict(step, max_pixels=1)], 7)["ok"]
+    assert base.read_bytes() == saved
+    base.unlink()
+    from project_scenario import checks_for
+    checks, errors = checks_for(dict(debug={}, expect={}, step_ms=dict(p95=5), max_p95_ms=4))
+    assert checks == 1 and errors[0]["actual"] == 5
+
+
 def test(mcp):
     for bad in (
         [],
@@ -66,6 +97,10 @@ def test(mcp):
         [{"frames": 3601}],
         [{"capture": True}] * 13,
         [{"frame": 1}],
+        [{"baseline": "../escape"}],
+        [{"baseline": "good", "capture": False}],
+        [{"max_p95_ms": -1}],
+        [{"tolerance": 20}],
         [{"expect": {"score": []}}],
     ):
         try:
@@ -103,6 +138,7 @@ def test(mcp):
             assert a["debug"] == b["debug"]
             if "screenshot" in a:
                 assert Path(a["screenshot"]).read_bytes() == Path(b["screenshot"]).read_bytes()
+        visual(project, trace)
         failure = project / ".phosphor/failure.json"
         failure.write_text('[{"expect":{"score":false, "missing":null}}]', encoding="utf8")
         result = subprocess.run(

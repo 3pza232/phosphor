@@ -218,7 +218,7 @@ class Project:
         out = self.output()
         call([*self.offline_args(out, lang), "--seed", str(seed), *args], self.root)
         report = out / "state.json"
-        data = evaluate(json.loads(report.read_text(encoding="utf8")), steps, captures, report)
+        data = evaluate(json.loads(report.read_text(encoding="utf8")), steps, captures, report, self.root)
         report.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf8")
         return data
 
@@ -280,12 +280,19 @@ def serve(project):
     def test_cart(steps: list[dict], seed: int = 1, lang: str = "zh"):
         """同局分段验收。每步 frames 默认 1，keys 是该段持续按住的键，省略表示松开全部键。
         expect 是 phos.observe 的路径和值，如 {"score":1,"player.hp":3}。带断言的步骤和末步
-        默认截图，可用 capture 覆盖。最多 64 步、3600 帧、12 张截图。检查返回的 ok 和各步 errors。
+        默认截图，可用 capture 覆盖。baseline 为 dev/golden 下的 PNG 名（不含扩展名），tolerance 和
+        max_pixels 指定 RGB 通道容差和差异像素上限。max_p95_ms 可指定逻辑步耗时上限。
+        最多 64 步、3600 帧、12 张截图。检查返回的 ok 和各步 errors。
         """
         trace = project.scenario(steps, seed, lang)
-        return [json.dumps(trace, ensure_ascii=False)] + [
-            Image(path=row["screenshot"]) for row in trace["steps"] if "screenshot" in row
-        ]
+        images = []
+        for row in trace["steps"]:
+            if "screenshot" in row:
+                frame = Path(row["screenshot"])
+                images.append(Image(path=str(frame)))
+                if row.get("visual", {}).get("changed", 0) > row.get("visual", {}).get("max_pixels", 0):
+                    images.append(Image(path=str(frame.with_suffix(".diff.png"))))
+        return [json.dumps(trace, ensure_ascii=False), *images]
 
     @server.tool()
     def pack_cart() -> dict:

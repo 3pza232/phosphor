@@ -68,6 +68,18 @@ python dev/phos.py pack
 - 断言不符时保留后续步骤和全部检查结果。命令行退出码为 2。MCP 客户端应读取返回 JSON 的 `ok` 和 `steps[].errors`。在 Editor「开发记录」中双击验收记录，自动定位到首个失败步骤，用上下键查看截图、输入和状态。回看只读取历史文件。
 - 计划路径相对于项目根目录。建议把验收计划放在 `dev/` 中随项目提交。打包时会自动跳过此目录和 `.phosphor/`。已有项目不会被自动写入模板。
 
+### 画面与性能回归
+
+要对比画面，先安装 Pillow，人工核实同一语言、种子和步骤下的 640×360 截图，再把它保存为 `dev/golden/start.png`。可在验收计划中加入以下步骤。
+
+```json
+{"frames": 120, "baseline": "start", "tolerance": 3, "max_pixels": 20, "max_p95_ms": 8.33}
+```
+
+- 基线名只接受英文字母、数字、下划线和连字符。比较 RGB，任一通道差值超过 `tolerance` 就记为一个变化像素，数量超过 `max_pixels` 就失败。两项默认均为 0。工具不会创建或覆盖基线。
+- 报告中的 `visual.bbox` 是变化像素外接矩形，右边和下边为开区间。Editor 读取当次保存的实际画面、参考画面及差异高亮。MCP 在画面失败时紧跟该步截图返回差异图。
+- 每步的 `step_ms` 提供 P95 和峰值，单位为毫秒。测量独立播放器 `Runtime::step` 的墙钟耗时，包含更新、绘制命令与图层合成，不含 PNG 编码、观察函数和窗口呈现。`max_p95_ms` 为可选上限。先安排预热步骤，在同一机器上对足够长的区间测量。极短步骤的 P95 常常等于峰值。
+
 ### 制作便携 SDK
 
 在源码仓库执行 `cmake --build build --target phosphor-sdk`，准备 Python、Pillow 和 Git 后执行 `python tools/package_sdk.py`。安装 MCP 依赖后可加 `--mcp` 验证全部五个工具。脚本在临时目录中解压、建卡、迁移 SDK、运行模板断言和打包，通过后更新 `build/tests-out/sdk/phosphor-sdk-win64.zip`。这个开发包只提供游戏项目命令行、独立播放器和 MCP 入口。它不含图形编辑器、跨平台导出工具链或 Python 环境。

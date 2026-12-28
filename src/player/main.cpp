@@ -270,7 +270,7 @@ void run(Options o) {
     Runtime game(o.saves, fonts, o.language, {!o.mute && !o.headless, !o.offline && !o.headless, o.cell});
     if (!game.load(o.cart, o.seed)) throw std::runtime_error(game.error());
     Profile profile;
-    std::vector<std::string> states;
+    std::vector<player::Checkpoint> states;
     if (o.headless) {
         if (!o.steps.empty()) {
             states = player::run_scenario(game, o.steps, o.cell, o.report);
@@ -287,7 +287,7 @@ void run(Options o) {
     }
     if (!o.report.empty()) {
         std::ofstream file(o.report, std::ios::binary);
-        const auto debug = states.empty() ? game.observe() : states.back();
+        const auto debug = states.empty() ? game.observe() : states.back().debug;
         file << "{\"title\":" << json::quote(o.title.empty() ? game.title() : o.title)
              << ",\"cell\":" << o.cell << ",\"language\":" << json::quote(o.language)
              << ",\"fullscreen\":" << (o.window.fullscreen ? "true" : "false")
@@ -300,7 +300,9 @@ void run(Options o) {
             for (size_t i = 0; i < states.size(); ++i) {
                 frame += o.steps[i].frames;
                 if (i) file << ',';
-                file << "{\"frame\":" << frame << ",\"debug\":" << states[i] << '}';
+                file << "{\"frame\":" << frame << ",\"debug\":" << states[i].debug
+                     << ",\"step_ms\":{\"p95\":" << states[i].p95_ms
+                     << ",\"peak\":" << states[i].peak_ms << "}}";
             }
             file << ']';
         }
