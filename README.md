@@ -23,13 +23,13 @@ cmake --build --preset dev
 | 想做什么 | 入口 |
 |---|---|
 | 编写 Lua 卡带 | [开发指南](docs/devkit.md) · [卡带格式](docs/cart-format.md) · [API 参考](docs/api-reference.md) |
-| 观察开发过程 | [PHOSPHOR Builder](docs/devkit.md#builder-观察模式) 默认只读，支持窗口旁观、Git 预览和性能报告。用 `--edit` 打开地图编辑与导出 |
+| 观察开发过程 | [PHOSPHOR Builder](docs/devkit.md#builder-观察模式) 首页可旁观开发、试玩与导出 Git 提交。右上角「编辑模式」使用当前源码 |
 | 调试与自动验收 | 主机里按反引号实时调参。Agent 可通过[控制通道](docs/agent-interface.md)输入按键、按帧推进和读取玩法状态 |
-| 分享游戏 | [Windows EXE、ZIP 或卡带包](docs/devkit.md#导出独立游戏) · [离线单 HTML 实验版](docs/engine/export-targets.md) |
+| 分享游戏 | [Windows EXE、ZIP 或卡带包](docs/devkit.md#导出独立游戏) · [离线网页、试玩广告和 Android 调试 APK](docs/engine/export-targets.md) |
 | 接入自己的程序 | [嵌入 `phos::engine`](docs/engine/embedding.md) · [模块划分](docs/engine/architecture.md) |
 
 ## 验证与发布
 
-在 `build/` 下运行 `python ../tools/run_checks.py --gui`，加 `--list` 查看检查项目。Web 验收另需浏览器和 WebAssembly 运行库。测试产物放在 `build/tests-out/`。
+在 `build/` 下运行 `python ../tools/run_checks.py --gui`，加 `--list` 查看检查项目。Web 和 Android 另有[专项验收](docs/engine/export-targets.md)。测试产物放在 `build/tests-out/`。
 
 [性能测量](docs/engine/performance.md) · [引擎文档](docs/engine/README.md) · [发行流程](docs/engine/release.md) · [更新记录](CHANGELOG.md) · [许可证](LICENSE)

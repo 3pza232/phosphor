@@ -9,7 +9,7 @@
 桌面程序和[独立卡带运行库](embedding.md)共用 `phos::engine`。`engine/Runtime` 是供外部程序选择的单卡宿主。
 桌面 `app/` 直接装配同一套卡带、Lua API 和绘制模块，另行管理窗口、外壳、设备及服务。
 `player/` 是直接使用 `engine/Runtime` 的第二个桌面入口。窗口、路径与 OpenGL 后端由两个桌面入口共享 `phos_desktop`，单卡入口不链接机壳、控制通道或主机调试台。
-`web/` 只依赖 `engine/` 和 `core/`，通过 Emscripten 输出 WebAssembly。浏览器负责调度、输入和显示，使用同一套 Lua 卡带与 CPU 光栅化接口。[构建及限制](export-targets.md)。
+`web/` 只依赖 `engine/` 和 `core/`，通过 Emscripten 输出 WebAssembly。浏览器负责调度、输入和显示，使用同一套 Lua 卡带与 CPU 光栅化接口。`android/` 通过 JNI 接入相同的 `Runtime`，Java 负责触屏、窗口和前后台事件，NDK 目标不链接桌面外壳。参见[构建及限制](export-targets.md)。
 
 API 15 的精灵变换归 `core/raster`，文字度量和绘制归 `core/pixel_text`，由 `render/font` 供应字形。
 

@@ -23,7 +23,7 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 
 直接双击源码仓库里的 `build/phosphor-builder.exe`。它是可选工具，可以全程关闭。Agent 继续使用原有源码、命令行与测试入口，无需上报进度或等待 Builder。
 
-需要重新打包时，先按上文完成常规构建，再安装带 Tk 的 Python 3.10+、Pillow 和 PyInstaller，执行 `python tools/package_builder.py`。这个步骤独立于日常构建，不会把 Builder 加入游戏或主机发行包。Builder 自带打包时的播放器和字体。引擎升级后重新打包即可更新预览运行时。实时旁观则使用现有窗口的版本。
+需要重新打包时，先按上文完成常规构建，再安装带 Tk 的 Python 3.10+、Pillow 和 PyInstaller，执行 `python tools/package_builder.py`。这个步骤独立于日常构建，不会把 Builder 加入游戏或主机发行包。Builder 自带打包时的主机命令行、播放器和字体。要裁剪 Web 和 Android 中文字体，请在打包前安装 fontTools。引擎升级后重新打包即可更新预览运行时。实时旁观则使用现有窗口的版本。
 
 ```powershell
 ./build/phosphor-builder.exe
@@ -33,6 +33,9 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 
 | 操作 | 看到的内容 |
 |---|---|
+| 试玩或 F6 | 独立窗口离线试玩选中卡带的最新 Git 提交。关闭试玩窗口后自动清理临时副本和存档 |
+| 导出游戏或 Ctrl+E | 打开时固定所选卡带的提交号。保存到仓库外或 `build/tests-out/` 下，避免覆盖开发文件 |
+| 编辑模式 | 在新窗口打开当前卡带源码，可试玩和导出尚未提交的改动 |
 | F11 或双击预览 | 收起或恢复两侧栏，Esc 退出放大模式 |
 | 文件动态 | 可筛选当前卡带。启动时显示近期已有文件。之后显示本次会话观察到的新增、修改与删除，可跟随最近变更的卡带 |
 | 旁观游戏窗口 | 通过 Windows DWM 缩略图查看本仓库已打开的主机或独立播放器窗口。只显示一个匹配窗口，界面标明进程号，与左侧选中项目无关 |
@@ -43,11 +46,11 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 
 **工作树保护。** 默认每两秒在低优先级工作线程枚举 `package/carts` 和 `package/devkit/examples` 下的文件元数据。连续两次稳定才显示变化，快速连续写入可能合并。观察器不打开开发中的源文件内容，不写工作树和 Git 索引，不启动构建，不监听控制端口，不向游戏发送输入。无需接入 Agent 会话。事件覆盖所有写入者，无法区分人工与 Agent，也不展示对话或内部推理。
 
-**预览边界。** 无头运行没有桌面窗口可旁观，窗口最小化后缩略图可能停在上一帧。工作区未提交的源码只能看到文件变化，无法读取或运行该版本。手动预览需要本地 Git 和完整提交，仅运行你信任的项目。预览使用独立进程和临时存档，会占用少量 CPU、内存和磁盘。需要独占机器测性能时请退出观察器。
+**预览边界。** 无头运行没有桌面窗口可旁观，窗口最小化后缩略图可能停在上一帧。观察模式只显示未提交文件的变更记录。预览、试玩与导出需要本地 Git 和已提交的卡带，仅运行你信任的项目。预览使用独立进程和临时存档，会占用少量 CPU、内存和磁盘。需要独占机器测性能时请退出观察器。
 
 ### 编辑模式
 
-`--edit` 显式进入可写工作台。请避免与 Agent 同时修改同一张卡带。
+点击右上角「编辑模式」或用 `--edit` 直接进入可写工作台。请避免与 Agent 同时修改同一张卡带。
 
 安装带 Tk 的 Python 3.10+ 与 Pillow，从仓库根执行 `python tools/studio.py`。也可用 `--cart package/carts/bumble` 定位项目。
 工作台直接读写 `package/carts` 及 `package/devkit/examples`（标为「示例」的项目）。刷新可重新扫描外部修改。
@@ -71,7 +74,7 @@ local walls = phos.collision.grid(rows, "#")
 
 ## 导出独立游戏
 
-在源码版 Builder 的编辑模式选择「导出游戏」，可以选择 Windows 单个 EXE、游戏 ZIP 或实验性的 Web 单 HTML。Web 需要先构建运行库，详见源码仓库中的 [Web 导出与兼容性](engine/export-targets.md)。使用动态文字时可勾选完整中文字体。Android 原生与可玩广告仍处于规划阶段。
+在 Builder 左侧选卡，点击「导出游戏」。默认使用 Git 提交，需要打包当前源码时先打开「编辑模式」。两种模式共用同一张表单。Windows 可选单个 EXE 或游戏 ZIP。「Web 网页」的「导出格式」可选普通单 HTML、Google Ads ZIP 或 AppLovin HTML。「Android」生成双架构调试 APK。Web 和 Android 需先准备各自的运行库，见[构建与验收](engine/export-targets.md)。
 
 ### Windows x64
 

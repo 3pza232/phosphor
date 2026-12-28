@@ -9,7 +9,7 @@
 |---|---|
 | 将单卡带运行库接入 C++ 程序 | [embedding.md](embedding.md) |
 | 卡带帧预算、内存与独立窗口计时 | [performance.md](performance.md) |
-| Web 构建、浏览器回归和其他导出目标 | [export-targets.md](export-targets.md) |
+| Web、试玩广告和 Android 调试包的构建与验收 | [export-targets.md](export-targets.md) |
 | 分层、目录职责、依赖方向 | [architecture.md](architecture.md) |
 | 代码风格与命名约定 | [code-style.md](code-style.md) |
 | 绘制模型（格 / 半格 / 叠加 / 底色） | [drawing.md](drawing.md) |
