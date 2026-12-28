@@ -2,7 +2,7 @@
 """性能预算报告：逐张出厂卡带测 update / draw / merge 的耗时分布。
 
 不是门禁（机器负载会影响绝对值），而是回答"这个改动有没有让某张卡带突然变慢"：
-默认跑全部出厂卡带，按 p95 update 排序打印，超过半帧预算的项标出来。
+默认跑全部出厂卡带，按 p95 total 排序打印，超过半帧预算的项标出来。
 
 口径：
 * headless + 控制通道单步驱动（不锁 60Hz、不受显示器影响）；
@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import json
-from tempfile import TemporaryDirectory
 import sys
 from pathlib import Path
 
@@ -33,6 +32,7 @@ WARN_RATIO = 0.5           # p95 超过预算一半就提示（留出余量给�
 WARMUP_FRAMES = 30
 SAMPLE_EVERY = 3
 SAMPLES = 60
+STAGES = ("update", "draw", "merge", "total")
 
 
 def percentile(values: list[float], ratio: float) -> float:
@@ -49,24 +49,30 @@ START = {"bumble": ("a", "a", "a"), "leviathan": ("start",), "ashbound": ("a", "
 
 
 def measure(cart: str) -> dict:
-    samples = {"update": [], "draw": [], "merge": [], "total": []}
+    samples = {stage: [] for stage in STAGES}
     label = Path(cart).name
-    with TemporaryDirectory() as tmp, Host(
-            cart=cart, headless=True, extra=("--seed", "1", "--save-dir", tmp,
-                                            "--recent", str(Path(tmp) / "recent.txt"))) as host:
+    # Host 默认将存档、配置、最近记录隔离到 tests-out/hosts。
+    with Host(cart=cart, headless=True, extra=("--seed", "1")) as host:
         host.step(WARMUP_FRAMES)
         for key in START.get(label, ()):
             host.key(key)
         host.step(WARMUP_FRAMES)
+        modes = []
         for _ in range(SAMPLES):
             host.step(SAMPLE_EVERY)
             state = host.state()
+            if state.get("mode") != "PLAYING":
+                raise RuntimeError(state.get("error") or state.get("mode"))
+            debug = state.get("debug")
+            mode = debug.get("mode") if isinstance(debug, dict) else None
+            if isinstance(mode, str) and (not modes or modes[-1] != mode):
+                modes.append(mode)
             info = state["cart"]
             for stage in ("update", "draw"):
                 samples[stage].append(float(info[stage + "_ms"]))
             samples["merge"].append(float(state["merge_ms"]))
             samples["total"].append(sum(samples[k][-1] for k in ("update", "draw", "merge")))
-    result = {"cart": label}
+    result = {"cart": label, "modes": modes}
     for key, values in samples.items():
         result[key] = {
             "p50": round(percentile(values, 0.50), 3),
@@ -77,11 +83,31 @@ def measure(cart: str) -> dict:
     return result
 
 
+def compare(results, baseline):
+    for item in results:
+        old = baseline.get(item["cart"])
+        if not old:
+            continue
+        if "modes" in old and old["modes"] != item["modes"]:
+            yield {"cart": item["cart"], "different_modes": True}
+            continue
+        delta, regressions = {}, []
+        for stage in STAGES:
+            prev = old.get(stage, {}).get("p95")
+            if prev is None:
+                continue
+            diff = round(item[stage]["p95"] - prev, 3)
+            delta[stage] = diff
+            if diff > max(1.0, prev * .25):
+                regressions.append(stage)
+        yield {"cart": item["cart"], "delta_p95_ms": delta, "regressions": regressions}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="PHOSPHOR 性能预算报告")
     parser.add_argument("--cart", help="只测一张（card id 或目录）；缺省跑全部出厂卡带")
     parser.add_argument("--json", action="store_true", help="输出 JSON")
-    parser.add_argument("--baseline", metavar="PATH", help="与上一次 --json 报告比较，标出 p95 update 回归")
+    parser.add_argument("--baseline", metavar="PATH", help="与上一次 --json 报告比较各阶段 p95")
     args = parser.parse_args()
 
     report, _ = reporter("perf budget")
@@ -102,7 +128,7 @@ def main() -> int:
             print(f"  FAIL {cart}: {error}", file=sys.stderr)
             continue
 
-    results.sort(key=lambda item: item["update"]["p95"], reverse=True)
+    results.sort(key=lambda item: item["total"]["p95"], reverse=True)
     warnings = []
     for item in results:
         if item["total"]["p95"] > BUDGET_MS * WARN_RATIO:
@@ -111,15 +137,16 @@ def main() -> int:
     baseline = {}
     if args.baseline:
         try:
-            previous = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
+            previous = json.loads(Path(args.baseline).read_text(encoding="utf-8-sig"))
             baseline = {item["cart"]: item for item in previous.get("carts", [])}
         except (OSError, json.JSONDecodeError) as error:
-            print(f"  WARN 基线读取失败（忽略比较）：{error}")
+            print(f"  WARN 基线读取失败（忽略比较）：{error}", file=sys.stderr)
 
+    comparison = list(compare(results, baseline))
     if args.json:
         # JSON 是给脚本/对比工具消费的：不混入 reporter 的 ok/汇总行
         print(json.dumps({"budget_ms": round(BUDGET_MS, 3), "warnings": warnings,
-                          "carts": results}, ensure_ascii=False, indent=1))
+                          "carts": results, "comparison": comparison}, ensure_ascii=False, indent=1))
         return 0 if len(results) == len(carts) else 1
     else:
         print(f"{'cart':12} {'update p50':>10} {'p95':>7} {'max':>7} "
@@ -128,20 +155,15 @@ def main() -> int:
             print(f"{item['cart']:12} {item['update']['p50']:10.2f} {item['update']['p95']:7.2f} "
                   f"{item['update']['max']:7.2f} {item['draw']['p95']:8.2f} "
                   f"{item['merge']['p95']:9.2f} {item['total']['p95']:9.2f}")
-        regressions = []
-        if baseline:
-            print()
-            print("对比基线（p95 update 变化）：")
-            for item in results:
-                old_item = baseline.get(item["cart"])
-                if not old_item:
+        if comparison:
+            print("\n对比基线，各阶段 p95 变化（ms）")
+            for row in comparison:
+                if row.get("different_modes"):
+                    print(f"  {row['cart']:12} 观测模式不同，跳过比较")
                     continue
-                delta = item["update"]["p95"] - old_item["update"]["p95"]
-                ratio = delta / old_item["update"]["p95"] if old_item["update"]["p95"] > 0 else 0.0
-                flag = "  ← 回归" if delta > max(1.0, old_item["update"]["p95"] * 0.25) else ""
-                print(f"  {item['cart']:12} {delta:+6.2f} ms ({ratio:+.0%}){flag}")
-                if flag:
-                    regressions.append(item["cart"])
+                changes = "  ".join(f"{k} {v:+.2f}" for k, v in row["delta_p95_ms"].items())
+                flag = "  ← 回归 " + ", ".join(row["regressions"]) if row["regressions"] else ""
+                print(f"  {row['cart']:12} {changes}{flag}")
         print()
         print(f"单帧预算 {BUDGET_MS:.2f} ms；提示线 = 预算的 {int(WARN_RATIO * 100)}%")
         if warnings:

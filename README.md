@@ -13,6 +13,8 @@
 |---|---|
 | 形态 | 绿色免安装，解压完整发行包后运行 `phosphor.exe` |
 | 画面 | `80×45` 字符网格、透明半格精灵、独立 RGBA 画布与图层，可叠加显像管后处理（扫描线、孔径格栅、辉光、色调） |
+| 源码开发版 | [API 15](docs/api-reference.md#api-15-精灵变换) 支持旋转与染色、画布文字、共享贴图与显式释放。C++ 项目可[单独接入卡带运行库](docs/engine/embedding.md) |
+| 独立游戏 | [从源码导出 Windows 游戏](docs/devkit.md#导出独立游戏)，可单独启动卡带，无需安装游戏机 |
 | 开发与测试 | API 14 支持画布鼠标坐标和存档容量查询。发行包内置 [Python 控制客户端](docs/devkit.md#发行包调试)，示例使用《蜂球》 |
 | 鼠标 | [API 13](docs/api-reference.md#phosinput) 支持五键、滚轮、内容坐标和相对移动。卡带可按场景捕获与释放光标 |
 | 透视绘制 | [API 12](docs/api-reference.md#api-12-透视相机与网格) 提供相机、模型变换、视锥裁剪、贴图、距离雾与深度拾取。第三人称示例见 [终末灾兽](package/carts/leviathan/) |
@@ -82,7 +84,9 @@ cmake --preset debug            # .cache/build/debug/：Debug + 测试目标（a
 |---|---|---|
 | `portable_smoke.py` | 绿色免安装契约：在临时 CWD 启动构建产物，验证内容根按 exe 目录解析、`--check-api` 回退、`--root` 覆盖 | `python ../tools/portable_smoke.py` |
 | `check_includes.py` | 依赖铁律门禁：核查 `src/` 的 include 方向（对照 `docs/engine/architecture.md` 第一节）；纯源码检查，不需要构建目录，任意目录可跑 | `python tools/check_includes.py` |
-| `perf_budget.py` | 性能预算报告（非门禁）：逐张出厂卡带采样 update/draw/merge 的 p50/p95/max，按 p95 update 排序并提示超预算的一半；`--json` 输出报告，`--baseline <json>` 对比上一次并标出 p95 update 回归 | `python ../tools/perf_budget.py [--json] [--baseline old.json]` |
+| `player_smoke.py` | 独立游戏导出、跨目录启动、存档和窗口读回 | `python ../tools/player_smoke.py [--gl]` |
+| `engine_smoke.py` | 独立运行库、API 15、跨卡带音效及窗口字体缓存 | `python ../tools/engine_smoke.py [--gl]` |
+| `perf_budget.py` | 逐张出厂卡带采样，按 p95 total 排序并提示超过半帧预算的卡带。`--baseline` 比较 update、draw、merge 和 total 的 p95，观测模式不同时跳过 | `python ../tools/perf_budget.py [--json] [--baseline old.json]` |
 | `run_checks.py` | **一键跑全部门禁并汇总**：默认执行无头检查，具体清单见 `tools/run_checks.py`，`--gui` 再加开窗门禁（gl/window）。测试逻辑仍在各自脚本里，它只管调度与汇总 | `python ../tools/run_checks.py [--gui] [--json checks.json]` |
 | `unit_smoke.py` | 纯逻辑单元测试：跑 `phosphor_tests`（C++，源码在 `tests/`），覆盖颜色/文本/配置/色板/主题/存档/UI 布局与焦点等不依赖 GL·Lua 的核心——无窗口无显卡即可跑（需构建时 `-DPHOSPHOR_BUILD_TESTS=ON`，或 `cmake --preset dev`）。单跑时未启用则**跳过**；但 `run_checks.py` 的 `unit` 门禁会检查产物，**缺失即判失败**（跳过不算通过，免得掩盖红灯） | `python ../tools/unit_smoke.py` |
 | `control_test.py` | 控制通道契约：握手 / 单步精确 / 读屏 / 注入 / 热重载 / 退出 | `python ../tools/control_test.py` |
