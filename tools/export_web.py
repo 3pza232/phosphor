@@ -67,18 +67,18 @@ def encode(data):
     return base64.b64encode(zlib.compress(data, 9)).decode("ascii")
 
 
-def export_web(source, output=None, force=False, *, title="", lang="zh", full_font=False):
+def export_web(source, output=None, force=False, *, title="", lang="zh", full_font=False, runtime=BUILD):
     if lang not in ("zh", "en") or len(title) > 128 or "\0" in title:
         raise ValueError("请检查标题和默认语言")
-    runtime = RUNTIME / "phosphor_web.js"
-    wasm = runtime.with_suffix(".wasm")
-    if not runtime.is_file() or not wasm.is_file():
+    script = RUNTIME / "phosphor_web.js"
+    wasm = script.with_suffix(".wasm")
+    if not script.is_file() or not wasm.is_file():
         raise RuntimeError("未找到 Web 运行库，请先按 docs/engine/export-targets.md 构建")
     source = Path(source)
     if not source.exists() and len(source.parts) == 1:
         source = ROOT / "package/carts" / source
     source = source.resolve(strict=True)
-    cli = BUILD / "phosphor.exe"
+    cli = runtime / "phosphor.exe"
     if not source.is_dir() and source.suffix.lower() != ".phos":
         raise ValueError("请提供卡带源码目录或 .phos 文件")
     OUT.mkdir(parents=True, exist_ok=True)
@@ -102,7 +102,7 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
         license_text = "\n\n".join(((ROOT / "LICENSE").read_text(encoding="utf8"), notices(),
                                     (ROOT / "extern/source-han-sans/LICENSE.txt").read_text(encoding="utf8")))
         page = (ROOT / "tools/web_player.html").read_text(encoding="utf8")
-        page = page.replace("/*ENGINE*/", runtime.read_text(encoding="utf8").replace("</script", r"<\/script"))
+        page = page.replace("/*ENGINE*/", script.read_text(encoding="utf8").replace("</script", r"<\/script"))
         page = page.replace("/*LICENSE*/", json.dumps(license_text).replace("<", r"\u003c"))
         page = page.replace("/*GAME*/", json.dumps(payload).replace("<", r"\u003c"))
         output.parent.mkdir(parents=True, exist_ok=True)

@@ -10,14 +10,15 @@ import os
 from pathlib import Path
 import tempfile
 import sys
+import subprocess
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from PIL import Image, ImageTk
 
-from builder_watch import Change, Watch, catalog, committed, load_image, preview
+from builder_watch import Change, Watch, catalog, committed, load_image, play, preview, snapshot
 from builder_mirror import Mirror
-from studio import BUILD, CARTS, EXAMPLES, ROOT, Studio
+from studio import BUILD, CARTS, EXAMPLES, ROOT, ExportPanel, Studio
 from builder_ui import BG, DEEP, DIM, EDGE, INK, MINT, PANEL, SOFT, SURFACE, UI, Action, Rows, Tabs, brand, idle_art, label, plot_timings, rounded, theme
 
 OUT = BUILD / "tests-out"
@@ -38,11 +39,52 @@ def lower_priority():
         k.SetThreadPriority(ct.c_void_p(k.GetCurrentThread()), -1)
 
 
+class SnapshotExport(ExportPanel):
+    def __init__(self, parent, work, project, revision, runtime):
+        self.work, self.project, self.snapshot_runtime = work, project, runtime
+        self.job = None
+        self.worker = ThreadPoolExecutor(max_workers=1, initializer=lower_priority)
+        self.root = win = tk.Toplevel(parent)
+        win.transient(parent)
+        win.title("PHOSPHOR Builder    /    导出游戏")
+        win.protocol("WM_DELETE_WINDOW", self.close)
+        win.minsize(750, 500)
+        win.configure(bg=BG)
+        win.geometry(f"820x540+{max(0,parent.winfo_rootx()+(parent.winfo_width()-820)//2)}"
+                     f"+{max(0,parent.winfo_rooty()+(parent.winfo_height()-540)//2)}")
+        header = tk.Frame(win, bg=PANEL, padx=22, pady=16)
+        header.pack(fill="x")
+        label(header, "导出游戏", size=18, fg=INK, bold=True).pack(side="left")
+        label(header, project.name, size=16, fg=MINT, bold=True).pack(side="left", padx=15)
+        label(header, f"已提交版本    /    Git  {revision}", size=13).pack(side="right")
+        self.message = tk.StringVar(value="使用此窗口打开时的提交，未提交的改动请在编辑模式中导出")
+        footer = tk.Frame(win, bg=PANEL, padx=22, pady=10)
+        footer.pack(side="bottom", fill="x")
+        label(footer, textvariable=self.message, fg=SOFT).pack(fill="x")
+        form = ttk.Frame(win, padding=(22,18))
+        form.pack(fill="both", expand=True)
+        self.make_export(form)
+        win.grab_set()
+
+    def ready(self):
+        return self.job is None
+
+    def close(self):
+        if self.job:
+            self.message.set("导出完成后可关闭窗口")
+            return
+        self.worker.shutdown(wait=False)
+        self.work.cleanup()
+        self.root.destroy()
+
+
 class Builder:
     def __init__(self, root, roots=(CARTS, EXAMPLES), initial=None, repo=ROOT, runtime=RUNTIME):
         self.root, self.roots = root, roots
         self.project, self.pending_initial = None, initial
         self.preview_initial = False
+        self.trial = self.export_dialog = None
+        self.launching = False
         self.repo, self.runtime = repo, runtime
         self.mirror = Mirror(BUILD)
         self.mirroring = False
@@ -63,6 +105,8 @@ class Builder:
         root.minsize(970, 570)
         theme(root)
         root.protocol("WM_DELETE_WINDOW", self.close)
+        root.bind("<F6>", lambda event: self.play_game())
+        root.bind("<Control-e>", lambda event: self.open_export())
         root.bind("<F5>", lambda event: self.capture())
         root.bind("<F11>", lambda event: self.expand())
         root.bind("<Escape>", lambda event: self.expand() if self.large else None)
@@ -73,13 +117,15 @@ class Builder:
         brand(header).pack(side="left")
         self.pause_btn = Action(header,"暂停观察",self.toggle,110,"\ue769",bg=PANEL,height=34)
         self.pause_btn.pack(side="right")
+        Action(header, "编辑模式", self.open_editor, 112, "\ue70f", bg=PANEL, height=34).pack(
+            side="right", padx=(0,8))
         self.light = label(header,textvariable=self.live,fg=MINT)
         self.light.pack(side="right", padx=20)
         tk.Frame(root,bg=EDGE,height=1).pack(fill="x")
 
         footer = tk.Frame(root, bg=PANEL, padx=18, pady=7)
         footer.pack(side="bottom", fill="x")
-        label(footer,"每 2 秒检查    ·    F5 预览    ·    F11 展开",size=12,fg=DIM).pack(side="right")
+        label(footer,"F5 预览    ·    F6 试玩    ·    Ctrl+E 导出    ·    F11 展开",size=12,fg=DIM).pack(side="right")
         label(footer,"\ue72e",face="Segoe MDL2 Assets",fg=MINT).pack(side="left",padx=(0,8))
         label(footer,textvariable=self.status,fg=DIM,size=12).pack(side="left",fill="x",expand=True)
         self.left = left = tk.Frame(root,bg=PANEL,width=222)
@@ -136,9 +182,10 @@ class Builder:
         main.pack(fill="both",expand=True)
         bar = tk.Frame(main,bg=BG)
         bar.pack(fill="x",pady=(0,16))
-        Action(bar,"预览提交",self.capture,118,"\ue768",True).pack(side="right")
-        self.mirror_btn = Action(bar,"旁观窗口",self.toggle_mirror,112,"\ue7f4")
-        self.mirror_btn.pack(side="right",padx=8)
+        self.export_btn = Action(bar,"导出游戏",self.open_export,116,"\ue74e",True)
+        self.export_btn.pack(side="right")
+        self.play_btn = Action(bar,"试玩",self.play_game,98,"\ue768")
+        self.play_btn.pack(side="right",padx=8)
         label(bar,textvariable=self.caption,fg=INK,face="Segoe UI",size=25,bold=True,bg=BG).pack(anchor="w")
         label(bar,textvariable=self.subtitle,fg=DIM,size=12,bg=BG).pack(anchor="w",pady=(3,0))
 
@@ -154,6 +201,9 @@ class Builder:
         self.expand_btn = label(info,"\ue740",size=16,fg=SOFT,face="Segoe MDL2 Assets",cursor="hand2")
         self.expand_btn.pack(side="right")
         self.expand_btn.bind("<Button-1>", lambda e:self.expand())
+        Action(info,"预览提交",self.capture,100,"\ue91b",bg=PANEL,height=29).pack(side="left")
+        self.mirror_btn = Action(info,"旁观窗口",self.toggle_mirror,100,"\ue7f4",bg=PANEL,height=29)
+        self.mirror_btn.pack(side="left",padx=8)
         label(info,textvariable=self.origin,fg=DIM,size=12).pack(side="left",fill="x",expand=True)
         self.screen = tk.Canvas(stage,width=1,height=1,bg=DEEP,highlightthickness=0)
         self.screen.pack(fill="both", expand=True)
@@ -349,7 +399,7 @@ class Builder:
     def describe(self):
         entries = self.entries()
         scripts = sum(name.suffix==".lua" for name in entries)
-        return f"{scripts} 个脚本   ·   {len(entries)-scripts} 个资源"
+        return f"Git 提交版    ·    {scripts} 个脚本   ·   {len(entries)-scripts} 个资源"
 
     def choose(self, idx):
         self.follow.set(False)
@@ -362,9 +412,88 @@ class Builder:
         self.subtitle.set(self.describe())
         if self.scope.get():
             self.list_history()
-        self.show(None, "实时窗口显示当前运行画面    ·    提交预览使用隔离副本")
-        self.text("点击下方文件动态查看最新提交版本")
+        self.show(None, "试玩与导出读取最新 Git 提交")
+        self.text("点击右侧文件动态查看最新提交版本")
         self.schedule(20)
+
+    def open_editor(self):
+        args = [sys.executable]
+        if not getattr(sys, "frozen", False):
+            args.append(str(Path(__file__).resolve()))
+        args.append("--edit")
+        if self.project:
+            args.extend(["--cart", str(self.project)])
+        try:
+            subprocess.Popen(args, cwd=ROOT, env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1"))
+            self.status.set("已打开编辑模式    ·    该窗口读写当前源码，请避免同时修改同一张卡带")
+        except OSError as err:
+            self.status.set(str(err))
+
+    def launch(self, task, ready):
+        if not self.project:
+            self.status.set("请先从左侧选择一张卡带")
+            return
+        if self.launching:
+            return
+        project = self.project
+        self.launching = True
+        self.follow.set(False)
+        self.status.set(f"正在读取 {project.name} 最新提交 …")
+        future = self.pool.submit(task, project)
+
+        def finish():
+            if not future.done():
+                self.root.after(60, finish)
+                return
+            self.launching = False
+            try:
+                ready(project, future.result())
+            except Exception as err:
+                self.status.set(str(err)[:90])
+                messagebox.showerror("无法打开提交版本", f"{err}\n\n使用未提交的卡带，请点右上角「编辑模式」。",
+                                     parent=self.root)
+        self.root.after(60, finish)
+
+    def play_game(self):
+        if self.trial:
+            self.status.set("已有独立试玩窗口，关闭它后可开始下一次试玩")
+            return
+
+        def started(project, result):
+            process, work, revision = result
+            self.trial = process
+            self.play_btn.rename("试玩中", "\ue768")
+            self.status.set(f"独立试玩    /    {project.name}    ·    Git {revision}    ·    临时存档")
+
+            def check():
+                if process.poll() is None:
+                    self.root.after(350, check)
+                    return
+                self.trial = None
+                self.play_btn.rename("试玩", "\ue768")
+                work.cleanup()
+                self.status.set("试玩已结束，临时副本已清理" if not process.returncode else
+                                f"试玩启动失败，播放器退出码 {process.returncode}")
+            check()
+        self.launch(lambda project: play(self.repo, project, self.runtime), started)
+
+    def open_export(self):
+        if self.export_dialog and self.export_dialog.root.winfo_exists():
+            self.export_dialog.root.lift()
+            return
+
+        def prepare(project):
+            work = tempfile.TemporaryDirectory(prefix="phos-export-")
+            try:
+                return work, *snapshot(self.repo, project, Path(work.name))
+            except Exception:
+                work.cleanup()
+                raise
+
+        def show_dialog(project, args):
+            self.status.set(f"导出    /    {project.name}    ·    Git {args[2]}")
+            self.export_dialog = SnapshotExport(self.root, *args, self.runtime)
+        self.launch(prepare, show_dialog)
 
     def toggle_mirror(self):
         self.mirroring = not self.mirroring
@@ -474,6 +603,12 @@ class Builder:
         self.schedule(1)
 
     def close(self):
+        if self.launching or self.trial:
+            self.status.set("正在准备快照或试玩中，请先关闭试玩窗口")
+            return
+        if self.export_dialog and self.export_dialog.root.winfo_exists():
+            self.export_dialog.root.lift()
+            return
         self.closed = True
         self.mirror.close()
         self.schedule()
@@ -485,7 +620,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cart", type=Path, help="卡带源码目录")
     parser.add_argument("--preview", action="store_true", help="配合 --cart，预览该卡带最新提交")
-    parser.add_argument("--edit", action="store_true", help="打开可写的原工作台")
+    parser.add_argument("--edit", action="store_true", help="打开编辑模式，试玩与导出当前源码")
     args = parser.parse_args()
     if args.preview and (not args.cart or args.edit):
         parser.error("--preview 需要 --cart，且不可与 --edit 同用")

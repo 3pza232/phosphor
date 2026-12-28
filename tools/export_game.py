@@ -20,6 +20,7 @@ OUT = BUILD / "tests-out" / "exports"
 
 def execute(*args, cwd=BUILD):
     proc = subprocess.run(args, cwd=cwd, timeout=60, capture_output=True,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                           text=True, encoding="utf8", errors="replace")
     if proc.returncode:
         raise RuntimeError(f"{args[0]} 退出码 {proc.returncode}\n{proc.stderr or proc.stdout}")
@@ -43,7 +44,7 @@ def notices():
 
 
 def export_game(source, output=None, force=False, *, single=False, title="", icon=None,
-                cell=12, lang="zh", fullscreen=False):
+                cell=12, lang="zh", fullscreen=False, runtime=BUILD):
     if not 4 <= cell <= 32 or lang not in ("zh", "en") or len(title) > 128 or "\0" in title:
         raise ValueError("启动参数不合法，请检查字号、语言和标题")
     config = dict(title=title, cell=cell, lang=lang, fullscreen=fullscreen, custom_icon=bool(icon))
@@ -51,8 +52,8 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
     if not source.exists() and len(source.parts) == 1:
         source = ROOT / "package/carts" / source
     source = source.resolve(strict=True)
-    cli = BUILD / "phosphor.exe"
-    player = BUILD / "phosphor_player.exe"
+    cli = runtime / "phosphor.exe"
+    player = runtime / "phosphor_player.exe"
     if not player.is_file() or not cli.is_file():
         raise RuntimeError("请先运行 cmake --preset dev 和 cmake --build --preset dev")
     info = json.loads(execute(cli, "--check-cart", source, "--json"))
@@ -86,7 +87,7 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
         state = json.loads((tmp / "state.json").read_text(encoding="utf8"))
         exe = tmp / (name + ".exe")
         shutil.copyfile(player, exe)
-        font_dir = ROOT / "package/theme/font/default"
+        font_dir = (ROOT / "package" if runtime == BUILD else runtime) / "theme/font/default"
         default_icon = ROOT / "package/theme/icon/phos_icon.jpg"
         png, ico = icons(icon or default_icon)
         license_file = ROOT / "LICENSE"

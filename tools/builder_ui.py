@@ -90,7 +90,8 @@ class Action(tk.Canvas):
         self.bind("<Leave>",lambda e:self.over(False))
         self.bind("<FocusIn>",lambda e:self.paint())
         self.bind("<FocusOut>",lambda e:self.paint())
-        self.bind("<ButtonRelease-1>",lambda e:command() if self.hover else None)
+        self.bind("<ButtonRelease-1>", lambda e: command() if
+                  0 <= e.x < self.winfo_width() and 0 <= e.y < self.winfo_height() else None)
         for key in ("<Return>","<space>"):
             self.bind(key,lambda e:command())
         self.paint()
@@ -265,8 +266,8 @@ def idle_art(c,w,h):
     for x in (5,7,9,60,62,64):
         box(x,24,1,3,"#39877e")
     cy=oy+36*s
-    c.create_text(w/2,cy+24,text="准备好查看游戏了",fill=INK,font=(UI,-19,"bold"))
-    c.create_text(w/2,cy+55,text="按 F5 预览最新提交，或旁观已运行的游戏窗口",fill=DIM,font=(UI,-13))
+    c.create_text(w/2,cy+24,text="选择卡带，开始试玩",fill=INK,font=(UI,-19,"bold"))
+    c.create_text(w/2,cy+55,text="右上角可试玩、导出，编辑模式使用当前源码",fill=DIM,font=(UI,-13))
 
 
 class Tabs(ttk.Notebook):

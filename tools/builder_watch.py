@@ -154,19 +154,44 @@ def load_image(data):
         return img.convert("RGB")
 
 
-def preview(root, project, runtime):
+def snapshot(root, project, temp):
     revision, blobs = committed(root, project)
+    cart = temp / "carts" / project.name
+    for rel, data in blobs.items():
+        target = cart / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    return cart, revision
+
+
+def stage_player(temp, runtime):
+    for rel in ("phosphor_player.exe", "theme/font/default/font.ttf", "theme/font/default/font-cn.otf"):
+        target = temp / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((runtime / rel).read_bytes())
+
+
+def play(root, project, runtime):
+    work = TemporaryDirectory(prefix="phos-play-")
+    try:
+        temp = Path(work.name)
+        cart, revision = snapshot(root, project, temp)
+        stage_player(temp, runtime)
+        process = subprocess.Popen(
+            [temp / "phosphor_player.exe", "--cart", cart.relative_to(temp),
+             "--offline", "--cell", "12", "--save-dir", "saves"],
+            cwd=temp, creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+        return process, work, revision
+    except Exception:
+        work.cleanup()
+        raise
+
+
+def preview(root, project, runtime):
     with TemporaryDirectory(prefix="phos-view-") as work:
         temp = Path(work)
-        cart = temp / "carts" / project.name
-        for rel, data in blobs.items():
-            target = cart / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-        for rel in ("phosphor_player.exe", "theme/font/default/font.ttf", "theme/font/default/font-cn.otf"):
-            target = temp / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes((runtime / rel).read_bytes())
+        cart, revision = snapshot(root, project, temp)
+        stage_player(temp, runtime)
         cmd = [temp / "phosphor_player.exe", "--cart", cart.relative_to(temp),
                "--headless", "--offline", "--mute", "--frames", "60", "--cell", "12",
                "--save-dir", "saves", "--screenshot", "frame.png", "--report", "state.json"]

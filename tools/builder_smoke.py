@@ -7,6 +7,8 @@ import shutil
 from tempfile import TemporaryDirectory
 import time
 import subprocess
+from unittest.mock import patch
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 
@@ -22,6 +24,23 @@ def atomic_writer(path):
         os.replace(swap, path)
 
 
+def close_window(pid):
+    import ctypes as ct
+    from ctypes import wintypes as w
+    user = ct.WinDLL("user32")
+
+    @ct.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def match(raw, _):
+        hwnd = w.HWND(raw)
+        owner = w.DWORD()
+        user.GetWindowThreadProcessId(hwnd, ct.byref(owner))
+        if owner.value == pid and user.IsWindowVisible(hwnd):
+            user.PostMessageW(hwnd, 16, 0, 0)
+            return False
+        return True
+    return not user.EnumWindows(match, 0)
+
+
 def observe(carts, examples, base, project):
     errors = []
     root = tk.Tk()
@@ -31,7 +50,7 @@ def observe(carts, examples, base, project):
     def settle():
         end = time.monotonic()+20
         root.update()
-        while view.busy:
+        while view.busy or view.launching or (view.export_dialog and view.export_dialog.job):
             root.update()
             time.sleep(.01)
             assert time.monotonic() < end
@@ -76,6 +95,45 @@ def observe(carts, examples, base, project):
         assert view.image.size == (960,540), view.status.get()
         assert before == files(project)
         assert not (project / "saves").exists()
+        view.export_btn.event_generate("<ButtonRelease-1>", x=20, y=12)
+        settle()
+        dialog = view.export_dialog
+        assert dialog and dialog.project.name == project.name
+        staged = dialog.project
+        assert "uncommitted" not in (staged / "main.lua").read_text(encoding="utf8")
+        dialog.target.set("zip")
+        result = base / "demo.zip"
+        with patch("tkinter.filedialog.asksaveasfilename", return_value=str(result)), \
+             patch("tkinter.messagebox.showerror", side_effect=lambda *a, **k: errors.append(a)):
+            dialog.export()
+            settle()
+        assert result.is_file(), dialog.message.get()
+        with zipfile.ZipFile(result) as archive:
+            assert "bankshot/game.phos" in archive.namelist()
+        dialog.close()
+        assert not staged.exists()
+        view.play_btn.event_generate("<ButtonRelease-1>", x=20, y=12)
+        settle()
+        assert view.trial is not None
+        player = view.trial
+        try:
+            end = time.monotonic() + 12
+            while player.poll() is None and time.monotonic() < end:
+                if close_window(player.pid):
+                    break
+                time.sleep(.05)
+            assert player.wait(timeout=8) == 0
+        finally:
+            if player.poll() is None:
+                player.terminate()
+                player.wait()
+        while view.trial:
+            root.update()
+            time.sleep(.01)
+        assert not Path(player.args[0]).exists() and before == files(project)
+        with patch("builder.subprocess.Popen") as launch:
+            view.open_editor()
+            assert launch.call_args.args[0][-3:] == ["--edit", "--cart", str(project)]
         data = {"warnings": [], "carts": [{"cart": "bankshot", "total": {"p95": 3, "max": 4}}]}
         report = base / "perf.json"
         report.write_text(json.dumps(data), encoding="utf8")
@@ -127,7 +185,7 @@ def run():
         assert not watch.poll(catalog((carts,examples)))
         observe(carts, examples, base, project)
         assert subprocess.check_output(["git","diff","--cached","--name-only"], cwd=base) == b""
-    print("Builder metadata / stable changes / preview / pause / report OK")
+    print("Builder metadata / stable changes / preview / play / export / editor / pause / report OK")
 
 
 if __name__ == "__main__":
