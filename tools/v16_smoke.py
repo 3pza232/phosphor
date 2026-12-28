@@ -1,12 +1,13 @@
 """API 16 运行时契约，在 build 下运行。"""
 
+import json
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PIL import Image
+from PIL import Image, ImageChops
 
-from phos import Host
+from phos import DEFAULT_CONFIG, Host, screen_crop
 
 OUT = Path("tests-out/v16").resolve()
 SOURCE = r"""
@@ -150,7 +151,54 @@ def exercise(root):
         print(item.name, "OK")
 
 
+def play(item, skin, lang):
+    cfg = OUT / f"bankshot-{skin}-{lang}.json"
+    theme = dict(DEFAULT_CONFIG["theme"], skin=skin, language=lang)
+    cfg.write_text(json.dumps(dict(DEFAULT_CONFIG, theme=theme)), encoding="utf8")
+    with Host(cart=item.as_posix(), config=str(cfg), log_path=str(cfg.with_suffix(".log"))) as host:
+        def shot(stage):
+            path = OUT / f"{skin}-{lang}-{stage}.png"
+            host.send("screenshot", path=path.as_posix())
+            with Image.open(path) as image:
+                return screen_crop(image.convert("RGB"), host.state()["viewport"])
+
+        host.step(3)
+        assert host.state()["debug"]["mode"] == "aim"
+        host.key("b")
+        host.step(60)
+        assert host.state()["debug"]["mode"] == "miss"
+        shot("miss")
+        for key in ("b", "a", "right", "right", "a", "b"):
+            host.key(key)
+        host.step(60)
+        mid = host.state()["debug"]
+        assert mid["mode"] == "flight" and mid["turns"] == 2 and mid["particles"] > 0, mid
+        flight = shot("flight")
+        host.step(60)
+        final = host.state()["debug"]
+        assert final["mode"] == "win" and final["turns"] == 3 and final["beacon"] == "lit", final
+        assert final["particles"] > 0
+        shot("win")
+        host.key("b")
+        reset = host.state()["debug"]
+        assert reset["mode"] == "aim" and reset["selected"] == 1 and reset["particles"] == 0
+        print(item.name, skin, lang, "miss / win / replay OK")
+        return flight
+
+
+def bankshot(root):
+    src, packed = Path("devkit/examples/bankshot"), root / "bankshot.phos"
+    subprocess.run(["./phosphor.exe", "--pack", src, "--out", packed], check=True)
+    for item in (src, packed):
+        subprocess.run(["./phosphor.exe", "--check-cart", item], check=True)
+    ref = play(src, "default", "zh")
+    actual = play(packed, "inkstone", "zh")
+    assert not ImageChops.difference(ref, actual).getbbox()
+    play(packed, "inkstone", "en")
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=OUT) as temp:
         exercise(Path(temp))
+        bankshot(Path(temp))

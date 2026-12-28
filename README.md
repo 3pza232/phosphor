@@ -13,8 +13,10 @@
 |---|---|
 | 形态 | 绿色免安装，解压完整发行包后运行 `phosphor.exe` |
 | 画面 | `80×45` 字符网格、透明半格精灵、独立 RGBA 画布与图层，可叠加显像管后处理（扫描线、孔径格栅、辉光、色调） |
-| 源码开发版 | [API 15](docs/api-reference.md#api-15-精灵变换) 支持旋转与染色、画布文字、共享贴图与显式释放。C++ 项目可[单独接入卡带运行库](docs/engine/embedding.md) |
-| 独立游戏 | [从源码导出 Windows 游戏](docs/devkit.md#导出独立游戏)，可单独启动卡带，无需安装游戏机 |
+| 源码开发版 | [API 16](docs/api-reference.md#api-16-后台加载与场景资源组) 提供贴图预加载、动画混合、旋转盒碰撞及连续粒子发射。试玩[折光航道](package/devkit/examples/bankshot/) |
+| 卡带工作台 | `python tools/studio.py` [管理项目、预览资源、编辑字符地图、试玩和导出](docs/devkit.md#图形工作台) |
+| 引擎 | [API 15](docs/api-reference.md#api-15-精灵变换) 支持旋转与染色、画布文字、共享贴图与显式释放。C++ 项目可[单独接入卡带运行库](docs/engine/embedding.md) |
+| 独立游戏 | [从源码导出 Windows 游戏](docs/devkit.md#导出独立游戏)，支持单个 EXE 或 ZIP、自定义图标、窗口标题及全屏启动 |
 | 开发与测试 | API 14 支持画布鼠标坐标和存档容量查询。发行包内置 [Python 控制客户端](docs/devkit.md#发行包调试)，示例使用《蜂球》 |
 | 鼠标 | [API 13](docs/api-reference.md#phosinput) 支持五键、滚轮、内容坐标和相对移动。卡带可按场景捕获与释放光标 |
 | 透视绘制 | [API 12](docs/api-reference.md#api-12-透视相机与网格) 提供相机、模型变换、视锥裁剪、贴图、距离雾与深度拾取。第三人称示例见 [终末灾兽](package/carts/leviathan/) |
@@ -85,6 +87,8 @@ cmake --preset debug            # .cache/build/debug/：Debug + 测试目标（a
 | `portable_smoke.py` | 绿色免安装契约：在临时 CWD 启动构建产物，验证内容根按 exe 目录解析、`--check-api` 回退、`--root` 覆盖 | `python ../tools/portable_smoke.py` |
 | `check_includes.py` | 依赖铁律门禁：核查 `src/` 的 include 方向（对照 `docs/engine/architecture.md` 第一节）；纯源码检查，不需要构建目录，任意目录可跑 | `python tools/check_includes.py` |
 | `player_smoke.py` | 独立游戏导出、跨目录启动、存档和窗口读回 | `python ../tools/player_smoke.py [--gl]` |
+| `v16_smoke.py` | 资源组、动画混合、连续碰撞、粒子与折光航道完整对局 | `python ../tools/v16_smoke.py` |
+| `studio_smoke.py` | 工作台建卡、绘图、保存及图形化导出 | `python ../tools/studio_smoke.py` |
 | `engine_smoke.py` | 独立运行库、API 15、跨卡带音效及窗口字体缓存 | `python ../tools/engine_smoke.py [--gl]` |
 | `perf_budget.py` | 逐张出厂卡带采样，按 p95 total 排序并提示超过半帧预算的卡带。`--baseline` 比较 update、draw、merge 和 total 的 p95，观测模式不同时跳过 | `python ../tools/perf_budget.py [--json] [--baseline old.json]` |
 | `run_checks.py` | **一键跑全部门禁并汇总**：默认执行无头检查，具体清单见 `tools/run_checks.py`，`--gui` 再加开窗门禁（gl/window）。测试逻辑仍在各自脚本里，它只管调度与汇总 | `python ../tools/run_checks.py [--gui] [--json checks.json]` |

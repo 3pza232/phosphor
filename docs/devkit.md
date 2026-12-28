@@ -31,6 +31,14 @@ local rows = assert(phos.assets.rows("level.map"))
 local walls = phos.collision.grid(rows, "#")
 ```
 
+### 折光航道（API 16）
+
+从仓库根执行 `python tools/studio.py --cart package/devkit/examples/bankshot`。在地图页打开 `level.map`，按 F5 试玩。也能从运行目录用 `./phosphor.exe --cart devkit/examples/bankshot` 启动。
+
+左右选择镜面，A 转向，B 发射。未命中时按 B 保留镜面再调整，成功后按 B 重置。初始关的解法是转动第 1 和第 3 面镜子。
+地图固定为 20×9，`@` 向右发射，`*` 是接收器，`/` 和 `\` 是镜子，`#` 吸收光束。
+示例把地图转成固定碰撞盒，通过 `world:step` 的接触列表识别每次反射。粒子池沿光点轨迹发射，接收器切换动画状态后通过关键帧事件触发闪光。
+
 ## 导出独立游戏
 
 从源码仓库构建后，在仓库根目录运行。导出需安装 Python 与 Pillow。
@@ -121,6 +129,7 @@ phosphor --new carts/mygame --id mygame --name "My Game" --author "你"
 目标接口世代 `phos_api`。使用语义色或混色需 `8`，透明半格画布需 `9`。独立像素画布、点投影与碰撞需 `10`。
 透视相机与网格需 `12`。鼠标查询与捕获需 `13`。画布鼠标坐标和存档容量查询需 `14`。
 [精灵变换、画布文字和共享贴图](api-reference.md#api-15-精灵变换)需 `15`。
+[贴图预加载、动画混合、连续碰撞与粒子发射器](api-reference.md#api-16-后台加载与场景资源组)需 `16`。
 在运行目录执行 `./phosphor.exe --cart devkit/examples/orbit` 体验环星观测站。
 左右键手动转动，A 暂停或继续，B 切换光照。`devkit/examples/orbit/main.lua` 演示如何围绕卫星中心旋转、缩放和乘色，以及用文字度量绘制自适应底板。
 `carts/bumble/paint.lua` 演示进入关卡时只加载本关贴图，切换时释放旧图。其他接口按
@@ -357,6 +366,8 @@ local Panel = require("ui.panel")  -- ui/panel.lua
 | 字形、叠画、半格 | `devkit/examples/inks` |
 | 角色、HUD 和浮窗分层 | `devkit/examples/layers` |
 | 320 × 180 像素世界、投影、深度与遮挡光 | `devkit/examples/prism` |
+| 地图编辑、反射、动画混合与发射器 | `devkit/examples/bankshot` |
+| 精灵变换与像素文字 | `devkit/examples/orbit` |
 | 横向卷轴、图集、动画事件、手电和火花 | `devkit/examples/relay` |
 | 暂停、恢复和场景切换 | `devkit/examples/scene` |
 | 排行榜、词表、格式化、存档槽 | `devkit/examples/toolkit` |
