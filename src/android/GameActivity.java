@@ -8,6 +8,10 @@ import android.os.Bundle;
 import android.util.SparseArray;
 import android.view.*;
 import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 // JNI state and the reusable bitmap are owned by one Activity on the UI thread.
 public final class GameActivity extends Activity {
@@ -29,13 +33,7 @@ public final class GameActivity extends Activity {
         getWindow().setNavigationBarColor(0xff0a101a);
         try {
             File root = getFilesDir();
-            byte[] buffer = new byte[65536];
-            for (String name : new String[]{"game.phos", "font.ttf", "font-cn.otf"}) {
-                try (InputStream input = getAssets().open(name);
-                     OutputStream output = new FileOutputStream(new File(root, name))) {
-                    for (int n; (n = input.read(buffer)) != -1;) output.write(buffer, 0, n);
-                }
-            }
+            prepareAssets(root);
             try (InputStream input = getAssets().open("language")) {
                 english = input.read() == 'e';
             }
@@ -44,6 +42,36 @@ public final class GameActivity extends Activity {
             setContentView(game);
         } catch (Exception error) {
             fail(error);
+        }
+    }
+
+    // APK 内部资源按大小和 CRC 判断是否变化。只替换完整文件，存档在独立目录。
+    private void prepareAssets(File root) throws IOException {
+        byte[] buffer = new byte[65536];
+        try (ZipFile apk = new ZipFile(getApplicationInfo().sourceDir)) {
+            for (String name : new String[]{"game.phos", "font.ttf", "font-cn.otf"}) {
+                ZipEntry entry = apk.getEntry("assets/" + name);
+                if (entry == null) throw new IOException("Missing " + name);
+                File target = new File(root, name);
+                File stamp = new File(root, name + ".stamp");
+                if (target.isFile() && target.length() == entry.getSize() && stamp.length() == 8) {
+                    try (DataInputStream in = new DataInputStream(new FileInputStream(stamp))) {
+                        if (in.readLong() == entry.getCrc()) continue;
+                    }
+                }
+                File tmp = new File(root, name + ".tmp");
+                try (InputStream input = apk.getInputStream(entry);
+                     OutputStream output = new FileOutputStream(tmp)) {
+                    for (int n; (n = input.read(buffer)) != -1;) output.write(buffer, 0, n);
+                }
+                if (tmp.length() != entry.getSize()) throw new IOException("Incomplete " + name);
+                Files.deleteIfExists(stamp.toPath());
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                           StandardCopyOption.REPLACE_EXISTING);
+                try (DataOutputStream out = new DataOutputStream(new FileOutputStream(stamp))) {
+                    out.writeLong(entry.getCrc());
+                }
+            }
         }
     }
 
@@ -145,6 +173,7 @@ public final class GameActivity extends Activity {
         }
 
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            if (changed) releaseTouches();
             float w = getWidth()-getPaddingLeft()-getPaddingRight();
             float h = getHeight()-getPaddingTop()-getPaddingBottom();
             float cx = getPaddingLeft()+w/2, cy = getPaddingTop()+h/2;
@@ -238,11 +267,15 @@ public final class GameActivity extends Activity {
                 release(id);
                 break;
             case MotionEvent.ACTION_CANCEL:
-                for (int j = held.size()-1; j >= 0; j--)
-                    if (held.keyAt(j) >= 0) release(held.keyAt(j));
+                releaseTouches();
                 break;
             }
             return true;
+        }
+
+        private void releaseTouches() {
+            for (int j = held.size()-1; j >= 0; j--)
+                if (held.keyAt(j) >= 0) release(held.keyAt(j));
         }
 
         @Override public boolean onGenericMotionEvent(MotionEvent e) {
