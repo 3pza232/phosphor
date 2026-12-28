@@ -110,8 +110,8 @@ HEADLESS_GATES = [
 ]
 #: 开窗门禁：被测的就是窗口/GL 那条路，需要图形环境
 GUI_GATES = [
-    ("builder", "只读开发观察、并发替换与隔离快照", partial(run_script, "builder_smoke.py")),
-    ("studio", "卡带工作台、地图编辑与可视化导出", partial(run_script, "studio_smoke.py")),
+    ("editor", "项目总览、并发替换与隔离预览", partial(run_script, "editor_smoke.py")),
+    ("editor_map", "项目地图编辑与可视化导出", partial(run_script, "editor_map_smoke.py")),
     ("player_gl", "独立游戏窗口与离屏画面一致",
      partial(run_command, [sys.executable, str(HERE / "player_smoke.py"), "--gl"], "player_smoke.py --gl")),
     ("engine_gl", "窗口字形缓存、音效句柄与像素文字",

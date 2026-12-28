@@ -1,0 +1,1017 @@
+"""PHOSPHOR Editor。项目登记与工具独立，自动观察只处理文件元数据和 Git 状态。"""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+import json
+import math
+import re
+import os
+from pathlib import Path
+import tempfile
+import wave
+import sys
+import tkinter as tk
+from tkinter import filedialog, messagebox, simpledialog, ttk
+
+from PIL import Image, ImageTk
+
+from editor_watch import Change, Watch, Library, catalog, shared_read, play, preview, snapshot
+from editor_mirror import Mirror
+from editor_export import BUILD, ROOT, ExportPanel
+from editor_map import MapEditor
+from editor_media import Media
+from editor_art import SIGNAL, bezel
+from editor_ui import (
+    BG,
+    DEEP,
+    DIM,
+    EDGE,
+    INK,
+    MINT,
+    PANEL,
+    SOFT,
+    UI,
+    Action,
+    AssetView,
+    Rows,
+    Tabs,
+    label,
+    plot_timings,
+    theme,
+)
+from project_sdk import create_project, project_root, call
+
+OUT = BUILD / "tests-out"
+RUNTIME = Path(sys._MEIPASS) / "runtime" if getattr(sys, "frozen", False) else BUILD
+ICON = Path(__file__).parent / "art/phosphor-editor.ico"
+DATABASE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PHOSPHOR/projects.sqlite"
+INTERVAL = 2000
+
+
+def now():
+    return datetime.now().strftime("%H:%M:%S")
+
+
+def lower_priority():
+    if os.name == "nt":
+        import ctypes as ct
+
+        k = ct.WinDLL("kernel32")
+        k.GetCurrentThread.restype = ct.c_void_p
+        k.SetThreadPriority(ct.c_void_p(k.GetCurrentThread()), -1)
+
+
+class SnapshotExport(ExportPanel):
+    def __init__(self, parent, work, project, revision, runtime):
+        self.work, self.project, self.snapshot_runtime = work, project, runtime
+        self.job = None
+        self.worker = ThreadPoolExecutor(max_workers=1, initializer=lower_priority)
+        self.root = win = tk.Toplevel(parent)
+        win.transient(parent)
+        win.title("PHOSPHOR Editor    /    导出游戏")
+        win.protocol("WM_DELETE_WINDOW", self.close)
+        win.minsize(750, 500)
+        win.configure(bg=BG)
+        win.geometry(
+            f"820x540+{max(0, parent.winfo_rootx() + (parent.winfo_width() - 820) // 2)}"
+            f"+{max(0, parent.winfo_rooty() + (parent.winfo_height() - 540) // 2)}"
+        )
+        header = tk.Frame(win, bg=PANEL, padx=22, pady=16)
+        header.pack(fill="x")
+        label(header, "▍", fg=SIGNAL, size=18).pack(side="left")
+        label(header, "导出游戏", size=18, fg=INK, bold=True).pack(side="left")
+        label(header, project.name, size=16, fg=MINT, bold=True).pack(side="left", padx=15)
+        label(header, revision, size=13).pack(side="right")
+        self.message = tk.StringVar(value="使用打开此窗口时的项目副本，导出期间可以继续开发")
+        footer = tk.Frame(win, bg=PANEL, padx=22, pady=10)
+        footer.pack(side="bottom", fill="x")
+        label(footer, textvariable=self.message, fg=SOFT).pack(fill="x")
+        form = ttk.Frame(win, padding=(22, 18))
+        form.pack(fill="both", expand=True)
+        self.make_export(form)
+        win.grab_set()
+
+    def ready(self):
+        return self.job is None
+
+    def close(self):
+        if self.job:
+            self.message.set("导出完成后可关闭窗口")
+            return
+        self.worker.shutdown(wait=False)
+        self.work.cleanup()
+        self.root.destroy()
+
+
+class Editor:
+    def __init__(self, root, initial=None, database=DATABASE, runtime=RUNTIME):
+        self.root, self.runtime = root, runtime
+        self.library = Library(database)
+        self.paths = self.library.paths()
+        self.project = None
+        self.states = {}
+        self.git_cache = {}
+        self.source = tk.StringVar(value="当前工作区")
+        self.trial = self.export_dialog = None
+        self.launching = False
+        self.mirror = Mirror(BUILD)
+        self.mirroring = False
+        self.watch = Watch()
+        self.pool = ThreadPoolExecutor(max_workers=1, initializer=lower_priority)
+        self.busy = self.paused = self.closed = False
+        self.image = self.photo = self.timer = None
+        self.events = []
+        self.status = tk.StringVar(value="自动观察只读   ·   项目与 Agent 独立运行")
+        self.caption = tk.StringVar()
+        self.subtitle = tk.StringVar()
+        self.origin = tk.StringVar()
+        self.live = tk.StringVar(value="●  观察中")
+        self.large = False
+        root.title("PHOSPHOR Editor")
+        root.iconbitmap(default=str(ICON))
+        root.geometry(
+            f"{min(1380, root.winfo_screenwidth() - 64)}x{min(840, root.winfo_screenheight() - 96)}"
+        )
+        root.minsize(1040, 620)
+        theme(root)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        root.bind("<F6>", lambda event: self.play_game())
+        root.bind("<Control-e>", lambda event: self.open_export())
+        root.bind("<F5>", lambda event: self.capture())
+        root.bind("<F11>", lambda event: self.expand())
+        root.bind("<Escape>", lambda event: self.expand() if self.large else None)
+        root.bind(
+            "<Control-s>",
+            lambda _: self.editor.save()
+            if self.project and self.tabs.select() == str(self.editor)
+            else None,
+        )
+        for key, command in (("<Control-z>", self.undo), ("<Control-y>", self.redo)):
+            root.bind(key, command)
+        header = tk.Frame(root, bg=PANEL, padx=20, pady=12)
+        header.pack(fill="x")
+        self.logo = ImageTk.PhotoImage(Image.open(ICON).resize((34, 34), Image.Resampling.LANCZOS))
+        label(header, image=self.logo).pack(side="left", padx=(0, 10))
+        label(header, "PHOSPHOR", face="Segoe UI", fg=INK, size=17, bold=True).pack(side="left")
+        label(header, "Editor", face="Segoe UI", fg=DIM, size=17).pack(side="left", padx=(6, 20))
+        self.back = Action(header, "项目总览", self.home, 113, "\ue72b", bg=PANEL, height=34)
+        self.pause_btn = Action(header, "暂停观察", self.toggle, 110, "\ue769", bg=PANEL, height=34)
+        self.pause_btn.pack(side="right")
+        self.light = label(header, textvariable=self.live, fg=MINT)
+        self.light.pack(side="right", padx=18)
+        tk.Frame(root, bg=EDGE, height=1).pack(fill="x")
+        footer = tk.Frame(root, bg=PANEL, padx=18, pady=8)
+        footer.pack(side="bottom", fill="x")
+        label(footer, "F5 预览    ·    F6 试玩    ·    Ctrl+E 导出    ·    F11 展开", size=12, fg=DIM).pack(
+            side="right"
+        )
+        label(footer, textvariable=self.status, fg=SOFT, size=12).pack(side="left", fill="x", expand=True)
+        self.home_page = ttk.Frame(root)
+        self.build_home()
+        self.detail = ttk.Frame(root)
+        self.left = left = tk.Frame(self.detail, bg=PANEL, width=256)
+        left.pack(side="left", fill="y")
+        left.pack_propagate(False)
+        title = tk.Frame(left, bg=PANEL)
+        title.pack(fill="x", padx=15, pady=15)
+        label(title, "项目文件", size=15, bold=True, fg=INK).pack(side="left")
+        label(title, "打开目录 ↗", fg=MINT, cursor="hand2").pack(side="right")
+        title.winfo_children()[-1].bind("<Button-1>", lambda _: os.startfile(self.project))
+        self.tree = ttk.Treeview(left, show="tree", columns=("git",), selectmode="browse")
+        self.tree.column("#0", width=191, minwidth=80)
+        self.tree.column("git", width=36, anchor="center", stretch=False)
+        scroll = ttk.Scrollbar(left, command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.tree.pack(fill="both", expand=True)
+        for key, color in (("new", MINT), ("change", "#f0bc7a"), ("deleted", "#fa888f")):
+            self.tree.tag_configure(key, foreground=color)
+        self.tree.bind("<<TreeviewSelect>>", self.inspect)
+        self.main = main = tk.Frame(self.detail, bg=BG, padx=20, pady=16)
+        main.pack(fill="both", expand=True)
+        bar = tk.Frame(main, bg=BG)
+        bar.pack(fill="x", pady=(0, 16))
+        self.export_btn = Action(bar, "导出游戏", self.open_export, 113, "\ue74e", True)
+        self.export_btn.pack(side="right")
+        self.play_btn = Action(bar, "试玩", self.play_game, 86, "\ue768")
+        self.play_btn.pack(side="right", padx=7)
+        Action(bar, "检查", self.check, 86, "\ue73e").pack(side="right")
+        ttk.Combobox(
+            bar, values=("当前工作区", "Git 已提交"), state="readonly", width=12, textvariable=self.source
+        ).pack(side="right", padx=10)
+        label(bar, textvariable=self.caption, fg=INK, face="Segoe UI", size=23, bold=True, bg=BG).pack(
+            anchor="w"
+        )
+        label(bar, textvariable=self.subtitle, fg=DIM, size=12, bg=BG).pack(anchor="w", pady=(3, 0))
+        self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9\ue8b7\ue91b\ue707\ue9f9")
+        self.tabs.pack(fill="both", expand=True)
+        stage = tk.Frame(self.tabs, bg=EDGE, padx=1, pady=1)
+        code = tk.Frame(self.tabs, bg=PANEL)
+        perf = ttk.Frame(self.tabs)
+        for frame, title in ((stage, "成果预览"), (code, "文件内容"), (perf, "性能报告")):
+            self.tabs.add(frame, text=title)
+        self.assets = AssetView(self.tabs)
+        self.tabs.add(self.assets, text="资源占用")
+        self.media = Media(self.tabs, self.status.set)
+        self.editor = MapEditor(self.tabs, self.status.set, lambda: self.schedule(1))
+        activity = ttk.Frame(self.tabs)
+        actions = ttk.Frame(activity)
+        actions.pack(fill="x", pady=(0, 12))
+        Action(actions, "复制 MCP 配置", self.copy_mcp, 144, "\ue8c8").pack(side="right")
+        label(actions, "本地 SDK 调用、文件变化与 Git 状态", bg=BG, fg=DIM).pack(side="left")
+        self.activity = ttk.Treeview(activity, columns=("time", "op", "path"), show="headings")
+        for key, name, width in (
+            ("time", "时间", 130),
+            ("op", "操作", 130),
+            ("path", "文件或工具结果", 400),
+        ):
+            self.activity.heading(key, text=name)
+            self.activity.column(key, width=width, anchor="w")
+        self.tabs.add(self.media, text="媒体")
+        self.tabs.add(self.editor, text="地图")
+        scroller = ttk.Scrollbar(activity, command=self.activity.yview)
+        self.activity.configure(yscrollcommand=scroller.set)
+        scroller.pack(side="right", fill="y")
+        self.activity.pack(fill="both", expand=True)
+        self.tabs.add(activity, text="开发记录")
+        info = tk.Frame(stage, bg=PANEL, padx=12, pady=9)
+        info.pack(side="bottom", fill="x")
+        self.expand_btn = label(info, "\ue740", size=16, fg=SOFT, face="Segoe MDL2 Assets", cursor="hand2")
+        self.expand_btn.pack(side="right")
+        self.expand_btn.bind("<Button-1>", lambda e: self.expand())
+        Action(info, "预览画面", self.capture, 100, "\ue91b", bg=PANEL, height=29).pack(side="left")
+        self.mirror_btn = Action(info, "旁观窗口", self.toggle_mirror, 100, "\ue7f4", bg=PANEL, height=29)
+        self.mirror_btn.pack(side="left", padx=8)
+        label(info, textvariable=self.origin, fg=DIM, size=12).pack(side="left", fill="x", expand=True)
+        self.screen = tk.Canvas(bezel(stage), width=1, height=1, bg=DEEP, highlightthickness=0)
+        self.screen.pack(fill="both", expand=True, padx=18, pady=15)
+        self.screen.bind("<Configure>", lambda e: self.draw())
+        self.screen.bind("<Unmap>", lambda e: self.mirror.close())
+        self.screen.bind("<Map>", lambda e: self.draw())
+        self.screen.bind("<Double-Button-1>", lambda e: self.expand())
+        self.code = tk.Text(
+            code,
+            bg=PANEL,
+            fg=INK,
+            font=("Consolas", -15),
+            relief="flat",
+            padx=15,
+            pady=12,
+            height=6,
+            width=30,
+            state="disabled",
+            wrap="none",
+            spacing1=3,
+        )
+        for axis, key, view in (("horizontal", "x", self.code.xview), ("vertical", "y", self.code.yview)):
+            scroll = ttk.Scrollbar(code, orient=axis, command=view)
+            scroll.pack(
+                side="bottom" if axis == "horizontal" else "right",
+                fill="x" if axis == "horizontal" else "y",
+            )
+            self.code.configure(**{key + "scrollcommand": scroll.set})
+        self.code.pack(fill="both", expand=True)
+        self.perf_ui(perf)
+        self.home()
+        if initial:
+            self.register(initial)
+        self.schedule(1)
+
+    def undo(self, event):
+        if self.project and self.tabs.select() == str(self.editor):
+            self.editor.undo()
+
+    def redo(self, event):
+        if self.project and self.tabs.select() == str(self.editor):
+            self.editor.redo()
+
+    def expand(self):
+        if not self.project:
+            return
+        self.large = not self.large
+        if self.large:
+            self.left.pack_forget()
+        else:
+            self.left.pack(side="left", fill="y", before=self.main)
+        self.expand_btn.configure(text="\ue73f" if self.large else "\ue740")
+
+    def copy_mcp(self):
+        config = {
+            "mcpServers": {
+                "phosphor": {
+                    "command": "python",
+                    "args": [str(ROOT / "tools/project_sdk.py"), "--project", str(self.project), "mcp"],
+                }
+            }
+        }
+        self.root.clipboard_clear()
+        self.root.clipboard_append(json.dumps(config, ensure_ascii=False, indent=2))
+        self.status.set("已复制本项目的 stdio MCP 配置    ·    使用装有 mcp 1.x 的 Python 环境")
+
+    def build_home(self):
+        self.right = right = tk.Frame(self.home_page, bg=PANEL, width=288)
+        right.pack(side="right", fill="y")
+        right.pack_propagate(False)
+        label(right, "文件动态", size=16, fg=INK, bold=True).pack(anchor="w", padx=18, pady=(20, 6))
+        label(right, "全部项目   /   Git 变更与本次会话", size=12, fg=DIM).pack(
+            anchor="w", padx=18, pady=(0, 12)
+        )
+        self.history = Rows(right, self.jump)
+        self.history.pack(fill="both", expand=True)
+        home = ttk.Frame(self.home_page, padding=(28, 24))
+        home.pack(fill="both", expand=True)
+        self.home_title = title = ttk.Frame(home)
+        self.count = label(title, "项目总览", size=23, bg=BG, fg=INK, bold=True)
+        self.count.pack(side="left")
+        Action(title, "新建项目", self.create, 116, "\ue710", True).pack(side="right")
+        Action(title, "导入项目", self.import_project, 116, "\ue8e5").pack(side="right", padx=8)
+        self.listing = ttk.Treeview(
+            home,
+            style="Projects.Treeview",
+            columns=("name", "path", "git", "updated"),
+            show="headings",
+            selectmode="browse",
+        )
+        for key, text, width in (
+            ("name", "项目", 158),
+            ("path", "位置", 270),
+            ("git", "版本控制", 138),
+            ("updated", "最近修改", 130),
+        ):
+            self.listing.heading(key, text=text, anchor="w")
+            self.listing.column(key, width=width, minwidth=60, stretch=key == "path", anchor="w")
+        self.listing.tag_configure("odd", background="#1e2732")
+        self.listing.tag_configure("missing", foreground="#e6a68c")
+        self.listing.bind("<ButtonRelease-1>", self.open_row)
+        self.listing.bind("<Return>", lambda _: self.open_selected())
+        self.listing.bind("<Button-3>", self.context)
+        self.empty = tk.Frame(home, bg=PANEL)
+        center = tk.Frame(self.empty, bg=PANEL)
+        center.place(relx=0.5, rely=0.47, anchor="center")
+        self.home_icon = ImageTk.PhotoImage(Image.open(ICON).resize((96, 96), Image.Resampling.LANCZOS))
+        label(center, image=self.home_icon).pack()
+        label(center, "开始一个游戏项目", fg=INK, bold=True, size=20).pack(pady=(10, 6))
+        label(center, "选择任意目录创建项目，或导入已有的 Lua 卡带", size=14, fg=DIM).pack()
+        group = tk.Frame(center, bg=PANEL)
+        group.pack(pady=24)
+        Action(group, "新建项目", self.create, 124, "\ue710", True, bg=PANEL).pack(side="left")
+        Action(group, "导入项目", self.import_project, 124, "\ue8e5", bg=PANEL).pack(side="left", padx=9)
+        Action(group, "打开示例", lambda: self.import_project(True), 124, "\ue8b7", bg=PANEL).pack(
+            side="left"
+        )
+        self.home_scroll = ttk.Scrollbar(home, command=self.listing.yview)
+        self.listing.configure(yscrollcommand=self.home_scroll.set)
+        label(home, "单击进入项目    ·    右键打开目录、移除或删除项目", bg=BG, fg=DIM).pack(
+            side="bottom", anchor="w", pady=(16, 0)
+        )
+
+    def refresh_home(self):
+        self.count.configure(text=f"项目总览    {len(self.paths)}")
+        if self.paths:
+            self.home_title.pack(fill="x", pady=(0, 22))
+        else:
+            self.home_title.pack_forget()
+        if not self.paths:
+            self.listing.pack_forget()
+            self.home_scroll.pack_forget()
+            self.empty.pack(fill="both", expand=True)
+            return
+        self.empty.pack_forget()
+        self.home_scroll.pack(side="right", fill="y")
+        self.listing.pack(fill="both", expand=True)
+        for row in self.listing.get_children():
+            if Path(row) not in self.paths:
+                self.listing.delete(row)
+        for idx, path in enumerate(self.paths):
+            updated = max(
+                (m for (p, _), (m, _) in (self.watch.stable or {}).items() if p == path), default=0
+            )
+            date = datetime.fromtimestamp(updated / 1e9).strftime("%m-%d  %H:%M") if updated else "—"
+            state = self.states.get(path, ("读取中", {}))[0]
+            values = ("  " + path.name, "  " + str(path), "  " + state, date)
+            tags = ("missing",) if state == "路径失效" else ("odd",) if idx % 2 else ()
+            if self.listing.exists(str(path)):
+                self.listing.item(str(path), values=values, tags=tags)
+                self.listing.move(str(path), "", idx)
+            else:
+                self.listing.insert("", idx, iid=str(path), values=values, tags=tags)
+
+    def context(self, event):
+        row = self.listing.identify_row(event.y)
+        if not row:
+            return
+        path = Path(row)
+        self.listing.selection_set(row)
+        menu = tk.Menu(self.root, tearoff=False)
+        menu.add_command(label="进入项目", command=self.open_selected)
+        menu.add_command(
+            label="打开目录",
+            command=lambda: os.startfile(path),
+            state="normal" if path.exists() else "disabled",
+        )
+        menu.add_separator()
+        menu.add_command(label="从总览移除", command=lambda: self.remove(path, False))
+        menu.add_command(label="删除项目…", command=lambda: self.remove(path, True))
+        menu.tk_popup(event.x_root, event.y_root)
+
+    def remove(self, path, delete):
+        try:
+            if delete:
+                if (
+                    path not in self.paths
+                    or project_root(path) != path
+                    or path == Path.home()
+                    or path == ROOT
+                    or ROOT in path.parents
+                    or ROOT.is_relative_to(path)
+                    or any(other != path and other.is_relative_to(path) for other in self.paths)
+                ):
+                    raise ValueError("此目录受保护，只允许从总览移除")
+                confirm = simpledialog.askstring(
+                    "删除项目",
+                    f"将整个目录移入系统回收站，包含 Git 历史和所有文件。\n{path}\n输入项目名 {path.name} 确认",
+                )
+                if confirm != path.name:
+                    return
+                from send2trash import send2trash
+
+                send2trash(str(path))
+            elif not messagebox.askyesno("移除项目", f"从总览移除 {path.name}？磁盘文件会保留。"):
+                return
+            self.library.remove(path)
+            self.paths = self.library.paths()
+            self.events = [e for e in self.events if e[1].project != path]
+            self.update_history()
+            self.refresh_home()
+            self.schedule(1)
+        except (OSError, ValueError, ImportError) as error:
+            messagebox.showerror("操作未完成", str(error))
+
+    def open_row(self, event):
+        row = self.listing.identify_row(event.y)
+        if row:
+            self.enter(Path(row))
+
+    def open_selected(self):
+        if self.listing.selection():
+            self.enter(Path(self.listing.selection()[0]))
+
+    def import_project(self, example=False):
+        folder = filedialog.askdirectory(
+            title="选择含 manifest.lua 的项目",
+            mustexist=True,
+            initialdir=ROOT / "package/devkit/examples" if example else Path.home(),
+        )
+        if folder:
+            self.register(folder)
+
+    def register(self, path):
+        try:
+            project = project_root(path)
+            self.library.add(project)
+            self.paths = self.library.paths()
+            self.enter(project)
+        except (ValueError, OSError) as error:
+            messagebox.showerror("导入失败", str(error))
+
+    def create(self):
+        parent = filedialog.askdirectory(title="选择项目存放目录", mustexist=True)
+        if not parent:
+            return
+        name = simpledialog.askstring("新建项目", "项目 ID（小写英文开头，可含数字与连字符）")
+        if name:
+            self.launch(
+                lambda _: create_project(parent, name), lambda _, path: self.register(path), creating=True
+            )
+
+    def home(self):
+        if self.launching or self.trial:
+            self.status.set("请等待当前操作完成或先关闭试玩窗口")
+            return
+        if self.project and not self.editor.confirm():
+            return
+        if self.mirroring:
+            self.toggle_mirror()
+        self.media.clear()
+        self.editor.reset()
+        self.editor.project = self.project = None
+        self.detail.pack_forget()
+        self.back.pack_forget()
+        self.home_page.pack(fill="both", expand=True)
+        self.paths = self.library.paths()
+        self.refresh_home()
+        self.root.title("PHOSPHOR Editor    /    项目总览")
+        self.status.set("自动观察只读   ·   项目与 Agent 独立运行")
+
+    def enter(self, project):
+        if project not in self.paths or not (project / "manifest.lua").is_file():
+            self.status.set("项目不可用，请检查路径或从总览移除")
+            return
+        self.home_page.pack_forget()
+        if self.large:
+            self.expand()
+        self.detail.pack(fill="both", expand=True)
+        self.back.pack(side="left")
+        self.project = self.editor.project = project
+        self.source.set("当前工作区")
+        self.caption.set(project.name)
+        self.root.title(f"{project.name}    /    PHOSPHOR Editor")
+        self.tabs.select(0)
+        self.tree.delete(*self.tree.get_children())
+        self.update_detail()
+        self.show(None, "按需运行，使用独立的存档与副本")
+        self.text("选择文件查看内容")
+        self.status.set(str(project))
+        self.schedule(1)
+
+    def jump(self, index):
+        _, change = self.history.rows[index]
+        self.enter(change.project)
+        if self.project == change.project and self.tree.exists(change.name.as_posix()):
+            self.tree.selection_set(change.name.as_posix())
+            self.tree.see(change.name.as_posix())
+
+    def perf_ui(self, parent):
+        bar = ttk.Frame(parent)
+        bar.pack(fill="x", pady=(0, 8))
+        Action(bar, "打开报告", self.report, 113, "\ue8e5", height=34).pack(side="right")
+        self.timings = []
+        self.graph = tk.Canvas(parent, height=130, width=1, bg=PANEL, highlightthickness=0)
+        self.graph.bind("<Configure>", lambda e: plot_timings(self.graph, self.timings))
+        self.summary = tk.StringVar(value="打开本地性能报告，查看耗时与内存")
+        ttk.Label(bar, textvariable=self.summary, style="Dim.TLabel").pack(side="left")
+        cols = ("卡带", "P95 ms", "P99 ms", "最慢 ms", "超预算帧", "峰值 MiB")
+        self.table = ttk.Treeview(parent, columns=cols, show="headings", height=5)
+        for idx, name in enumerate(cols):
+            self.table.heading(name, text=name)
+            self.table.column(
+                name, width=126 if not idx else 70, minwidth=50, anchor="w" if not idx else "center"
+            )
+        self.table.tag_configure("warn", foreground="#ffbe75")
+        self.table.tag_configure("alt", background="#191e2a")
+        scroll = ttk.Scrollbar(parent, command=self.table.yview)
+        self.table_scroll = scroll
+        self.table.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.table.pack(fill="both", expand=True)
+
+    def set_rows(self, rows, warnings=()):
+        if any(
+            not isinstance(name, str) or type(p95) not in (int, float) or not 0 <= p95 < math.inf
+            for name, p95, *_ in rows
+        ):
+            raise ValueError("卡带名或 P95 耗时无效")
+        self.table.delete(*self.table.get_children())
+        self.timings = rows
+        self.graph.pack(fill="x", pady=(0, 12), before=self.table_scroll)
+        plot_timings(self.graph, rows)
+        for idx, row in enumerate(rows):
+            tags = ("warn",) if row[0] in warnings else ("alt",) if idx % 2 else ()
+            self.table.insert("", "end", values=row, tags=tags)
+
+    def report(self, path=None):
+        name = path or filedialog.askopenfilename(initialdir=OUT, filetypes=[("性能报告", "*.json")])
+        if not name:
+            return
+        try:
+            path = Path(name)
+            if path.suffix.lower() != ".json" or (ROOT / "package") in path.resolve().parents:
+                raise ValueError("请打开已生成的独立测试报告")
+            with path.open("rb") as stream:
+                data = json.loads(stream.read(2 * 1024**2))
+            if "window_ms" in data:
+                profile = data["window_ms"]
+                rows = [
+                    (label, *(profile[key][p] for p in ("p95", "p99", "max")), "—", "—")
+                    for key, label in (
+                        ("frame", "窗口整帧"),
+                        ("step", "运行引擎"),
+                        ("submit", "提交绘制"),
+                        ("swap", "交换缓冲"),
+                    )
+                ]
+                self.table.heading("卡带", text="窗口阶段")
+                self.set_rows(rows)
+                self.summary.set(
+                    f"{data['title']}    /    {profile['samples']} 帧    ·    包含等待，非 GPU 独立计时"
+                )
+                self.status.set(path.name)
+                return
+            self.table.heading("卡带", text="卡带")
+            warnings = set(data["warnings"]) | set(data.get("regressions", []))
+            rows = [
+                (
+                    c["cart"],
+                    c["total"]["p95"],
+                    c["total"].get("p99", "—"),
+                    c["total"]["max"],
+                    c.get("over_budget", "—"),
+                    c.get("working_set_peak_mib") or "—",
+                )
+                for c in data["carts"]
+            ]
+            self.set_rows(rows, warnings)
+            self.summary.set(
+                f"{len(rows)} 张卡带   ·   {len(warnings)} 提示   ·   {len(data.get('errors', {}))} 失败   ·   不含 GPU"
+            )
+            self.status.set(path.name)
+        except (ValueError, KeyError, TypeError, AttributeError, OSError) as err:
+            self.status.set("无法读取报告    " + str(err)[:70])
+
+    def schedule(self, delay=INTERVAL):
+        if self.timer:
+            self.root.after_cancel(self.timer)
+        self.timer = None if self.closed or self.paused else self.root.after(delay, self.refresh)
+
+    def submit(self, task, done):
+        if self.busy:
+            self.status.set("正在读取上一次结果，请稍后重试")
+            return
+        self.busy = True
+        future = self.pool.submit(task)
+
+        def complete():
+            if self.closed:
+                return
+            if not future.done():
+                self.root.after(60, complete)
+                return
+            self.busy = False
+            try:
+                done(future.result())
+            except Exception as err:
+                self.status.set("本次读取已跳过    " + str(err)[:78])
+            finally:
+                if not self.busy:
+                    self.schedule()
+
+        self.root.after(60, complete)
+
+    def refresh(self):
+        self.timer = None
+        if self.busy or self.paused:
+            return
+        paths = list(self.paths)
+
+        def done(result):
+            if paths == self.paths:
+                self.receive(result)
+            else:
+                self.root.after_idle(lambda: self.schedule(1))
+
+        self.submit(lambda: catalog(paths, self.git_cache), done)
+
+    def receive(self, data):
+        if self.paused:
+            return
+        items, states, operations = data
+        first = self.watch.stable is None
+        previous = self.states
+        self.states = states
+        if not first:
+            # 首次导入的文件是项目基线，避免把整棵树误报为 Agent 新增。
+            added = set(states) - previous.keys()
+            self.watch.stable.update({key: v for key, v in items.items() if key[0] in added})
+            # 短暂不可读时保留上一次快照，不把整个项目误报为删除。
+            unavailable = {p for p in states if (p, Path("manifest.lua")) not in items}
+            if unavailable:
+                items.update({k: v for k, v in self.watch.stable.items() if k[0] in unavailable})
+        new = self.watch.poll(items)
+        self.events = (
+            [(now(), event) for event in reversed(new) if event.project in self.paths] + self.events
+        )[:200]
+        changed = first or new or previous != states or operations != getattr(self, "operations", {})
+        self.operations = operations
+        if changed:
+            self.update_history()
+            if self.project:
+                self.update_detail()
+            else:
+                self.refresh_home()
+        self.live.set("●   观察中     " + now())
+        if self.mirroring:
+            self.draw()
+
+    def update_history(self):
+        git_changes = [
+            ("Git", Change(p, name, code, (0, 0)))
+            for p in self.paths
+            for name, code in self.states.get(p, ("", {}))[1].items()
+        ]
+        self.history.populate((self.events + git_changes)[:250], reset=True)
+
+    def entries(self):
+        return {name: stamp for (p, name), stamp in (self.watch.stable or {}).items() if p == self.project}
+
+    def update_detail(self):
+        entries = self.entries()
+        state, changes = self.states.get(self.project, ("读取中", {}))
+        self.subtitle.set(f"{state}   ·   {len(entries)} 个文件")
+        self.assets.update_files(entries)
+        # 就地更新树节点，保留展开状态、当前选择和滚动位置。
+        visible = set()
+        for rel in sorted(set(entries) | set(changes)):
+            if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+                continue
+            parent = ""
+            for part in rel.parts:
+                key = parent + "/" + part if parent else part
+                visible.add(key)
+                if not self.tree.exists(key):
+                    self.tree.insert(parent, "end", iid=key, text=part, open=len(rel.parts) < 3)
+                parent = key
+            status = changes.get(rel, "")
+            tag = (
+                "deleted"
+                if "D" in status
+                else "new"
+                if status in ("??", "A")
+                else "change"
+                if status
+                else ""
+            )
+            self.tree.item(parent, values=(status,), tags=(tag,))
+
+        def prune(parent):
+            for key in self.tree.get_children(parent):
+                if key in visible:
+                    prune(key)
+                else:
+                    self.tree.delete(key)
+
+        prune("")
+        self.activity.delete(*self.activity.get_children())
+        for stamp, op, desc in getattr(self, "operations", {}).get(self.project, []):
+            self.activity.insert("", "end", values=(stamp, op, desc))
+        for stamp, event in self.events:
+            if event.project == self.project:
+                self.activity.insert("", "end", values=(stamp, event.action, event.name.as_posix()))
+        for file, code in changes.items():
+            self.activity.insert("", "end", values=("Git", code, file.as_posix()))
+        if not self.activity.get_children():
+            self.activity.insert("", "end", values=("—", "等待变化", "跟踪文件、Git 与共享 SDK 操作"))
+
+    def launch(self, task, ready, creating=False):
+        if self.export_dialog and self.export_dialog.root.winfo_exists():
+            self.export_dialog.root.lift()
+            return
+        if self.launching:
+            self.status.set("请等待当前操作完成")
+            return
+        project = self.project
+        if not project and not creating:
+            return
+        if not creating and self.source.get() == "当前工作区" and self.editor.rows != self.editor.saved:
+            if not self.editor.confirm():
+                return
+        self.launching = True
+        self.status.set(
+            "正在初始化 Git 项目 …" if creating else f"正在读取 {project.name}   /   {self.source.get()} …"
+        )
+        future = self.pool.submit(task, project)
+
+        def finish():
+            if not future.done():
+                self.root.after(60, finish)
+                return
+            self.launching = False
+            try:
+                ready(project, future.result())
+            except Exception as error:
+                self.status.set(str(error)[:90])
+                messagebox.showerror("操作未完成", str(error)[:1800], parent=self.root)
+
+        self.root.after(60, finish)
+
+    def check(self):
+        use_git = self.source.get() == "Git 已提交"
+
+        def lint(project):
+            with tempfile.TemporaryDirectory(prefix="phos-check-") as temp:
+                cart, _ = snapshot(use_git, project, Path(temp))
+                return json.loads(
+                    call(
+                        [self.runtime / "phosphor-cli.exe", "--check-cart", ".", "--json"],
+                        cart,
+                        allow_error=True,
+                    )
+                )
+
+        def done(project, report):
+            self.status.set(
+                f"{project.name}    /    {report['errors']} 错误   ·   {report['warnings']} 警告"
+            )
+            if report["issues"]:
+                self.text(
+                    "检查结果\n\n"
+                    + "\n".join(f"{r['where']}  {r['line']}   {r['message']}" for r in report["issues"])
+                )
+                self.tabs.select(1)
+
+        self.launch(lint, done)
+
+    def play_game(self):
+        if self.trial:
+            self.status.set("已有独立试玩窗口，关闭它后可开始下一次试玩")
+            return
+
+        def started(project, result):
+            process, work, revision = result
+            self.trial = process
+            self.play_btn.rename("试玩中", "\ue768")
+            self.status.set(f"独立试玩    /    {project.name}    ·    {revision}    ·    临时存档")
+
+            def check():
+                if process.poll() is None:
+                    self.root.after(350, check)
+                    return
+                self.trial = None
+                self.play_btn.rename("试玩", "\ue768")
+                work.cleanup()
+                self.status.set(
+                    "试玩已结束，临时副本已清理"
+                    if not process.returncode
+                    else f"试玩启动失败，播放器退出码 {process.returncode}"
+                )
+
+            check()
+
+        use_git = self.source.get() == "Git 已提交"
+        self.launch(lambda project: play(use_git, project, self.runtime), started)
+
+    def open_export(self):
+        if self.export_dialog and self.export_dialog.root.winfo_exists():
+            self.export_dialog.root.lift()
+            return
+
+        use_git = self.source.get() == "Git 已提交"
+
+        def prepare(project):
+            work = tempfile.TemporaryDirectory(prefix="phos-export-")
+            try:
+                return work, *snapshot(use_git, project, Path(work.name))
+            except Exception:
+                work.cleanup()
+                raise
+
+        def show_dialog(project, args):
+            self.status.set(f"导出    /    {project.name}    ·    {args[2]}")
+            self.export_dialog = SnapshotExport(self.root, *args, self.runtime)
+            self.export_dialog.original = project
+
+        self.launch(prepare, show_dialog)
+
+    def toggle_mirror(self):
+        self.mirroring = not self.mirroring
+        self.mirror_btn.rename(
+            "停止旁观" if self.mirroring else "旁观窗口", "\ue71a" if self.mirroring else "\ue7f4"
+        )
+        if self.mirroring:
+            self.tabs.select(0)
+        else:
+            self.mirror.close()
+        self.draw()
+
+    def capture(self):
+        if self.mirroring:
+            self.toggle_mirror()
+        use_git = self.source.get() == "Git 已提交"
+
+        def ready(project, result):
+            image, title, revision = result
+            self.show(image, f"{revision}    /    {title}    ·    第 60 帧    ·    {now()}")
+            self.tabs.select(0)
+            self.status.set("预览结束    ·    临时副本和存档已清理")
+
+        self.launch(lambda project: preview(use_git, project, self.runtime), ready)
+
+    def text(self, content):
+        self.code.configure(state="normal")
+        self.code.delete("1.0", "end")
+        self.code.insert("1.0", content)
+        if ".lua " in content.partition("\n")[0]:
+            for tag, color in (
+                ("comment", "#8095ab"),
+                ("literal", "#f8c788"),
+                ("key", "#b098f6"),
+                ("api", MINT),
+            ):
+                self.code.tag_configure(tag, foreground=color)
+            tokens = (
+                r"(?P<comment>--[^\n]*)|(?P<literal>\"[^\"\n]*\"|'[^'\n]*')|"
+                r"(?P<key>\b(?:and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)\b)|"
+                r"(?P<api>\bphos(?:\.\w+)*)"
+            )
+            for n, line in enumerate(content[:65536].splitlines()[2:], 3):
+                for m in re.finditer(tokens, line):
+                    self.code.tag_add(m.lastgroup, f"{n}.{m.start()}", f"{n}.{m.end()}")
+        self.code.configure(state="disabled")
+
+    def inspect(self, event):
+        selection = self.tree.selection()
+        if not selection or not self.project:
+            return
+        name = Path(selection[0])
+        path = self.project / name
+        if path.resolve() != path or not path.is_file():
+            return
+        try:
+            suffix = path.suffix.lower()
+            if suffix in (".png", ".jpg", ".jpeg", ".wav"):
+                self.media.open(name, shared_read(path, 64 * 1024**2))
+                self.tabs.select(self.media)
+            elif suffix == ".map":
+                self.editor.open(path)
+                self.tabs.select(self.editor)
+            else:
+                data = shared_read(path, 512 * 1024)
+                self.text(
+                    f"{name.as_posix()}    /    工作区文件    ·    只读预览\n\n"
+                    + data.decode("utf-8-sig", "replace")
+                )
+                self.tabs.select(1)
+            self.status.set(str(path))
+        except (OSError, ValueError, EOFError, wave.Error, Image.DecompressionBombError) as error:
+            self.status.set(str(error)[:110])
+
+    def show(self, image, label):
+        self.image = image
+        self.label = label
+        self.origin.set(label)
+        self.draw()
+
+    def draw(self):
+        c = self.screen
+        w, h = c.winfo_width(), c.winfo_height()
+        c.delete("all")
+        self.photo = None
+        if self.mirroring and c.winfo_ismapped() and not self.paused:
+            if self.mirror.connect(c):
+                self.mirror.position(c)
+                self.origin.set("实时旁观    /    " + self.mirror.name + "    ·    与左侧所选项目无关")
+                return
+            self.origin.set("等待本仓库中已打开的游戏窗口，不会自动启动游戏")
+            c.create_text(w / 2, h / 2, fill=INK, text="正在等待游戏窗口", font=("Microsoft YaHei UI", 14))
+            return
+        self.origin.set(getattr(self, "label", ""))
+        if self.image is None:
+            if min(w, h) > 1:
+                c.create_text(
+                    w / 2, h / 2 - 42, text="\ue7f4", font=("Segoe MDL2 Assets", -34), fill="#728293"
+                )
+                c.create_text(w / 2, h / 2 + 1, text="预览游戏", font=(UI, -18, "bold"), fill=INK)
+                c.create_text(
+                    w / 2, h / 2 + 34, text="F5 生成预览    ·    F6 独立试玩", font=(UI, -13), fill=DIM
+                )
+                c.tag_bind("all", "<Button-1>", lambda _: self.capture())
+            return
+        ratio = min(w / self.image.width, h / self.image.height)
+        size = tuple(max(1, round(n * ratio)) for n in self.image.size)
+        method = Image.Resampling.NEAREST if ratio >= 1 else Image.Resampling.LANCZOS
+        self.photo = ImageTk.PhotoImage(self.image.resize(size, method))
+        c.create_image(w / 2, h / 2, image=self.photo)
+
+    def toggle(self):
+        self.paused = not self.paused
+        self.pause_btn.rename(
+            "继续观察" if self.paused else "暂停观察", "\ue768" if self.paused else "\ue769"
+        )
+        self.light.configure(fg=DIM if self.paused else MINT)
+        self.live.set("已暂停" if self.paused else "●  只读观察")
+        self.mirror.close()
+        self.draw()
+        self.schedule(1)
+
+    def close(self):
+        if self.launching or self.trial:
+            self.status.set("正在准备快照或试玩中，请先关闭试玩窗口")
+            return
+        if self.export_dialog and self.export_dialog.root.winfo_exists():
+            self.export_dialog.root.lift()
+            return
+        if self.project and not self.editor.confirm():
+            return
+        self.media.clear()
+        self.library.db.close()
+        self.closed = True
+        self.mirror.close()
+        self.schedule()
+        self.pool.shutdown(wait=False, cancel_futures=True)
+        self.root.destroy()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cart", "--project", type=Path, help="导入并打开项目目录")
+    parser.add_argument("--preview", action="store_true", help="打开后预览")
+    args = parser.parse_args()
+    root = tk.Tk()
+    editor = Editor(root, initial=args.cart)
+    if args.preview and editor.project:
+        editor.capture()
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

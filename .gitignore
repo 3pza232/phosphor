@@ -32,6 +32,8 @@ tests-out/
 # ── 工具与编辑器 ────────────────────────────────────────────────────────
 .cache/
 .ruff_cache/
+.phosphor/
+dev/sdk.local
 .vscode/
 .idea/
 *.swp

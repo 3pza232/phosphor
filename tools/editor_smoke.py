@@ -12,8 +12,10 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 
-from builder import Builder, BUILD, EXAMPLES, OUT
-from builder_watch import Watch, catalog, files
+from editor import Editor, BUILD, ROOT, OUT
+from editor_watch import Watch, catalog, files
+
+EXAMPLES = ROOT / "package/devkit/examples"
 
 
 def atomic_writer(path):
@@ -27,6 +29,7 @@ def atomic_writer(path):
 def close_window(pid):
     import ctypes as ct
     from ctypes import wintypes as w
+
     user = ct.WinDLL("user32")
 
     @ct.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -38,6 +41,7 @@ def close_window(pid):
             user.PostMessageW(hwnd, 16, 0, 0)
             return False
         return True
+
     return not user.EnumWindows(match, 0)
 
 
@@ -45,14 +49,14 @@ def observe(carts, examples, base, project):
     errors = []
     root = tk.Tk()
     root.report_callback_exception = lambda kind, err, tb: errors.append(str(err))
-    view = Builder(root, (carts, examples), project, base, BUILD)
+    view = Editor(root, project, base / "library.db", BUILD)
 
     def settle():
-        end = time.monotonic()+20
+        end = time.monotonic() + 20
         root.update()
         while view.busy or view.launching or (view.export_dialog and view.export_dialog.job):
             root.update()
-            time.sleep(.01)
+            time.sleep(0.01)
             assert time.monotonic() < end
         assert not errors, errors
 
@@ -62,13 +66,13 @@ def observe(carts, examples, base, project):
 
     try:
         scan()
-        assert view.project == project and not view.events and view.recent
+        assert view.project == project and not view.events and view.tree.exists("main.lua")
         path = project / "main.lua"
         # 模拟编辑器保存。反复替换时不能因为观察而失败。
         with ThreadPoolExecutor(1) as pool:
             writer = pool.submit(atomic_writer, path)
             while not writer.done():
-                catalog((carts, examples))
+                catalog([project])
             writer.result()
         scan()
         assert not view.events
@@ -80,26 +84,28 @@ def observe(carts, examples, base, project):
         assert view.assets.total == sum(view.assets.sizes) == sum(sizes)
         ids = view.assets.rows.get_children()
         assert len(ids) == len(sizes) and view.assets.graph.find_all()
-        assert view.assets.rows.item(ids[0],"values")[0] == "main.lua"
-        view.history.selection_set(0)
-        view.inspect(None)
+        assert view.assets.rows.item(ids[0], "values")[0] == "main.lua"
+        view.home()
+        root.update()
+        assert view.right.winfo_ismapped() and view.listing.exists(str(project))
+        view.jump(0)
         settle()
-        content = view.code.get("1.0","end")
-        assert "function init()" in content and "uncommitted" not in content, view.status.get()
+        assert "M" in view.tree.item("main.lua", "values")[0]
+        content = view.code.get("1.0", "end")
+        assert "function init()" in content and "uncommitted" in content, view.status.get()
         assert view.code.tag_ranges("key")
-        view.scope.set(True)
-        assert view.history.rows and all(e.project == project for _, e in view.history.rows)
-        view.scope.set(False)
+        assert not view.right.winfo_ismapped()
+        view.source.set("Git 已提交")
         view.expand()
         root.update()
         assert view.large and not view.left.winfo_manager()
         view.expand()
-        assert view.left.winfo_manager() and view.right.winfo_manager()
+        assert view.left.winfo_manager() and not view.right.winfo_ismapped()
         assert "uncommitted 149" in path.read_text(encoding="utf8")
         before = files(project)
         view.capture()
         settle()
-        assert view.image.size == (960,540), view.status.get()
+        assert view.image.size == (960, 540), view.status.get()
         assert before == files(project)
         assert not (project / "saves").exists()
         view.export_btn.event_generate("<ButtonRelease-1>", x=20, y=12)
@@ -110,8 +116,10 @@ def observe(carts, examples, base, project):
         assert "uncommitted" not in (staged / "main.lua").read_text(encoding="utf8")
         dialog.target.set("zip")
         result = base / "demo.zip"
-        with patch("tkinter.filedialog.asksaveasfilename", return_value=str(result)), \
-             patch("tkinter.messagebox.showerror", side_effect=lambda *a, **k: errors.append(a)):
+        with (
+            patch("tkinter.filedialog.asksaveasfilename", return_value=str(result)),
+            patch("tkinter.messagebox.showerror", side_effect=lambda *a, **k: errors.append(a)),
+        ):
             dialog.export()
             settle()
         assert result.is_file(), dialog.message.get()
@@ -128,7 +136,7 @@ def observe(carts, examples, base, project):
             while player.poll() is None and time.monotonic() < end:
                 if close_window(player.pid):
                     break
-                time.sleep(.05)
+                time.sleep(0.05)
             assert player.wait(timeout=8) == 0
         finally:
             if player.poll() is None:
@@ -136,17 +144,20 @@ def observe(carts, examples, base, project):
                 player.wait()
         while view.trial:
             root.update()
-            time.sleep(.01)
+            time.sleep(0.01)
         assert not Path(player.args[0]).exists() and before == files(project)
-        with patch("builder.subprocess.Popen") as launch:
-            view.open_editor()
-            assert launch.call_args.args[0][-3:] == ["--edit", "--cart", str(project)]
+        view.source.set("当前工作区")
+        view.open_export()
+        settle()
+        dialog = view.export_dialog
+        assert "uncommitted" in (dialog.project / "main.lua").read_text(encoding="utf8")
+        dialog.close()
         data = {"warnings": [], "carts": [{"cart": "bankshot", "total": {"p95": 3, "max": 4}}]}
         report = base / "perf.json"
         report.write_text(json.dumps(data), encoding="utf8")
         view.report(report)
         assert len(view.table.get_children()) == 1
-        stats = dict(p95=1,p99=2,max=3)
+        stats = dict(p95=1, p99=2, max=3)
         window = dict(step=stats, submit=stats, swap=stats, frame=stats, samples=180)
         report.write_text(json.dumps(dict(window_ms=window, title="Window")), encoding="utf8")
         view.report(report)
@@ -172,7 +183,7 @@ def observe(carts, examples, base, project):
 
 
 def run():
-    out = OUT / "builder"
+    out = OUT / "editor"
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as folder:
         base = Path(folder)
@@ -180,19 +191,32 @@ def run():
         carts.mkdir(parents=True)
         project = examples / "bankshot"
         shutil.copytree(EXAMPLES / "bankshot", project)
-        for args in [["init", "-q", "--template="], ["add", "package"],
-                     ["-c", "user.name=Builder Test", "-c", "user.email=local@example.invalid",
-                      "-c", "core.hooksPath=NUL", "commit", "--no-gpg-sign", "-qm", "test"]]:
+        for args in [
+            ["init", "-q", "--template="],
+            ["add", "package"],
+            [
+                "-c",
+                "user.name=Editor Test",
+                "-c",
+                "user.email=local@example.invalid",
+                "-c",
+                "core.hooksPath=NUL",
+                "commit",
+                "--no-gpg-sign",
+                "-qm",
+                "test",
+            ],
+        ]:
             subprocess.run(["git", "-c", "core.autocrlf=false", *args], cwd=base, check=True)
         watch = Watch()
-        watch.poll(catalog((carts,examples)))
+        watch.poll(catalog([project])[0])
         (project / ".cache").mkdir()
         (project / ".cache/ignored.lua").write_text("ignore")
-        assert not watch.poll(catalog((carts,examples)))
-        assert not watch.poll(catalog((carts,examples)))
+        assert not watch.poll(catalog([project])[0])
+        assert not watch.poll(catalog([project])[0])
         observe(carts, examples, base, project)
-        assert subprocess.check_output(["git","diff","--cached","--name-only"], cwd=base) == b""
-    print("Builder metadata / stable changes / preview / play / export / editor / pause / report OK")
+        assert subprocess.check_output(["git", "diff", "--cached", "--name-only"], cwd=base) == b""
+    print("Editor metadata / stable changes / preview / play / export / editor / pause / report OK")
 
 
 if __name__ == "__main__":
