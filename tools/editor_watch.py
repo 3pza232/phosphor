@@ -131,7 +131,7 @@ def catalog(projects, cache=None):
                     tuple(row)
                     for row in parsed
                     if isinstance(row, list)
-                    and len(row) == 3
+                    and len(row) in (3, 4)
                     and all(isinstance(x, str) and len(x) <= 200 for x in row)
                 ][::-1]
         except (OSError, ValueError, TypeError, RuntimeError):
@@ -160,7 +160,9 @@ def catalog(projects, cache=None):
                     continue
                 name = line[3:].decode("utf8")
                 if name.startswith(prefix):
-                    changes[Path(name[len(prefix) :])] = line[:2].decode().strip()
+                    rel = Path(name[len(prefix) :])
+                    if IGNORED.isdisjoint(rel.parts):
+                        changes[rel] = line[:2].decode().strip()
             states[project] = (
                 f"Git   {len(changes)} 项变更" if changes else "Git   干净",
                 changes,

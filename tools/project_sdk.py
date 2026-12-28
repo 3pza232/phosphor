@@ -104,11 +104,17 @@ def create_project(parent, name):
 def record(action):
     @wraps(action)
     def tracked(self, *args, **kwargs):
-        result = "完成"
+        result, artifact = "完成", ""
         try:
             response = action(self, *args, **kwargs)
             if isinstance(response, dict) and response.get("ok") is False:
                 result = "检查未通过"
+            elif action.__name__ == "preview":
+                artifact = Path(response["screenshot"]).parent.name
+                keys = " → ".join(response["keys"]) or "无按键"
+                result = f'{response["frames"]} 帧    ·    {keys[:96]}'
+            elif action.__name__ == "play":
+                result = "已启动"
             return response
         except Exception:
             result = "失败"
@@ -127,11 +133,12 @@ def record(action):
                                     time.strftime("%m-%d %H:%M:%S"),
                                     "SDK   " + action.__name__,
                                     result,
+                                    artifact,
                                 ]
                             )
                             + "\n"
                         )
-            except OSError:
+            except (OSError, RuntimeError):
                 pass
 
     return tracked

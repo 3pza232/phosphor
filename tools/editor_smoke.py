@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 
 from editor import Editor, BUILD, ROOT, OUT
+from project_sdk import Project
 from editor_watch import Watch, catalog, files
 
 EXAMPLES = ROOT / "package/devkit/examples"
@@ -169,6 +170,18 @@ def observe(carts, examples, base, project):
         report.write_text(json.dumps(dict(window_ms=window, title="Window")), encoding="utf8")
         view.report(report)
         assert "无法读取报告" in view.status.get()
+        frame = Project(project).preview(30, ["right", "a"])
+        with (project / ".phosphor/events.jsonl").open("a", encoding="utf8") as log:
+            log.write(json.dumps(["date", "SDK   preview", "bad", "../outside"]) + "\n")
+        scan()
+        assert len(view.artifacts) == 1
+        row = next(iter(view.artifacts))
+        with patch("editor.preview", side_effect=AssertionError("历史预览不应重新运行游戏")):
+            view.show_artifact(row)
+            assert view.image.size == (640, 360) and "right → a" in view.origin.get()
+            Path(frame["screenshot"]).unlink()
+            view.show_artifact(row)
+            assert "已清理" in view.status.get()
         view.toggle()
         path.rename(project / "stage.lua")
         scan()

@@ -16,7 +16,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
-from editor_watch import Change, Watch, Library, catalog, shared_read, play, preview, snapshot
+from editor_watch import Change, Watch, Library, catalog, shared_read, play, preview, snapshot, load_image
 from editor_mirror import Mirror
 from editor_export import BUILD, ROOT, ExportPanel
 from editor_map import MapEditor
@@ -219,7 +219,7 @@ class Editor:
         actions = ttk.Frame(activity)
         actions.pack(fill="x", pady=(0, 12))
         Action(actions, "复制 MCP 配置", self.copy_mcp, 144, "\ue8c8").pack(side="right")
-        label(actions, "本地 SDK 调用、文件变化与 Git 状态", bg=BG, fg=DIM).pack(side="left")
+        label(actions, "SDK 调用、文件变化与 Git 状态   ·   双击预览记录查看截图", bg=BG, fg=DIM).pack(side="left")
         self.activity = ttk.Treeview(activity, columns=("time", "op", "path"), show="headings")
         for key, name, width in (
             ("time", "时间", 130),
@@ -234,6 +234,9 @@ class Editor:
         self.activity.configure(yscrollcommand=scroller.set)
         scroller.pack(side="right", fill="y")
         self.activity.pack(fill="both", expand=True)
+        self.activity.tag_configure("frame", foreground=MINT)
+        self.activity.bind("<Double-1>", lambda e: self.show_artifact(self.activity.identify_row(e.y)))
+        self.activity.bind("<Return>", lambda e: self.show_artifact(self.activity.focus()))
         self.tabs.add(activity, text="开发记录")
         info = tk.Frame(stage, bg=PANEL, padx=12, pady=9)
         info.pack(side="bottom", fill="x")
@@ -742,8 +745,12 @@ class Editor:
 
         prune("")
         self.activity.delete(*self.activity.get_children())
-        for stamp, op, desc in getattr(self, "operations", {}).get(self.project, []):
-            self.activity.insert("", "end", values=(stamp, op, desc))
+        self.artifacts = {}
+        for stamp, op, desc, *extra in getattr(self, "operations", {}).get(self.project, []):
+            row = self.activity.insert("", "end", values=(stamp, op, desc))
+            if extra and re.fullmatch(r"[0-9]{8}-[0-9]{6}-[a-z0-9_]{8}", extra[0]):
+                self.artifacts[row] = (extra[0], stamp, desc)
+                self.activity.item(row, tags=("frame",))
         for stamp, event in self.events:
             if event.project == self.project:
                 self.activity.insert("", "end", values=(stamp, event.action, event.name.as_posix()))
@@ -751,6 +758,24 @@ class Editor:
             self.activity.insert("", "end", values=("Git", code, file.as_posix()))
         if not self.activity.get_children():
             self.activity.insert("", "end", values=("—", "等待变化", "跟踪文件、Git 与共享 SDK 操作"))
+
+    def show_artifact(self, row):
+        if not self.project or row not in self.artifacts:
+            return
+        folder, stamp, desc = self.artifacts[row]
+        path = self.project / ".phosphor" / folder / "frame.png"
+        try:
+            if path.resolve(strict=True) != path:
+                raise ValueError("无法读取重定向的截图")
+            image = load_image(shared_read(path, 8 * 1024**2))
+        except (RuntimeError, ValueError, OSError, Image.DecompressionBombError):
+            self.status.set("这次预览的截图已清理或不可读")
+            return
+        if self.mirroring:
+            self.toggle_mirror()
+        self.show(image, f"SDK    /    {stamp}    ·    {desc}")
+        self.tabs.select(0)
+        self.status.set("已打开历史截图    ·    没有重新运行游戏")
 
     def launch(self, task, ready, creating=False):
         if self.export_dialog and self.export_dialog.root.winfo_exists():

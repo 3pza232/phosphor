@@ -198,9 +198,14 @@ class ExportPanel:
                 ):
                     self.message.set("请保存到项目外，仓库内试包请使用 build/tests-out")
                     return
-                if opts.get("icon") and (ROOT / "package") in Path(opts["icon"]).resolve().parents:
-                    self.message.set("观察模式请从源码目录外选择图标")
-                    return
+                if opts.get("icon"):
+                    icon = Path(opts["icon"]).resolve()
+                    if self.original in icon.parents:
+                        copy = self.project / icon.relative_to(self.original)
+                        if not copy.is_file():
+                            self.message.set("图标不在本次导出副本中，请检查所选来源或重新打开导出窗口")
+                            return
+                        opts["icon"] = str(copy)
                 opts["runtime"] = self.snapshot_runtime
 
             def finished(out):
