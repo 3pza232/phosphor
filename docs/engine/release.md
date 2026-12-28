@@ -25,7 +25,7 @@
 
 发布目录必须包含：`phosphor-shell.exe`、`carts/ theme/ devkit/ mods/ docs/`、`lib*.dll`（如有）；打包见下节。
 仓库根的 `LICENSE` / `CHANGELOG.md` / `README.md` 由 `tools/package_release.py` 一并放进发行 zip。
-CI 和 release_check 使用无头门禁。本地可在 build/ 执行 `python ../tools/run_checks.py --gui` 补测窗口。
+CI 和 release_check 默认使用无头门禁。本地在仓库根运行 `python tools/release_check.py --gui` 可同时检查窗口与 Editor。结果和各阶段日志位于 `build/tests-out/release/`，提交号及工作树在检查前后都要一致。
 
 ## 版本与交付
 

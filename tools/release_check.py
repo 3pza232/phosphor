@@ -38,6 +38,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="PHOSPHOR 发布前检查")
     parser.add_argument("--build", help="构建目录（默认使用仓库下的 build/）")
     parser.add_argument("--allow-dirty", action="store_true", help="允许工作树有未提交改动")
+    parser.add_argument("--gui", action="store_true", help="同时运行窗口、编辑器及图形回归")
     args = parser.parse_args()
 
     build = find_build(args.build)
@@ -57,28 +58,43 @@ def main() -> int:
             print(f"  {'ok  ' if ok else 'FAIL'} {name}  {detail}")
         return 1
 
-    version = run([str(exe), "--version"], cwd=build).stdout.strip()
-    step("构建与源码版本一致", version == "PHOSPHOR " + source_version(), version)
+    version = run([str(exe), "--version"], cwd=build)
+    step("构建与源码版本一致", version.returncode == 0 and version.stdout.strip() == "PHOSPHOR " + source_version(),
+         version.stdout.strip())
 
     changelog = REPO / "CHANGELOG.md"
-    step("CHANGELOG 存在且提到当前版本",
-         changelog.is_file() and version.removeprefix("PHOSPHOR ").strip() in changelog.read_text(
-             encoding="utf-8"), str(changelog))
+    step("CHANGELOG 包含当前版本章节",
+         changelog.is_file() and "## " + source_version() in changelog.read_text(encoding="utf-8").splitlines(),
+         str(changelog))
 
+    def revision():
+        proc = run(["git", "rev-parse", "--verify", "HEAD"], cwd=REPO)
+        return proc.stdout.strip() if not proc.returncode else ""
+
+    def clean():
+        status = run(["git", "status", "--porcelain"], cwd=REPO)
+        return not status.returncode and not status.stdout.strip()
+
+    before = revision()
     if not args.allow_dirty:
-        status = run(["git", "status", "--porcelain"], cwd=REPO).stdout.strip()
-        step("工作树干净（或 --allow-dirty）", status == "",
-             status.splitlines()[0] if status else "clean")
+        step("工作树干净", bool(before) and clean(), before)
 
+    out = build / "tests-out/release"
+    out.mkdir(parents=True, exist_ok=True)
+    gates = [sys.executable, str(HERE / "run_checks.py"), "--json", str(out / "gates.json")]
+    if args.gui:
+        gates.append("--gui")
     checks = [
-        ("无头门禁", [sys.executable, str(HERE / "run_checks.py")]),
+        ("完整门禁" if args.gui else "无头门禁", gates),
         ("API 一致性", [str(exe), "--check-api"]),
         ("内容包校验", [str(exe), "--check-packs", "--root", str(REPO / "package")]),
         ("文本基线", [sys.executable, str(HERE / "shell_golden.py")]),
         ("像素基线", [sys.executable, str(HERE / "pixel_golden.py")]),
     ]
     for name, command in checks:
+        print(f"检查中  {name}", flush=True)
         proc = run(command, cwd=build)
+        (out / (name + ".log")).write_text(proc.stdout + "\n" + proc.stderr, encoding="utf-8")
         lines = (proc.stdout + "\n" + proc.stderr).strip().splitlines()
         detail = (proc.stdout.strip().splitlines() or [""])[-1]
         if proc.returncode:
@@ -86,7 +102,11 @@ def main() -> int:
             detail = " / ".join(failures_seen[:3]) or (lines or [""])[-1]
         step(name, proc.returncode == 0, detail[-160:])
 
+    print("检查中  性能预算", flush=True)
     perf = run([sys.executable, str(HERE / "perf_budget.py")], cwd=build)
+    (out / "perf.log").write_text(perf.stdout + "\n" + perf.stderr, encoding="utf-8")
+    if not args.allow_dirty:
+        step("检查期间提交与工作树未变", before == revision() and clean(), before)
     perf_ok = perf.returncode == 0
     perf_tail = (perf.stdout.strip().splitlines() or [""])[-1]
     report.append(("性能预算（仅报告）", perf_ok, perf_tail[-120:]))

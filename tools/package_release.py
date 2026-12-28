@@ -190,6 +190,7 @@ def readme_text(version: str, count: int, total: int) -> str:
         "",
         "不含",
         "  测试程序、仓库构建脚本、个人存档和设置。首次运行时自动建立所需目录。",
+        "  Editor 与便携 SDK 单独构建。本包可直接使用 Shell 建卡、校验和打包。",
         "",
     ])
 
