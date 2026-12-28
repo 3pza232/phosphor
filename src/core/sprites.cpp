@@ -14,19 +14,10 @@ Atlas::Atlas(std::shared_ptr<const Raster> source, int w, int h)
     columns_ = source_->width() / w;
 }
 
-void Atlas::draw(Raster& dst, int frame, int x, int y, SpritePose pose) const {
+void Atlas::draw(Raster& dst, int frame, double x, double y, SpritePose pose) const {
     if (frame < 1 || frame > count()) throw std::out_of_range("atlas frame out of range");
-    if (pose.scale < 1 || pose.scale > 16 || pose.anchor_x < 0 || pose.anchor_x > w_ ||
-        pose.anchor_y < 0 || pose.anchor_y > h_)
-        throw std::invalid_argument("invalid sprite scale or anchor");
-    // 锚点按输出帧的未缩放坐标给定，镜像只翻转图案。
-    const int64_t left = int64_t(x) - pose.anchor_x * pose.scale;
-    const int64_t top = int64_t(y) - pose.anchor_y * pose.scale;
-    if (left >= dst.width() || top >= dst.height() ||
-        left <= -w_ * pose.scale || top <= -h_ * pose.scale) return;
     const int i = frame - 1;
-    dst.blit(*source_, int(left), int(top), pose.scale, pose.flip, pose.opacity,
-             i % columns_ * w_, i / columns_ * h_, w_, h_);
+    dst.sprite(*source_, x, y, pose, i % columns_ * w_, i / columns_ * h_, w_, h_);
 }
 
 Tilemap::Tilemap(Atlas atlas, int cols, int rows)

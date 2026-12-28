@@ -1,22 +1,13 @@
 #pragma once
 
+#include "core/pixel_text.hpp"
+#include <unordered_map>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace phos {
-
-/// 一个字形位图（8 位 alpha），坐标已按主字体基线对齐：
-/// 绘制时应贴到 (笔位置 + xoff, 基线 + yoff)。
-struct GlyphBitmap {
-    int width = 0;
-    int height = 0;
-    int xoff = 0;     // 位图左上角相对笔位置的水平偏移
-    int yoff = 0;     // 位图左上角相对基线的垂直偏移（负数在基线之上）
-    int advance = 0;  // 该字形的推进宽度；全角字形据此在两格槽里居中
-    std::vector<uint8_t> pixels;  // width * height
-};
 
 /// 字体链：按优先级依次尝试多个字体文件，取第一个含该字形的字体。
 ///
@@ -25,7 +16,7 @@ struct GlyphBitmap {
 /// `theme/font/<名称>/` 就能给机器换字。
 ///
 /// 第三方头（stb_truetype）只出现在本模块内部，接口不暴露 stbtt 类型。
-class FontChain {
+class FontChain : public GlyphProvider {
 public:
     FontChain();
     ~FontChain();
@@ -47,7 +38,8 @@ public:
     GlyphBitmap rasterize(char32_t cp, float pixel_height) const;
 
     /// 主字体的 ascent（按像素高缩放后），用于把字形贴到单元格基线上
-    float ascent(float pixel_height) const;
+    float ascent(float pixel_height) const override;
+    const GlyphBitmap& glyph(char32_t cp, int size) override;
 
     /// 主字体在一档字号下的 em 高度（ascent - descent，像素），
     /// 用来把图集尺寸换算到单元格尺寸
@@ -67,6 +59,8 @@ public:
                     std::vector<PackedGlyph>& out) const;
 
 private:
+    std::unordered_map<uint64_t, GlyphBitmap> cache_;
+    size_t mask_bytes_ = 0;
     struct Face;
     std::vector<std::unique_ptr<Face>> faces_;  // faces_[0] 为主字体
 };

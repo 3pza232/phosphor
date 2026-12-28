@@ -18,6 +18,7 @@ void ShelfPlayback::sync_display(const HostContext& source) {
     context_.content_h = source.content_h;
     context_.cell_px = source.cell_px;
     context_.glyph_metrics = source.glyph_metrics;
+    context_.pixel_font = source.pixel_font;
     context_.frame = source.frame;
     context_.fps = source.fps;
 }

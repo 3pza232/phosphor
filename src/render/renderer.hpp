@@ -93,7 +93,7 @@ private:
     void update_scale();
     /// 取字形：ASCII 走静态区，其余按需光栅化并装入动态区。
     /// 返回 nullptr 表示字体链里没有这个字形（调用方改用占位符）。
-    const Glyph* glyph_for(char32_t cp);
+    const Glyph* glyph_for(char32_t cp, bool drawing = false, bool layer = false);
     void destroy();
 
     /// 把一块网格的**底色**推成整格四边形（每格一块）。
@@ -141,7 +141,7 @@ private:
     std::unordered_map<char32_t, Glyph> extra_glyphs_;
     int pen_x_ = 0, pen_y_ = 0, pen_row_h_ = 0;  // 动态区的行式装箱指针
     int pen_x0_ = 0, pen_y0_ = 0;                // 动态区起点（换字号把指针拨回这里复用）
-    bool atlas_full_ = false;                    // 装满了就不再尝试（只警告一次）
+
 
     std::vector<float> vertices_;  // 每帧重建的顶点数据
     // 窗口像素尺寸：draw() 时记下，逐层叠画要拿它做 NDC 换算（层缓冲比窗口小）

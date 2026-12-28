@@ -22,6 +22,18 @@ struct RasterImage {
     const Pixel& at(int x, int y) const { return data[y * width + x]; }
 };
 
+struct SpritePose {
+    double scale = 1;
+    bool flip = false;
+    uint8_t opacity = 255;
+    double anchor_x = 0, anchor_y = 0;
+    double angle = 0, sx = 1, sy = 1;
+    bool flip_y = false;
+    Color multiply{};
+    bool tinted = false;
+    Color tint{};
+};
+
 struct Vertex {
     double x, y, depth;
     double u = 0, v = 0;
@@ -40,6 +52,7 @@ public:
     Raster(int width, int height);
     int width() const { return image_.width; }
     int height() const { return image_.height; }
+    size_t depth_bytes() const { return depth_.capacity() * sizeof(double); }
     const RasterImage& image() const { return image_; }
     void clear(Pixel color = {});
     void plot(int x, int y, Pixel color);
@@ -50,6 +63,8 @@ public:
     void triangle(Vertex a, Vertex b, Vertex c, Color color,
                   const Raster* texture = nullptr, Fog fog = {});
     double depth(int x, int y) const;
+    void sprite(const Raster& source, double x, double y, SpritePose pose,
+                int sx, int sy, int w, int h);
     void blit(const Raster& source, int x, int y, int scale, bool flip, uint8_t opacity,
               int sx, int sy, int w, int h);
 

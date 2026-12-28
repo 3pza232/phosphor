@@ -54,7 +54,16 @@ bool FontChain::add(const std::string& path, std::string& error) {
     }
 
     auto face = std::make_unique<Face>();
-    face->data.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    file.seekg(0, std::ios::end);
+    const auto bytes = file.tellg();
+    if (bytes > 0) {
+        face->data.resize(static_cast<size_t>(bytes));
+        file.seekg(0);
+        if (!file.read(reinterpret_cast<char*>(face->data.data()), bytes)) {
+            error = "cannot read font: " + path;
+            return false;
+        }
+    }
     if (face->data.empty()) {
         error = "empty font file: " + path;
         return false;
@@ -69,6 +78,8 @@ bool FontChain::add(const std::string& path, std::string& error) {
 
     face->valid = true;
     faces_.push_back(std::move(face));
+    cache_.clear();
+    mask_bytes_ = 0;
     return true;
 }
 
@@ -129,6 +140,19 @@ bool FontChain::pack_ascii(int first, int count, float pixel_height, int canvas,
         out.push_back(glyph);
     }
     return true;
+}
+
+const GlyphBitmap& FontChain::glyph(char32_t cp, int size) {
+    const uint64_t key = uint64_t(size) << 32 | uint32_t(cp);
+    const auto found = cache_.find(key);
+    if (found != cache_.end()) return found->second;
+    auto bitmap = rasterize(cp, float(size));
+    if (cache_.size() >= 4096 || mask_bytes_ + bitmap.pixels.size() > 4 * 1024 * 1024) {
+        cache_.clear();
+        mask_bytes_ = 0;
+    }
+    mask_bytes_ += bitmap.pixels.size();
+    return cache_.emplace(key, std::move(bitmap)).first->second;
 }
 
 GlyphBitmap FontChain::rasterize(char32_t cp, float pixel_height) const {

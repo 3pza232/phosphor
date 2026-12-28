@@ -152,6 +152,7 @@ FrameView App::frame_view() const {
 bool App::write_screenshot(const std::string& path, int& width, int& height,
                            std::string& error) const {
     ScreenImageOptions options;
+    options.font = &fonts_.cpu_font();
     options.cell_w = font_px_;  // 字号 = 格边长：截图与窗口同一份
     options.cell_h = font_px_;
     options.crt = frame_crt();

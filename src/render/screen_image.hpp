@@ -15,6 +15,7 @@ namespace phos {
 
 /// 离屏截图的渲染参数
 struct ScreenImageOptions {
+    class FontChain* font = nullptr;
     int cell_w = 16;  // 单元格像素边长（= 字号）
     int cell_h = 16;
     CabinetFrame cabinet;

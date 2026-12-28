@@ -125,17 +125,15 @@ void Renderer::destroy() {
     extra_glyphs_.clear();
     pen_x_ = pen_y_ = pen_row_h_ = 0;
     pen_x0_ = pen_y0_ = 0;
-    atlas_full_ = false;
 }
 
-const Renderer::Glyph* Renderer::glyph_for(char32_t cp) {
+const Renderer::Glyph* Renderer::glyph_for(char32_t cp, bool drawing, bool layer) {
     // 空格（32）就在 ASCII 区间里，由上一行覆盖；不必单独判一次
     if (cp >= kFirstChar && cp < kFirstChar + kCharCount) return &glyphs_[cp - kFirstChar];
     if (!fonts_) return nullptr;
 
     const auto cached = extra_glyphs_.find(cp);
     if (cached != extra_glyphs_.end()) return &cached->second;
-    if (atlas_full_) return nullptr;
 
     const GlyphBitmap bitmap = fonts_->rasterize(cp, kFontPixels);
     if (bitmap.width <= 0 || bitmap.height <= 0) return nullptr;  // 字体链里没有这个字形
@@ -146,10 +144,20 @@ const Renderer::Glyph* Renderer::glyph_for(char32_t cp) {
         pen_y_ += pen_row_h_ + 1;
         pen_row_h_ = 0;
     }
+    if (bitmap.width > kAtlasSize || bitmap.height > kAtlasSize - pen_y0_) return nullptr;
     if (pen_y_ + bitmap.height > kAtlasSize) {
-        atlas_full_ = true;
-        log::warn("字体图集已满：后续字形只能显示为占位符（减少同屏 CJK 字数或缩小字号）");
-        return nullptr;
+        // 图集重用前提交所有引用旧 UV 的四边形。度量查询不属于绘制批次。
+        if (drawing && !vertices_.empty()) {
+            submit(win_w_px_, win_h_px_, layer, false);
+            vertices_.clear();
+        }
+        set_cell_px(cell_h_);
+        // 清除旧字形间隙，避免辉光从相邻的过期纹素取样。
+        const int rows = kAtlasSize - pen_y0_;
+        std::vector<unsigned char> blank(size_t(rows) * kAtlasSize);
+        glBindTexture(GL_TEXTURE_2D, font_tex_);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, pen_y0_, kAtlasSize, rows, GL_RED,
+                        GL_UNSIGNED_BYTE, blank.data());
     }
 
     glBindTexture(GL_TEXTURE_2D, font_tex_);
@@ -247,7 +255,6 @@ bool Renderer::reload_fonts(const std::vector<std::string>& font_files, std::str
 
     // 动态区里已装好的字形属于旧图集，必须整片丢弃重装
     extra_glyphs_.clear();
-    atlas_full_ = false;
     return true;
 }
 
@@ -340,7 +347,6 @@ void Renderer::set_cell_px(int px) {
     pen_x_ = pen_x0_;
     pen_y_ = pen_y0_;
     pen_row_h_ = 0;
-    atlas_full_ = false;
 }
 
 void Renderer::emit_backgrounds(const Screen& screen, int ox, int oy, bool given_bg_only) {
@@ -394,7 +400,7 @@ void Renderer::emit_glyphs(const Screen& screen, int ox, int oy, bool layer, Gly
     const auto push_pen = [&](int x, int y, char32_t ch, const Color& fg, const Color& bg,
                               uint8_t scale) {
         // 字体链里没有该字形时退到占位符：宁可显示 '?'，也不留一格空白
-        const Glyph* glyph = glyph_for(ch);
+        const Glyph* glyph = glyph_for(ch, true, layer);
         if (!glyph) glyph = glyph_for(U'?');
         if (!glyph) return;
 

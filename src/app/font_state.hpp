@@ -3,10 +3,13 @@
 #include "core/defaults.hpp"
 #include "pack/pack.hpp"
 
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace phos {
+
+class FontChain;
 
 /// 字体方案状态（从 App 抽出的内聚子系统）：
 /// 内容目录里有哪些方案、当前生效哪一个、当前方案声明的字号与可调范围、字体链路径。
@@ -34,11 +37,13 @@ public:
     /// 当前字体链（主字体在前、回退在后；渲染器与截图/基线共用）
     const std::vector<std::string>& files() const { return files_; }
     /// 实际生效的方案名（配置指定不可用时已退回 default）
+    FontChain& cpu_font() const;
     const std::string& current() const { return current_; }
     int min_px() const { return min_px_; }
     int max_px() const { return max_px_; }
 
 private:
+    mutable std::shared_ptr<FontChain> cpu_font_;
     std::vector<FontScheme> schemes_;  // 全部方案（含各自声明的字号与回退顺序）
     std::vector<std::string> names_;   // 方案名列表
     std::vector<std::string> files_;   // 当前字体链

@@ -10,6 +10,7 @@
 #include "core/mods.hpp"
 #include "platform/window.hpp"
 #include "render/renderer.hpp"
+#include "render/font.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -46,6 +47,7 @@ int App::run(const CliOptions& opts) {
     font_px_ = fonts_.effective_px(config_.font_size);  // 字号：用户设置 > 方案声明 > 出厂默认
     host_.cell_px = font_px_;                           // ink_box 的兜底宽度随格边长
 
+    host_.pixel_font = [this]() -> GlyphProvider& { return fonts_.cpu_font(); };
     host_.screen = &display_state_.display().screen;
     host_.input = &input_;
     host_.palette = &active_palette_;

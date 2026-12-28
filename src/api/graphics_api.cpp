@@ -4,6 +4,7 @@
 #include "api/raster_store.hpp"
 #include "api/raster_options.hpp"
 #include "core/input.hpp"
+#include "core/pixel_text.hpp"
 #include "core/raster.hpp"
 #include "core/geometry.hpp"
 #include "core/text.hpp"
@@ -20,6 +21,8 @@ namespace phos {
 namespace {
 
 using api::alpha;
+using api::Canvas;
+using api::Image;
 
 // 逐行按字节读取，索引 0 也是有效色号。先验证整张图，再写入目标。
 void indexed(Raster& raster, const std::string& bytes, sol::table palette) {
@@ -60,83 +63,149 @@ void sprite(Raster& raster, int x, int y, sol::table rows, sol::table palette) {
     }
 }
 
-void blit(Raster& dst, const Raster& src, int x, int y, sol::optional<sol::table> options) {
-    int sx = 0, sy = 0, w = src.width(), h = src.height(), scale = 1;
-    bool flip = false;
-    uint8_t opacity = 255;
+void blit(Canvas& dst, sol::object source, double x, double y, sol::optional<sol::table> options) {
+    auto src = api::source(source);
+    int sx = 0, sy = 0, w = src->width(), h = src->height();
     if (options) {
-        auto& opts = *options;
-        sx = opts.get_or("x", 0);
-        sy = opts.get_or("y", 0);
-        w = opts.get_or("w", w);
-        h = opts.get_or("h", h);
-        scale = opts.get_or("scale", 1);
-        flip = opts.get_or("flip", false);
-        opacity = alpha(opts.get_or("opacity", 1.));
+        sx = options->get_or("x", 0);
+        sy = options->get_or("y", 0);
+        w = options->get_or("w", w);
+        h = options->get_or("h", h);
     }
-    dst.blit(src, x, y, scale, flip, opacity, sx, sy, w, h);
+    const auto pose = api::pose(options, w, h);
+    dst.get().sprite(*src, x, y, pose, sx, sy, w, h);
+}
+
+TextStyle text_style(sol::optional<sol::table> options, Color ink = {}) {
+    TextStyle s;
+    s.ink = Pixel::from(ink);
+    if (!options) return s;
+    auto& o = *options;
+    s.size = o.get_or("size", s.size);
+    s.line_height = o.get_or("line_height", 0);
+    s.ink.a = alpha(o.get_or("opacity", 1.));
+    const auto align = o.get_or("align", std::string("left"));
+    if (align == "center") s.align = TextStyle::Align::center;
+    else if (align == "right") s.align = TextStyle::Align::right;
+    else if (align != "left") throw std::invalid_argument("invalid text align");
+    const auto valign = o.get_or("valign", std::string("top"));
+    if (valign == "middle") s.valign = TextStyle::Vertical::middle;
+    else if (valign == "baseline") s.valign = TextStyle::Vertical::baseline;
+    else if (valign == "bottom") s.valign = TextStyle::Vertical::bottom;
+    else if (valign != "top") throw std::invalid_argument("invalid text valign");
+    auto color = [&](sol::table t) {
+        return Pixel::from(t.get<Color>("color"), alpha(t.get_or("opacity", 1.) * s.ink.a / 255.));
+    };
+    if (o["outline"].valid()) {
+        auto t = o.get<sol::table>("outline");
+        s.stroke = color(t);
+        s.outline = t.get_or("width", 1);
+    }
+    if (o["shadow"].valid()) {
+        auto t = o.get<sol::table>("shadow");
+        s.shadow = color(t);
+        s.dx = t.get_or("dx", 1);
+        s.dy = t.get_or("dy", 1);
+    }
+    return s;
+}
+
+GlyphProvider& font(HostContext& host) {
+    if (!host.pixel_font) throw std::runtime_error("pixel font unavailable");
+    return host.pixel_font();
 }
 
 } // namespace
 
 void register_graphics_api(sol::state& lua, HostContext& host) {
-    auto canvas = lua.new_usertype<Raster>("phos.Canvas", sol::no_constructor);
-    canvas["width"] = sol::readonly_property(&Raster::width);
-    canvas["height"] = sol::readonly_property(&Raster::height);
-    canvas["mouse"] = [&host](const Raster& r) {
+    auto image = lua.new_usertype<Image>("phos.Image", sol::no_constructor);
+    image["width"] = sol::readonly_property([](const Image& i) { return i.get().width(); });
+    image["height"] = sol::readonly_property([](const Image& i) { return i.get().height(); });
+    image["release"] = &Image::release;
+    auto canvas = lua.new_usertype<Canvas>("phos.Canvas", sol::no_constructor);
+    canvas["width"] = sol::readonly_property([](const Canvas& c) { return c.get().width(); });
+    canvas["height"] = sol::readonly_property([](const Canvas& c) { return c.get().height(); });
+    canvas["release"] = &Canvas::release;
+    canvas["mouse"] = [&host](const Canvas& r) {
         const auto& p = host.input->pointer;
-        return std::make_tuple(p.x * r.width() / host.content_w,
-                               p.y * r.height() / host.content_h, p.inside);
+        return std::make_tuple(p.x * r.get().width() / host.content_w,
+                               p.y * r.get().height() / host.content_h, p.inside);
     };
-    canvas["clear"] = [](Raster& r, sol::optional<Color> c, sol::optional<double> opacity) {
-        r.clear(c ? Pixel::from(*c, alpha(opacity)) : Pixel{});
+    canvas["clear"] = [](Canvas& r, sol::optional<Color> c, sol::optional<double> opacity) {
+        r.get().clear(c ? Pixel::from(*c, alpha(opacity)) : Pixel{});
     };
-    canvas["get"] = [](const Raster& r, int x, int y) {
-        if (x < 0 || x >= r.width() || y < 0 || y >= r.height())
+    canvas["get"] = [](const Canvas& r, int x, int y) {
+        if (x < 0 || x >= r.get().width() || y < 0 || y >= r.get().height())
             throw std::invalid_argument("canvas:get outside bounds");
-        auto p = r.image().at(x, y);
+        auto p = r.get().image().at(x, y);
         return std::make_tuple(Color{p.r, p.g, p.b}, p.a / 255.);
     };
-    canvas["plot"] = [](Raster& r, int x, int y, Color c, sol::optional<double> opacity) {
-        r.plot(x, y, Pixel::from(c, alpha(opacity)));
+    canvas["plot"] = [](Canvas& r, int x, int y, Color c, sol::optional<double> opacity) {
+        r.get().plot(x, y, Pixel::from(c, alpha(opacity)));
     };
-    canvas["rect"] = [](Raster& r, int x, int y, int w, int h, Color c, sol::optional<double> a) {
-        r.rect(x, y, w, h, Pixel::from(c, alpha(a)));
+    canvas["rect"] = [](Canvas& r, int x, int y, int w, int h, Color c, sol::optional<double> a) {
+        r.get().rect(x, y, w, h, Pixel::from(c, alpha(a)));
     };
-    canvas["line"] = [](Raster& r, int x, int y, int u, int v, Color c, sol::optional<double> a) {
-        r.line(x, y, u, v, Pixel::from(c, alpha(a)));
+    canvas["line"] = [](Canvas& r, int x, int y, int u, int v, Color c, sol::optional<double> a) {
+        r.get().line(x, y, u, v, Pixel::from(c, alpha(a)));
     };
-    canvas["disc"] = [](Raster& r, int x, int y, int radius, Color c, sol::optional<double> a) {
-        r.disc(x, y, radius, Pixel::from(c, alpha(a)));
+    canvas["disc"] = [](Canvas& r, int x, int y, int radius, Color c, sol::optional<double> a) {
+        r.get().disc(x, y, radius, Pixel::from(c, alpha(a)));
     };
-    canvas["glow"] = [](Raster& r, int x, int y, int radius, Color c, sol::optional<double> a) {
-        r.disc(x, y, radius, Pixel::from(c, alpha(a)), true);
+    canvas["glow"] = [](Canvas& r, int x, int y, int radius, Color c, sol::optional<double> a) {
+        r.get().disc(x, y, radius, Pixel::from(c, alpha(a)), true);
     };
-    canvas["light"] = [](Raster& r, const geometry::Grid& grid, int tile, int x, int y,
+    canvas["light"] = [](Canvas& r, const geometry::Grid& grid, int tile, int x, int y,
                          int radius, Color c, sol::optional<double> a) {
-        r.light(grid, tile, x, y, radius, Pixel::from(c, alpha(a)));
+        r.get().light(grid, tile, x, y, radius, Pixel::from(c, alpha(a)));
     };
-    canvas["triangle"] = [](Raster& r, double x, double y, double z, double u, double v, double d,
+    canvas["triangle"] = [](Canvas& r, double x, double y, double z, double u, double v, double d,
                             double i, double j, double k, Color c) {
-        r.triangle({x,y,z}, {u,v,d}, {i,j,k}, c);
+        r.get().triangle({x,y,z}, {u,v,d}, {i,j,k}, c);
     };
-    canvas["depth"] = &Raster::depth;
-    canvas["indexed"] = &indexed;
-    canvas["sprite"] = &sprite;
+    canvas["depth"] = [](Canvas& c, int x, int y) { return c.get().depth(x,y); };
+    canvas["indexed"] = [](Canvas c, const std::string& bytes, sol::table colors) {
+        indexed(c.get(), bytes, colors);
+    };
+    canvas["sprite"] = [](Canvas c, int x, int y, sol::table rows, sol::table colors) {
+        sprite(c.get(), x, y, rows, colors);
+    };
     canvas["blit"] = &blit;
-    canvas["present"] = [&host](const Raster& r, const std::string& name) {
+    canvas["present"] = [&host](const Canvas& r, const std::string& name) {
         auto* layer = host.layers.find(name);
         if (!layer) throw std::invalid_argument("canvas:present expects an existing layer");
-        layer->pixels = r.image();
+        layer->pixels = r.get().image();
         layer->has_pixels = true;
     };
 
     sol::table phos = lua["phos"];
     auto gfx = phos.create_named("gfx");
     auto resources = std::make_shared<api::RasterStore>();
-    gfx["canvas"] = [resources](int w, int h) { return resources->create(w, h); };
-    gfx["png"] = [resources, &host](const std::string& path) {
-        return resources->decode(host, path);
+    resources->collect = [L = lua.lua_state()] { lua_gc(L, LUA_GCCOLLECT); };
+    gfx["canvas"] = [resources](int w, int h) { return Canvas{resources->create(w, h)}; };
+    gfx["png"] = [resources, &host](const std::string& path, sol::this_state state) {
+        auto raster = resources->decode(host, path);
+        if (!raster) return sol::make_object(state, sol::nil);
+        return sol::make_object(state, Canvas{std::move(raster)});
+    };
+    gfx["image"] = [resources, &host](const std::string& path) {
+        return Image{resources->sheet(host, path)};
+    };
+    canvas["text"] = [&host](Canvas& dst, int x, int y, const std::string& str, Color ink,
+                              sol::optional<sol::table> options) {
+        const auto style = text_style(options, ink);
+        pixel_text(font(host), str, style, &dst.get(), x, y);
+    };
+    gfx["measure_text"] = [&host](const std::string& str, sol::optional<sol::table> options,
+                                  sol::this_state state) {
+        const auto m = pixel_text(font(host), str, text_style(options));
+        sol::state_view lua(state);
+        auto rect = [&](TextBounds b) {
+            return lua.create_table_with("x", b.x, "y", b.y, "w", b.w, "h", b.h);
+        };
+        return lua.create_table_with("width", m.width, "height", m.height, "lines", m.lines,
+            "line_height", m.line_height, "ascent", m.ascent, "descent", m.descent,
+            "baseline", m.baseline, "ink_bounds", rect(m.ink_bounds), "bounds", rect(m.bounds));
     };
     register_projection_api(lua);
     register_sprite_api(lua, host, resources);

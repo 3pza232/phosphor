@@ -2,6 +2,7 @@
 
 #include "core/font_files.hpp"
 #include "core/log.hpp"
+#include "render/font.hpp"
 
 #include <string>
 
@@ -15,7 +16,18 @@ void FontState::scan(const std::string& font_dir) {
     for (const FontScheme& scheme : schemes_) names_.push_back(scheme.name);
 }
 
+FontChain& FontState::cpu_font() const {
+    if (!cpu_font_) {
+        cpu_font_ = std::make_shared<FontChain>();
+        std::string error;
+        for (const auto& path : files_)
+            if (!cpu_font_->add(path, error)) log::warn(error);
+    }
+    return *cpu_font_;
+}
+
 void FontState::load_chain(const std::string& wanted) {
+    cpu_font_.reset();
     // 方案表里已含声明的回退顺序与字号；不查目录文件系统，避免"表里/盘上"两套排序
     const auto find = [this](const std::string& name) -> const FontScheme* {
         for (const FontScheme& scheme : schemes_)

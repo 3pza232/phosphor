@@ -166,6 +166,58 @@ void Raster::triangle(Vertex a, Vertex b, Vertex c, Color color, const Raster* t
     }
 }
 
+void Raster::sprite(const Raster& src, double x, double y, SpritePose p,
+                    int sx, int sy, int w, int h) {
+    const double ax = p.scale * p.sx, ay = p.scale * p.sy;
+    if (&src == this || w <= 0 || h <= 0 || sx < 0 || sy < 0 ||
+        sx > src.width() - w || sy > src.height() - h ||
+        !(ax >= 1. / 1024 && ax <= 16 && ay >= 1. / 1024 && ay <= 16 &&
+          p.scale > 0 && std::isfinite(x) && std::isfinite(y) &&
+          std::isfinite(p.angle) && std::abs(p.anchor_x) <= 1e7 && std::abs(p.anchor_y) <= 1e7))
+        throw std::invalid_argument("invalid sprite frame, position, pivot or scale");
+    if (!p.opacity) return;
+    const double left = x - p.anchor_x * ax, top = y - p.anchor_y * ay;
+    if (!p.angle && !p.flip_y && ax == ay && ax == int(ax) && !p.tinted &&
+        p.multiply.r == 255 && p.multiply.g == 255 && p.multiply.b == 255 &&
+        left == std::floor(left) && top == std::floor(top)) {
+        if (left >= width() || top >= height() || left <= -w * ax || top <= -h * ay) return;
+        blit(src, int(left), int(top), int(ax), p.flip, p.opacity, sx, sy, w, h);
+        return;
+    }
+
+    // 先截取旋转矩形的屏内包围盒。直角旋转时消除 sin/cos 的舍入残差。
+    auto snap = [](double v) { return std::abs(v) < 1e-12 ? 0. : v; };
+    const double c = snap(std::cos(p.angle)), s = snap(std::sin(p.angle));
+    const double u0 = (w * .5 - p.anchor_x) * ax, v0 = (h * .5 - p.anchor_y) * ay;
+    const double cx = x + c*u0 - s*v0, cy = y + s*u0 + c*v0;
+    const double rx = (std::abs(c)*w*ax + std::abs(s)*h*ay) * .5;
+    const double ry = (std::abs(s)*w*ax + std::abs(c)*h*ay) * .5;
+    if (cx + rx <= 0 || cy + ry <= 0 || cx - rx >= width() || cy - ry >= height()) return;
+    const int x0 = int(std::max(0., std::floor(cx - rx)));
+    const int y0 = int(std::max(0., std::floor(cy - ry)));
+    const int x1 = int(std::min(double(width()), std::ceil(cx + rx)));
+    const int y1 = int(std::min(double(height()), std::ceil(cy + ry)));
+    auto mul = [](int a, int b) { return uint8_t((a * b + 127) / 255); };
+    for (int j = y0; j < y1; ++j) {
+        const double dy = j + .5 - y;
+        for (int i = x0; i < x1; ++i) {
+            const double dx = i + .5 - x;
+            const double u = (c*dx + s*dy) / ax + p.anchor_x;
+            const double v = (c*dy - s*dx) / ay + p.anchor_y;
+            if (u < 0 || v < 0 || u >= w || v >= h) continue;
+            Pixel q = src.image().at(sx + (p.flip ? w - 1 - int(u) : int(u)),
+                                     sy + (p.flip_y ? h - 1 - int(v) : int(v)));
+            if (!q.a) continue;
+            if (p.tinted) q = Pixel::from(p.tint, q.a);
+            q.r = mul(q.r, p.multiply.r);
+            q.g = mul(q.g, p.multiply.g);
+            q.b = mul(q.b, p.multiply.b);
+            q.a = mul(q.a, p.opacity);
+            image_.data[j * width() + i].over(q);
+        }
+    }
+}
+
 void Raster::blit(const Raster& src, int x, int y, int scale, bool flip, uint8_t opacity,
                   int sx, int sy, int w, int h) {
     if (&src == this || scale < 1 || scale > 16 || sx < 0 || sy < 0 || w <= 0 || h <= 0 ||

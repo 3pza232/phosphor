@@ -195,7 +195,7 @@ end
 ### Canvas 方法
 
 下表的 `c` 是 `phos.Color`。可选的不透明度 `a` 为 0..1，默认 1，按覆盖顺序混合。
-除三角形的投影位置与深度外，画布坐标和尺寸均为整数。
+除三角形的投影位置与深度、API 15 精灵的目标坐标与变换参数外，画布坐标和尺寸均为整数。
 
 | 方法 | 用途 |
 |---|---|
@@ -207,7 +207,8 @@ end
 | `light(grid,tile,x,y,r,c,a?)` | 带遮挡的色晕。每格 `tile` 像素，网格与画布原点相同。中心在画布内，半径 1..640，墙格不着色。按像素查询，优先用小半径 |
 | `sprite(x,y,rows,colors)` | 字符画，每个 UTF-8 码点一个像素，未映射的点透出目标 |
 | `indexed(bytes,palette)` | 一次替换整幅图并重置深度。行优先，每个像素一个字节，长度必须为宽乘高。色表用 0..255 数字键，未映射色号变透明 |
-| `blit(source,x,y,opts?)` | 从另一画布复制。源框 `x,y,w,h` 默认整图，必须在源内。可设置 `scale` 1..16、水平 `flip`、`opacity` |
+| `blit(source,x,y,opts?)` | 从画布或只读图像复制。源框 `x,y,w,h` 默认整图，必须在源内。API 15 支持下文的精灵变换 |
+| `text(x,y,str,ink,style?)` | API 15。在画布上按像素字号绘制 UTF-8 文本 |
 | `triangle(x1,y1,z1,x2,y2,z2,x3,y3,z3,c)` | 填充不透明三角形，屏幕坐标绝对值不超过 10⁷。z 是正的相机深度，近处优先，同深度先画优先。只有三角形参与深度测试 |
 
 `phos.gfx.png(path)` 从卡带内解码 PNG 为可复用画布，文件缺失、损坏或超出画布尺寸时返回 nil。
@@ -222,6 +223,57 @@ scene:blit(sheet, 40, 30, { x = (frame-1)*16, y = 0, w = 16, h = 24, flip = faci
 
 `phos.gfx.camera(w,h)` 创建二维摄像机。可写世界中心 `x,y` 和正缩放倍数 `zoom`，默认 0、0、1。
 `cam:screen(x,y)` 从世界转到视口，`cam:world(x,y)` 反向转换，返回浮点坐标。绘制前自行取整。
+
+### API 15 精灵变换
+
+`canvas:blit(source,x,y,opts)` 和 `atlas:draw(dst,frame,x,y,opts)` 共用变换选项。
+目标点 `(x,y)` 可为小数，对应原帧的轴心。先在帧内镜像，再以轴心缩放、旋转，按最近邻采样。透明区域保留背景。
+
+```lua
+-- 将一帧 16×24 的飞船绕中心顺时针转 30 度。
+scene:blit(ship, 160, 90, {
+    pivot_x=8, pivot_y=12, angle=math.rad(30),
+    scale=1.25, sy=0.9, multiply=phos.color.rgb(200,230,255), opacity=0.8
+})
+```
+
+- `pivot_x/pivot_y` 相对源框左上角，以原图像素计，默认 0。允许小数和框外轴心。旧 `anchor_x/anchor_y` 仍要求帧内整数，同一轴只能指定一种。
+- `angle` 为顺时针弧度，默认 0。`scale` 与 `sx/sy` 默认 1，每轴相乘后在 1/1024..16 内。镜像用 `flip` 和 `flip_y`。
+- `tint` 将有色像素的 RGB 替换为指定颜色，适合闪白和剪影。`multiply` 逐通道相乘，保留原图明暗。两者并用时先替换再相乘。`opacity` 乘以源透明度，默认 1。
+
+### API 15 画布文字
+
+```lua
+local style = {size=20, align="center", valign="baseline",
+    outline={width=1, color=phos.color.black},
+    shadow={dx=2, dy=3, color=phos.color.black, opacity=0.6}}
+local label = "第 3 关"
+local m = phos.gfx.measure_text(label, style)
+scene:text(160, 32, label, phos.color.white, style)
+```
+
+文字使用当前字体链，字号独立于窗口缩放和字符网格。每次最多 4096 字节，用 `\n` 显式换行。
+`size` 为 1..128，默认 16。`line_height` 为 1..256，省略或 0 时取字号。
+`align` 按行取 `left/center/right`，`valign` 对整个文本块取 `top/middle/bottom` 或用 `baseline` 锚定首行基线，默认左上。
+`opacity` 控制整体透明度。阴影和描边各自需要 `color`，可再乘独立 `opacity`。阴影偏移各为 -64..64，默认 1。描边宽度为 0..4，默认 1。绘制顺序为阴影、描边、正文。
+
+`measure_text` 返回排版尺寸 `width/height`（含空格进宽）、`ascent/descent`、首行基线位置 `baseline`、`lines/line_height`。
+`ink_bounds` 是字形范围，`bounds` 还包含描边和阴影。两者都是相对绘制锚点的 `{x,y,w,h}`，未按画布裁剪。为文本加底板时将 `bounds.x/y` 加到锚点上。
+
+### API 15 贴图与释放
+
+```lua
+local image = phos.gfx.image("tiles.png")
+local atlas = phos.gfx.atlas("tiles.png", 8, 8) -- 与 image 共用像素
+image:release()                                -- atlas 仍可绘制
+atlas:draw(scene, 1, 8, 8)
+atlas:release()
+```
+
+- `gfx.image(path)` 同步加载只读 PNG，提供 `width/height`，可用作 `blit` 源、图集源和网格贴图。加载失败报错。要改像素用 `gfx.png(path)`，每次得到独立画布。
+- 同一卡带脚本内，`image` 与按相同路径创建的图集共享仍存活的像素。缓存只保留弱引用，全部持有者释放后再次加载会重新解码。
+- 画布、图像、图集、瓦片地图都支持 `:release()`。重复释放安全，继续使用已释放的句柄会报错。Lua 变量赋值只增加别名。地图持有图集，图集持有源图，建议切关时按此顺序释放。遗忘的句柄由 Lua 回收。分配将超出像素配额时先主动回收一次，仍超额则报错。
+- `gfx.resources()` 的 `pixels/peak_pixels/limit` 是存活、峰值和上限像素数。`cached/hits/misses/decodes` 分别为存活缓存条目、累计命中、未命中和成功解码次数。`collections/failures` 计数配额触发的回收及回收后仍超额的失败。`color_bytes/depth_bytes/snapshot_bytes` 分列颜色、深度和图层快照字节数，不含 Lua、字体等开销。
 
 ### API 12 透视相机与网格
 
@@ -265,7 +317,7 @@ end
 - `mesh:triangle(a,b,c,tint)` 添加双面三角形。每个顶点为 `{x,y,z}` 或 `{x,y,z,u,v}`，默认 UV 为 0,0。
 - `mesh:box(x,y,z,w,h,d,front,side?,top?)` 添加中心位于 x,y,z 的封闭盒体。宽高深均为正，计算 12 个三角形，剔除背面。前后、左右、顶底分别着色，缺省使用 front。每个面都覆盖整张贴图。
 - `cam:draw(dst,mesh,x,y,z,pose?)` 按模型局部坐标依次应用正缩放 `sx/sy/sz`、绕 Z 轴 `roll`、绕 X 轴 `pitch`、绕 Y 轴 `yaw`，再平移到 x,y,z。默认缩放为 1、角度为 0。正偏航从 +Z 转向 +X。
-- `pose.texture` 可传另一张画布，包括 PNG。左上角 UV 为 0,0，右下角为 1,1。透视校正后钳位取最近像素，RGB 与面色相乘，原色贴图用 `phos.color.rgb(255,255,255)`。透明度低于 128/255 的像素跳过颜色与深度写入，其余按不透明绘制。
+- `pose.texture` 可传另一张画布或 API 15 的只读图像。左上角 UV 为 0,0，右下角为 1,1。透视校正后钳位取最近像素，RGB 与面色相乘，原色贴图用 `phos.color.rgb(255,255,255)`。透明度低于 128/255 的像素跳过颜色与深度写入，其余按不透明绘制。
 
 网格与 `dst:triangle` 共用画布的深度缓冲。`dst:depth(x,y)` 接受画布内的整数像素坐标，
 未命中返回 `math.huge`。每帧先清画布，画天空，再画网格，最后画平面特效或另设 HUD 图层。
@@ -285,12 +337,12 @@ local function paint(dst, left)
 end
 ```
 
-- `atlas(source,w,h)` 的源为包内 PNG 路径或画布，尺寸须整除。PNG 缺失会报错。
+- `atlas(source,w,h)` 的源为包内 PNG 路径、画布或 API 15 的只读图像，尺寸须整除。PNG 缺失会报错。
   同路径只读图集共享像素，最后一份引用释放后可回收。传入画布会跟随其改动，`gfx.png` 始终返回独立副本。
   `resources()` 的 `pixels/limit` 是画布与图集的像素用量/上限，`cached/hits` 是存活缓存数/累计命中数。
   `phos.color.key()` 返回色板的二进制比较键，可用于判断预绘制缓存是否过期。
 - 图集按行从 1 编号，`width/height/count` 是单帧宽高与总帧数。`:draw(dst,frame,x,y,pose?)`
-  以原尺寸的 `anchor_x/anchor_y` 定锚（默认左上，水平镜像 `flip` 不移动锚点），`scale` 为 1..16 的整数。
+  以原尺寸的 `anchor_x/anchor_y` 定锚（默认左上，水平镜像 `flip` 不移动锚点），API 11 的 `scale` 为 1..16 的整数。API 15 的扩展见[精灵变换](#api-15-精灵变换)。
   所有绘制选项的 `opacity` 范围 0..1，默认 1。
 - `tilemap(atlas,rows,legend)` 接收等宽 ASCII 行和字符到帧号的映射，0 表示空格。
   `width/height` 最多 512 × 512 格。`:get(col,row)` 和 `:set(col,row,frame)` 从 0 起算。

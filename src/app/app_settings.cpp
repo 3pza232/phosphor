@@ -81,7 +81,7 @@ void App::apply_font_scheme(int index, Renderer* renderer, Window* window) {
     if (index < 0 || index >= static_cast<int>(fonts_.names().size())) return;
     fonts_.load_chain(fonts_.names()[static_cast<size_t>(index)]);
 
-    // 窗口渲染的字形图集要跟着重建；截图/基线每次现读 fonts_.files()，无需处理
+    // 窗口渲染的字形图集要跟着重建；CPU 字体缓存在 load_chain 时失效
     if (renderer) {
         std::string error;
         if (!renderer->reload_fonts(fonts_.files(), error))

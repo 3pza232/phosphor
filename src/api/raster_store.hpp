@@ -3,6 +3,8 @@
 #include "core/raster.hpp"
 
 #include <memory>
+#include <functional>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 
@@ -14,6 +16,19 @@ struct HostContext;
 
 namespace api {
 
+// Lua 持有句柄，依赖项只持有底层资源。release 不影响已建的图集与地图。
+template<class T>
+struct Handle {
+    std::shared_ptr<T> data;
+    T& get() const {
+        if (!data) throw std::runtime_error("graphics handle released");
+        return *data;
+    }
+    void release() { data.reset(); }
+};
+using Canvas = Handle<Raster>;
+using Image = Handle<const Raster>;
+
 // 每个 Lua 状态独占一个仓库。缓存只弱引用只读图集，不能把调用者可写的画布共享出去。
 class RasterStore {
 public:
@@ -24,11 +39,16 @@ public:
     size_t pixels() const { return *used_; }
     size_t hits() const { return hits_; }
     size_t cached();
+    size_t peak = 0, decodes = 0, misses = 0, collections = 0, failures = 0;
+    std::function<void()> collect;
+    size_t depth_bytes();
+
 
 private:
     std::shared_ptr<size_t> used_ = std::make_shared<size_t>(0);
     std::unordered_map<std::string, std::weak_ptr<const Raster>> cache_;
-    size_t hits_ = 0;
+    size_t hits_ = 0, next_sweep_ = 64, next_cache_sweep_ = 64;
+    std::vector<std::weak_ptr<Raster>> live_;
 };
 
 } // namespace api

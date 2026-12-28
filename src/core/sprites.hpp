@@ -9,20 +9,13 @@
 
 namespace phos {
 
-struct SpritePose {
-    int scale = 1;
-    bool flip = false;
-    uint8_t opacity = 255;
-    int anchor_x = 0, anchor_y = 0;
-};
-
 class Atlas {
 public:
     Atlas(std::shared_ptr<const Raster> source, int w, int h);
     int count() const { return columns_ * (source_->height() / h_); }
     int width() const { return w_; }
     int height() const { return h_; }
-    void draw(Raster& dst, int frame, int x, int y, SpritePose pose = {}) const;
+    void draw(Raster& dst, int frame, double x, double y, SpritePose pose = {}) const;
 
 private:
     std::shared_ptr<const Raster> source_;

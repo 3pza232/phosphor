@@ -163,18 +163,57 @@ function phos.screen.pixels() end
 ---@field clear fun(self: phos.PixelBatch) 丢弃待画内容。
 ---@field flush fun(self: phos.PixelBatch, target?: string|phos.Region): integer 省略画到内容区。API 10 可传层名或区域。返回被拒绝的笔数。
 
----@class phos.BlitOptions
+---@class phos.SpritePose
+---@field scale? number 等比缩放，默认 1
+---@field sx? number 横向附加倍率
+---@field sy? number 纵向附加倍率
+---@field flip? boolean 水平镜像
+---@field flip_y? boolean 垂直镜像
+---@field anchor_x? integer 原尺寸帧内的横向锚点
+---@field anchor_y? integer 原尺寸帧内的纵向锚点
+---@field pivot_x? number 允许帧外与小数，不与 anchor_x 同时使用
+---@field pivot_y? number 允许帧外与小数，不与 anchor_y 同时使用
+---@field angle? number 顺时针弧度
+---@field tint? phos.Color 替换 RGB，保留源透明度
+---@field multiply? phos.Color 乘色
+---@field opacity? number 0..1
+
+---@class phos.BlitOptions: phos.SpritePose
 ---@field x? integer 源矩形左上角，默认 0
 ---@field y? integer
 ---@field w? integer 默认源宽
 ---@field h? integer 默认源高
----@field scale? integer 1..16
----@field flip? boolean 水平镜像
----@field opacity? number 0..1
+
+---@class phos.Image
+---@field width integer
+---@field height integer
+---@field release fun(self: phos.Image)
+
+---@class phos.TextStyle
+---@field size? integer 1..128，默认 16
+---@field line_height? integer 1..256，默认字号
+---@field align? "left"|"center"|"right"
+---@field valign? "top"|"middle"|"bottom"|"baseline"
+---@field opacity? number
+---@field outline? {color:phos.Color, width?:integer, opacity?:number}
+---@field shadow? {color:phos.Color, dx?:integer, dy?:integer, opacity?:number}
+
+---@class phos.TextMetrics
+---@field width integer
+---@field height integer
+---@field ascent integer
+---@field descent integer
+---@field baseline integer
+---@field line_height integer
+---@field lines integer
+---@field ink_bounds {x:integer,y:integer,w:integer,h:integer}
+---@field bounds {x:integer,y:integer,w:integer,h:integer}
 
 ---@class phos.Canvas
 ---@field width integer
 ---@field height integer
+---@field release fun(self: phos.Canvas)
+---@field text fun(self: phos.Canvas, x: integer, y: integer, str: string, ink: phos.Color, style?: phos.TextStyle)
 ---@field mouse fun(self: phos.Canvas): number, number, boolean API 14，画布坐标 x、y 和是否在内容区内
 ---@field clear fun(self: phos.Canvas, color?: phos.Color, opacity?: number) 重置深度，缺省清成透明
 ---@field get fun(self: phos.Canvas, x: integer, y: integer): phos.Color, number 颜色与不透明度
@@ -188,7 +227,7 @@ function phos.screen.pixels() end
 ---@field depth fun(self: phos.Canvas, x: integer, y: integer): number 相机深度，未绘制时为正无穷
 ---@field indexed fun(self: phos.Canvas, bytes: string, palette: table<integer,phos.Color>) 按行覆盖，未映射字节透明
 ---@field sprite fun(self: phos.Canvas, x: integer, y: integer, rows: string[], colors: table<string,phos.Color>)
----@field blit fun(self: phos.Canvas, source: phos.Canvas, x: integer, y: integer, options?: phos.BlitOptions)
+---@field blit fun(self: phos.Canvas, source: phos.Canvas|phos.Image, x: number, y: number, options?: phos.BlitOptions)
 ---@field present fun(self: phos.Canvas, layer: string) 提交本帧快照到已有图层，画布保留
 
 ---@class phos.Camera
@@ -209,7 +248,7 @@ function phos.screen.pixels() end
 ---@field sx? number 正缩放，默认 1
 ---@field sy? number
 ---@field sz? number
----@field texture? phos.Canvas 归一化 UV，最近邻采样，透明度低于一半的像素镂空
+---@field texture? phos.Canvas|phos.Image 归一化 UV，最近邻采样，透明度低于一半的像素镂空
 
 ---@class phos.Camera3D
 ---@field look_at fun(self: phos.Camera3D, x: number, y: number, z: number, tx: number, ty: number, tz: number) 眼睛和目标，世界 +Y 朝上
@@ -219,20 +258,15 @@ function phos.screen.pixels() end
 ---@field ray fun(self: phos.Camera3D, x: number, y: number): number, number, number 世界单位方向
 ---@field draw fun(self: phos.Camera3D, dst: phos.Canvas, model: phos.Mesh, x: number, y: number, z: number, pose?: phos.Pose3D)
 
----@class phos.SpritePose
----@field scale? integer 1..16
----@field flip? boolean 水平镜像
----@field anchor_x? integer 从左边缘算起的原尺寸像素
----@field anchor_y? integer 从上边缘算起的原尺寸像素
----@field opacity? number 0..1
-
 ---@class phos.Atlas
+---@field release fun(self: phos.Atlas)
 ---@field width integer 单帧宽
 ---@field height integer 单帧高
 ---@field count integer
----@field draw fun(self: phos.Atlas, dst: phos.Canvas, frame: integer, x: integer, y: integer, pose?: phos.SpritePose)
+---@field draw fun(self: phos.Atlas, dst: phos.Canvas, frame: integer, x: number, y: number, pose?: phos.SpritePose)
 
 ---@class phos.Tilemap
+---@field release fun(self: phos.Tilemap)
 ---@field width integer 列数
 ---@field height integer 行数
 ---@field get fun(self: phos.Tilemap, col: integer, row: integer): integer
@@ -283,13 +317,24 @@ function phos.screen.pixels() end
 phos.gfx = {}
 
 ---API 11。包内 PNG 共享只读像素，画布源实时可见。
----@param source string|phos.Canvas
+---@param source string|phos.Canvas|phos.Image
 ---@param width integer
 ---@param height integer
 ---@return phos.Atlas
 function phos.gfx.atlas(source, width, height) end
 
----@return {pixels:integer, limit:integer, cached:integer, hits:integer}
+---API 15。共享只读 PNG，加载失败抛错。
+---@param path string
+---@return phos.Image
+function phos.gfx.image(path) end
+
+---API 15。按像素排版，边框相对绘制锚点。
+---@param str string
+---@param style? phos.TextStyle
+---@return phos.TextMetrics
+function phos.gfx.measure_text(str, style) end
+
+---@return {pixels:integer, limit:integer, cached:integer, hits:integer, misses:integer, decodes:integer, peak_pixels:integer, collections:integer, failures:integer, color_bytes:integer, depth_bytes:integer, snapshot_bytes:integer}
 function phos.gfx.resources() end
 
 ---@param atlas phos.Atlas

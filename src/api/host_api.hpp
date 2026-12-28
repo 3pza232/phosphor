@@ -19,6 +19,7 @@ namespace sol { class state; }
 
 namespace phos {
 
+class GlyphProvider;
 class Audio;
 class SaveStore;
 class SceneStack;
@@ -67,6 +68,7 @@ struct HostContext {
     /// 字形墨迹框查询（`phos.text.ink_box`）。窗口渲染器就绪时由 App 装配；
     /// 无头或字体未就绪时为空，调用方退回整格宽（见 core/text.hpp 的 GlyphBox）
     std::function<GlyphBox(char32_t)> glyph_metrics;
+    std::function<GlyphProvider&()> pixel_font;
     /// 当前单元格像素边长（= 字号）：`phos.text.ink_box` 无渲染器时按它退回整格宽
     int cell_px = kCellPx;
     /// 卡带是否接管 Esc（`phos.sys.capture_escape`）：true 时 Esc 作为普通键注入卡带。

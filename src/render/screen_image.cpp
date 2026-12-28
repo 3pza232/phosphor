@@ -85,6 +85,9 @@ void blend_glyph(Canvas& canvas, const std::vector<unsigned char>& glyph, int gw
 /// 后处理：与窗口着色器同一套公式
 /// （细扫描线 + 孔径格栅 + 亮度补偿 + 色调；坐标自下而上以对齐 GL 的 gl_FragCoord）
 void post_process(Canvas& canvas, const CrtParams& crt) {
+    // 纯 RGBA 输出无需再逐像素做恒等变换。
+    if (crt.scanline == 0 && crt.mask == 0 && crt.tint.r == 255 &&
+        crt.tint.g == 255 && crt.tint.b == 255) return;
     const float tint[3] = {crt.tint.r / 255.0f, crt.tint.g / 255.0f, crt.tint.b / 255.0f};
     const float loss = crt.scanline * kScanlineLossPerUnit + crt.mask * kMaskLossPerUnit;
     const float comp = crt.compensate ? 1.0f + loss : 1.0f;
@@ -120,11 +123,13 @@ std::optional<ScreenImage> render_screen_image(const Screen& screen,
                                                const LayeredScreen* layers,
                                                int origin_x, int origin_y,
                                                const Screen* overlay) {
-    FontChain fonts;
+    FontChain local;
+    auto& fonts = options.font ? *options.font : local;
     std::string load_error;
-    for (const std::string& path : font_files) {
+    if (!options.font) {
         // 与窗口渲染同一套回退语义：坏的字体跳过，其余继续
-        if (!fonts.add(path, load_error)) load_error.clear();
+        for (const std::string& path : font_files)
+            if (!fonts.add(path, load_error)) load_error.clear();
     }
     if (fonts.empty()) {
         error = "no usable font file";
@@ -160,12 +165,10 @@ std::optional<ScreenImage> render_screen_image(const Screen& screen,
         const float base = fonts.ascent(px);
         const auto one = [&](char32_t ch, const Color& fg) {
             if (ch == U' ') return;
-            GlyphBitmap bitmap = fonts.rasterize(ch, px);
-            if (bitmap.width <= 0 || bitmap.height <= 0) {
-                if (ch == U'?') return;
-                bitmap = fonts.rasterize(U'?', px);  // 无字形：占位
-                if (bitmap.width <= 0 || bitmap.height <= 0) return;
-            }
+            const auto& first = fonts.glyph(ch, int(px));
+            const auto& bitmap = first.width > 0 && first.height > 0
+                ? first : fonts.glyph(U'?', int(px));
+            if (!bitmap.width || !bitmap.height) return;
             // 全角字形把"字身框"在两格槽里居中：字体的推进宽度只有一格（16px），
             // 不居中的话汉字会挤在左边、右边空出一格。半角直接用字体的推进位置
             int glyph_x = x0 + bitmap.xoff;

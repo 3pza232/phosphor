@@ -66,17 +66,13 @@ Animation make_animation(sol::table keys, sol::optional<bool> loop) {
     return Animation(std::move(frames), loop.value_or(true));
 }
 
-void draw_sprite(const Atlas& atlas, Raster& dst, int frame, int x, int y,
+using Sheet = api::Handle<Atlas>;
+using Map = api::Handle<Tilemap>;
+
+void draw_sprite(Sheet atlas, api::Canvas dst, int frame, double x, double y,
                  sol::optional<sol::table> options) {
-    SpritePose pose;
-    if (options) {
-        pose.scale = options->get_or("scale", 1);
-        pose.flip = options->get_or("flip", false);
-        pose.anchor_x = options->get_or("anchor_x", 0);
-        pose.anchor_y = options->get_or("anchor_y", 0);
-        pose.opacity = api::alpha(options->get_or("opacity", 1.));
-    }
-    atlas.draw(dst, frame, x, y, pose);
+    auto pose = api::pose(options, atlas.get().width(), atlas.get().height());
+    atlas.get().draw(dst.get(), frame, x, y, pose);
 }
 
 } // namespace
@@ -84,23 +80,33 @@ void draw_sprite(const Atlas& atlas, Raster& dst, int frame, int x, int y,
 void register_sprite_api(sol::state& lua, HostContext& host,
                          const std::shared_ptr<api::RasterStore>& resources) {
     sol::table gfx = lua["phos"]["gfx"];
-    lua.new_usertype<Atlas>("phos.Atlas", sol::no_constructor,
-        "width", sol::readonly_property(&Atlas::width),
-        "height", sol::readonly_property(&Atlas::height),
-        "count", sol::readonly_property(&Atlas::count),
-        "draw", &draw_sprite);
+    lua.new_usertype<Sheet>("phos.Atlas", sol::no_constructor,
+        "width", sol::readonly_property([](const Sheet& a) { return a.get().width(); }),
+        "height", sol::readonly_property([](const Sheet& a) { return a.get().height(); }),
+        "count", sol::readonly_property([](const Sheet& a) { return a.get().count(); }),
+        "release", &Sheet::release, "draw", &draw_sprite);
     gfx["atlas"] = [resources, &host](sol::object src, int w, int h) {
-        if (src.get_type() == sol::type::string)
-            return Atlas(resources->sheet(host, src.as<std::string>()), w, h);
-        if (!src.is<Raster>()) throw std::invalid_argument("atlas expects PNG path or canvas");
-        return Atlas(src.as<std::shared_ptr<Raster>>(), w, h);
+        auto image = src.get_type() == sol::type::string
+            ? resources->sheet(host, src.as<std::string>()) : api::source(src);
+        return Sheet{std::make_shared<Atlas>(std::move(image), w, h)};
     };
-    gfx["resources"] = [resources](sol::this_state state) {
+    gfx["resources"] = [resources, &host](sol::this_state state) {
         auto result = sol::state_view(state).create_table();
         result["pixels"] = resources->pixels();
         result["limit"] = api::RasterStore::limit;
         result["cached"] = resources->cached();
         result["hits"] = resources->hits();
+        result["misses"] = resources->misses;
+        result["decodes"] = resources->decodes;
+        result["peak_pixels"] = resources->peak;
+        result["collections"] = resources->collections;
+        result["failures"] = resources->failures;
+        result["color_bytes"] = resources->pixels() * sizeof(Pixel);
+        result["depth_bytes"] = resources->depth_bytes();
+        size_t snapshots = 0;
+        for (const auto* layer : host.layers.ordered())
+            snapshots += layer->pixels.data.capacity() * sizeof(Pixel);
+        result["snapshot_bytes"] = snapshots;
         return result;
     };
     // 仅用于比较，直接包含槽位字节。相同 id 的主题重新载入后也能识别颜色变化。
@@ -117,21 +123,25 @@ void register_sprite_api(sol::state& lua, HostContext& host,
         return key;
     };
 
-    lua.new_usertype<Tilemap>("phos.Tilemap", sol::no_constructor,
-        "width", sol::readonly_property(&Tilemap::width),
-        "height", sol::readonly_property(&Tilemap::height),
-        "get", &Tilemap::get, "set", &Tilemap::set,
-        "draw", [](const Tilemap& map, Raster& dst, sol::optional<int> x, sol::optional<int> y) {
-            return map.draw(dst, x.value_or(0), y.value_or(0));
+    lua.new_usertype<Map>("phos.Tilemap", sol::no_constructor,
+        "width", sol::readonly_property([](const Map& m) { return m.get().width(); }),
+        "height", sol::readonly_property([](const Map& m) { return m.get().height(); }),
+        "get", [](const Map& m, int x, int y) { return m.get().get(x,y); },
+        "set", [](Map& m, int x, int y, int f) { m.get().set(x,y,f); },
+        "release", &Map::release,
+        "draw", [](const Map& map, api::Canvas& dst, sol::optional<int> x, sol::optional<int> y) {
+            return map.get().draw(dst.get(), x.value_or(0), y.value_or(0));
         },
-        "collision", [](const Tilemap& map, sol::table ids) {
+        "collision", [](Map map, sol::table ids) {
             const size_t count = ids.size();
             if (count > 4096) throw std::invalid_argument("too many solid frames");
             std::vector<int> frames;
             for (size_t i = 1; i <= count; ++i) frames.push_back(ids.get<int>(i));
-            return map.collision(frames);
+            return map.get().collision(frames);
         });
-    gfx["tilemap"] = &make_map;
+    gfx["tilemap"] = [](Sheet a, sol::table rows, sol::table legend) {
+        return Map{std::make_shared<Tilemap>(make_map(a.get(), rows, legend))};
+    };
     lua.new_usertype<Animation>("phos.Animation", sol::no_constructor,
         "frame", sol::readonly_property(&Animation::frame),
         "finished", sol::readonly_property(&Animation::finished),

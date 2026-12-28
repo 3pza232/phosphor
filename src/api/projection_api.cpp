@@ -1,5 +1,6 @@
 #include "api/host_modules.hpp"
 #include "core/projection.hpp"
+#include "api/raster_options.hpp"
 
 #include <sol/sol.hpp>
 
@@ -34,20 +35,19 @@ MeshPoint point(const sol::table& t) {
             t.get_or(4, 0.), t.get_or(5, 0.)};
 }
 
-void draw(const Camera3& camera, Raster& dst, const Model& model, double x, double y, double z,
+void draw(const Camera3& camera, api::Canvas& dst, const Model& model, double x, double y, double z,
           sol::optional<sol::table> options) {
     Pose3 pose;
     pose.position = {x,y,z};
-    if (!options) return camera.draw(dst, model.mesh, pose);
+    if (!options) return camera.draw(dst.get(), model.mesh, pose);
     auto& t = *options;
     pose.yaw = t.get_or("yaw", 0.);
     pose.pitch = t.get_or("pitch", 0.);
     pose.roll = t.get_or("roll", 0.);
     pose.scale = {t.get_or("sx", 1.), t.get_or("sy", 1.), t.get_or("sz", 1.)};
     sol::object texture = t["texture"];
-    if (texture.valid() && !texture.is<Raster>())
-        throw std::invalid_argument("texture must be a canvas");
-    camera.draw(dst, model.mesh, pose, texture.valid() ? &texture.as<Raster&>() : nullptr);
+    const auto image = texture.valid() ? api::source(texture) : nullptr;
+    camera.draw(dst.get(), model.mesh, pose, image.get());
 }
 
 } // namespace

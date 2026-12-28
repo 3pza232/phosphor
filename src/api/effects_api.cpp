@@ -27,7 +27,7 @@ int emit(Particles& pool, int x, int y, int count, Color color, sol::optional<so
     return pool.emit(x, y, count, b);
 }
 
-void draw_light(Light& light, Raster& dst, int x, int y, Color color, sol::optional<sol::table> opts) {
+void draw_light(Light& light, api::Canvas& dst, int x, int y, Color color, sol::optional<sol::table> opts) {
     LightStyle style;
     if (opts) {
         style.angle = opts->get_or("angle", 0.);
@@ -35,7 +35,8 @@ void draw_light(Light& light, Raster& dst, int x, int y, Color color, sol::optio
         style.view_x = opts->get_or("view_x", 0);
         style.view_y = opts->get_or("view_y", 0);
     }
-    light.draw(dst, x, y, ink(color, opts), style);
+    const Pixel c = ink(color, opts);
+    light.draw(dst.get(), x, y, c, style);
 }
 
 } // namespace
@@ -49,8 +50,8 @@ void register_effects_api(sol::state& lua, HostContext& host) {
     lua.new_usertype<Particles>("phos.Particles", sol::no_constructor,
         "count", sol::readonly_property(&Particles::count),
         "clear", &Particles::clear, "emit", &emit, "update", &Particles::update,
-        "draw", [](const Particles& p, Raster& dst, sol::optional<int> x, sol::optional<int> y) {
-            p.draw(dst, x.value_or(0), y.value_or(0));
+        "draw", [](const Particles& p, api::Canvas& dst, sol::optional<int> x, sol::optional<int> y) {
+            p.draw(dst.get(), x.value_or(0), y.value_or(0));
         });
     gfx["particles"] = [&host](int capacity, sol::optional<uint32_t> seed) {
         return Particles(capacity, seed ? *seed : host.rng());

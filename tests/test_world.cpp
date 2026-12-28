@@ -90,6 +90,41 @@ TEST(sprite_anchor_and_visible_tiles) {
     CHECK(rejects([&] { map.set(0, 0, -1); }));
 }
 
+TEST(sprite_transform_clips_to_frame_and_keeps_the_pivot_fixed) {
+    const auto src = sheet();
+    Atlas atlas(src, 2, 2);
+    Raster reference(7, 6), dst(7, 6);
+    for (bool flip : {false, true}) {
+        SpritePose p{3, flip, 190, 1, 1};
+        reference.blit(*src, -1, 1, 3, flip, 190, 0, 2, 2, 2);
+        atlas.draw(dst, 3, 2, 4, p);
+        CHECK(same(dst, reference));
+    }
+    SpritePose p;
+    p.anchor_x = p.anchor_y = 1;
+    p.angle = std::acos(-1.) / 4;
+    p.scale = 2;
+    dst.clear();
+    atlas.draw(dst, 1, 3.5, 2.5, p);
+    // 4×4 的正方形旋转 45°。覆盖中心和曼哈顿距离不超过 2 的像素。
+    for (int y = 0; y < dst.height(); ++y) {
+        for (int x = 0; x < dst.width(); ++x) {
+            const auto& pixel = dst.image().at(x, y);
+            CHECK_EQ(pixel.r, std::abs(x - 3) + std::abs(y - 2) <= 2 ? 255 : 0);
+            CHECK_EQ(pixel.g, 0);
+            CHECK_EQ(pixel.b, 0);
+        }
+    }
+    dst.clear();
+    p.angle *= 2;
+    p.anchor_x = -0.5;
+    p.scale = 1;
+    atlas.draw(dst, 3, 1, .5, p);
+    CHECK_EQ(dst.image().at(1, 1).b, 255);
+    p.anchor_y = std::numeric_limits<double>::infinity();
+    CHECK(rejects([&] { atlas.draw(dst, 3, 1, 1, p); }));
+}
+
 TEST(blit_fast_path_matches_reference_for_all_edges) {
     const auto src = sheet();
     src->plot(3, 3, {48, 57, 69, 128});
