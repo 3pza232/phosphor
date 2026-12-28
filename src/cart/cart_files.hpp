@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -40,7 +41,9 @@ private:
     std::optional<std::string> read_packed(const std::string& inner_path) const;
 
     bool valid_ = false;
-    bool is_zip_ = false;
+    // 复制 CartFiles 时共享同一包索引。最后一个会话引用离开时关闭文件。
+    struct Archive;
+    std::shared_ptr<Archive> archive_;
     std::string cart_path_;
     std::string cart_id_;  // 卡带 id：覆盖层按键 `<cart_id>/…` 查找（mod.lua 的 overrides 注册）
 };

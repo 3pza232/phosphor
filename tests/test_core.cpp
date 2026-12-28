@@ -28,6 +28,7 @@
 #include "core/ui.hpp"
 #include "ui/frame.hpp"
 #include "cart/cart_files.hpp"
+#include <miniz.h>
 #include "core/cart_info.hpp"
 #include "cart/save_store.hpp"
 #include "pack/builtin.hpp"
@@ -2471,6 +2472,44 @@ TEST(cart_files_read_cap_and_path_safety) {
     CHECK(!files.exists("../escape.txt"));
 
     std::filesystem::remove_all(dir, ec);
+}
+
+TEST(cart_archive_reuses_index_and_releases_it_on_last_reference) {
+    namespace fs = std::filesystem;
+    const fs::path dir = unit_scratch("cart-archive");
+    fs::create_directories(dir);
+    const auto package = (dir / "trial.phos").string();
+    const std::string long_name = "maps/" + std::string(540, 'a') + ".txt";
+    for (const std::string data : {"one", "two"}) {
+        mz_zip_archive zip{};
+        CHECK(mz_zip_writer_init_file(&zip, package.c_str(), 0));
+        CHECK(mz_zip_writer_add_mem(&zip, long_name.c_str(), data.data(), data.size(), 6));
+        CHECK(mz_zip_writer_add_mem(&zip, "empty", "", 0, 0));
+        const std::string large(kMaxAssetBytes + 1, 'x');
+        CHECK(mz_zip_writer_add_mem(&zip, "oversize", large.data(), large.size(), 1));
+        CHECK(mz_zip_writer_finalize_archive(&zip));
+        CHECK(mz_zip_writer_end(&zip));
+        {
+            auto files = CartFiles::open(package);
+            auto copy = files;
+            CHECK(files.valid());
+            CHECK_EQ(files.entries("maps/").size(), size_t(1));
+            CHECK_EQ(files.entries("maps/").at(0), long_name);
+            files = CartFiles{};
+            CHECK(copy.exists("empty"));
+            CHECK(copy.read("empty").has_value());
+            CHECK(!copy.exists(std::string("empty\0more", 10)));
+            CHECK(!copy.read("oversize"));
+            CHECK_EQ(copy.size("oversize").value_or(0), large.size());
+            CHECK_EQ(copy.read(long_name).value_or(""), data);
+            CHECK(!copy.read("missing"));
+            CHECK_EQ(copy.read(long_name).value_or(""), data);
+        }
+        CHECK(fs::remove(package)); // Windows 仍有文件句柄时会失败
+    }
+    std::ofstream(package) << "not a zip";
+    CHECK(!CartFiles::open(package).valid());
+    CHECK(fs::remove(package));
 }
 
 TEST(json_value_dump_nonfinite_is_null) {
