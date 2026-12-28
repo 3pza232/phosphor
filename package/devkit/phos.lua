@@ -1338,11 +1338,11 @@ phos.sys = {}
 ---@return number
 function phos.sys.time() end
 
----当前实际画面帧率（逻辑帧率恒为 60；逻辑帧号见 phos.sys.frame）
+---Shell 窗口模式返回画面帧率。无头 Shell 与独立 Runtime 返回逻辑帧率 60。
 ---@return integer
 function phos.sys.fps() end
 
----当前逻辑帧号（与 state.query 的 frame 同源）："每 N 帧做一次"不必自己数
+---宿主逻辑帧号。Shell 换卡不归零，独立 Runtime 加载时归零。局内计时请在 update 推进。
 ---@return integer
 function phos.sys.frame() end
 

@@ -23,7 +23,7 @@ public:
     bool valid() const { return valid_; }
 
     /// 读取包内文件全文（经 mods 覆盖层）；不存在、越界、或超过单文件大小上限时返回 nullopt。
-    /// 上限见实现里的 kMaxReadBytes——一张超大素材不该无声地把 Lua 堆撑爆
+    /// 上限由 core/defaults.hpp 中的 kMaxAssetBytes 定义，ZIP 条目按解压后的字节数检查。
     std::optional<std::string> read(const std::string& inner_path) const;
 
     /// 文件是否存在（只 stat / 查目录项，**不读全文**，所以超大文件也如实报告存在）

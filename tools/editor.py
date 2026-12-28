@@ -1,4 +1,4 @@
-"""PHOSPHOR Editor。项目登记与工具独立，自动观察只处理文件元数据和 Git 状态。"""
+"""PHOSPHOR Editor。项目登记与工具独立，自动观察读取文件元数据、Git 状态与 SDK 事件记录。"""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor

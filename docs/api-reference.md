@@ -1547,7 +1547,7 @@ phos.debug.number({ zh = "爆炸半径", en = "Blast radius" },
 
 ```lua
 local t   = phos.sys.time()        -- 卡带运行秒数（从 init 起）
-local fps = phos.sys.fps()         -- 当前实际帧率
+local fps = phos.sys.fps()         -- Shell 窗口帧率，其他宿主见下文
 local fr  = phos.sys.frame()        -- 当前逻辑帧号（"每 N 帧一次"不必自己数）
 local r   = phos.sys.random(1, 100) -- 区间随机整数（确定性模式下由种子驱动）
 phos.sys.seed(42)                   -- 重置随机种子
@@ -1559,6 +1559,10 @@ phos.sys.language()                 -- 界面语言 "zh" / "en"（见下）
 phos.sys.capture_escape(true)       -- 接管 Esc：此后 Esc 是普通键（phos.input "escape"），
                                     -- 主机不再拿它做暂停/返回。联机对局用它弹"非暂停"菜单
 ```
+
+Shell 窗口模式的 `fps()` 来自窗口循环。无头 Shell 与独立 `Runtime`（含 Player、Web、Android）返回逻辑帧率 60，不能据此判断设备的实际呈现速度。
+
+`frame()` 是宿主提供的逻辑帧号。Shell 使用主机时钟，换卡和重载不归零。独立 Runtime 每次加载从 0 开始，完成一步后递增。插卡闪烁期间 Shell 可能跳过绘制，场景冻结世界时也可能跳过游戏更新。需要可复现的局内计时，请在 `init` 初始化计数器，在 `update(dt)` 推进，`draw()` 只读取状态。
 
 ### 卡带文案的多语言
 
