@@ -106,6 +106,14 @@ def verify(tmp):
             app.export()
             wait(app)
             exporter.assert_called_once_with(path, str(web), False, title="Map Lab", lang="zh", full_font=True)
+        app.target.set("apk")
+        apk = tmp / "map.apk"
+        with patch("tkinter.filedialog.asksaveasfilename", return_value=str(apk)), \
+             patch("studio.export_android", return_value=out) as exporter:
+            app.export()
+            wait(app)
+            exporter.assert_called_once_with(path, str(apk), False, title="Map Lab", lang="zh",
+                                             full_font=True, icon=str(path / "sample.png"))
         assert not errors, errors
         app.close()
     print("Studio project / preview / paint / save / check / export OK")

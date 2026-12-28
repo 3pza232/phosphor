@@ -4,15 +4,13 @@ import argparse
 import base64
 from io import BytesIO
 import json
-import os
 from pathlib import Path
 import re
-import shutil
 from tempfile import TemporaryDirectory
 import zipfile
 import zlib
 
-from export_game import ROOT, BUILD, OUT, execute, notices
+from export_game import ROOT, BUILD, OUT, notices, pack_cart, publish
 
 RUNTIME = BUILD / "web"
 FONTS = ROOT / "package/theme/font/default"
@@ -84,11 +82,7 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
     OUT.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=OUT) as scratch:
         cart = Path(scratch) / "game.phos"
-        if source.is_dir():
-            execute(cli, "--pack", source, "--out", cart)
-        else:
-            shutil.copyfile(source, cart)
-        name = json.loads(execute(cli, "--check-cart", cart, "--json"))["id"]
+        name = pack_cart(cli, source, cart)
         if not re.fullmatch("[a-z0-9-]+", name):
             raise ValueError("无效卡带 ID")
         output = Path(output).absolute() if output else OUT / f"{name}-web.html"
@@ -105,19 +99,9 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
         page = page.replace("/*ENGINE*/", script.read_text(encoding="utf8").replace("</script", r"<\/script"))
         page = page.replace("/*LICENSE*/", json.dumps(license_text).replace("<", r"\u003c"))
         page = page.replace("/*GAME*/", json.dumps(payload).replace("<", r"\u003c"))
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=output.parent) as stage:
-            dest = Path(stage) / "game.html"
-            dest.write_text(page, encoding="utf8", newline="\n")
-            if force:
-                os.replace(dest, output)
-            else:
-                # Windows 的 rename 不会覆盖刚出现的同名文件。
-                if os.name == "nt":
-                    dest.rename(output)
-                else:
-                    os.link(dest, output)
-    return output
+        dest = Path(scratch) / "game.html"
+        dest.write_text(page, encoding="utf8", newline="\n")
+        return publish(dest, output, force)
 
 
 if __name__ == "__main__":

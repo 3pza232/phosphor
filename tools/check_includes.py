@@ -23,6 +23,7 @@ DEPS = {
     "api": {"core", "cart", "net", "ui"},
     "devkit": {"api", "cart", "core", "pack", "ui"},
     "engine": {"api", "cart", "core", "render", "ui", "net"},
+    "android": {"core", "engine"},
     "web": {"core", "engine"},
     "player": {"core", "engine", "platform", "render"},
     "app": set(),

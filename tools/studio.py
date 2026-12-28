@@ -13,6 +13,7 @@ from PIL import Image, ImageTk
 from builder_ui import BG, SURFACE, PANEL, INK, DIM, MINT, Action, Rows, Tabs, brand, label, theme
 from export_game import BUILD, ROOT, OUT, execute, export_game
 from export_web import export_web
+from export_android import export_android
 from studio_map import MapEditor
 
 CARTS = ROOT / "package/carts"
@@ -50,13 +51,14 @@ class ExportPanel:
         cards = {}
         for i, (target, name, desc, symbol) in enumerate((
                 ("exe", "单个 EXE", "Windows  ·  x64", "\ue770"),
-                ("zip", "游戏 ZIP", "Windows  ·  解压运行", "\ue8b7"),
-                ("html", "Web 网页", "离线  ·  单个 HTML", "\ue774"))):
+                ("zip", "游戏 ZIP", "Windows  ·  x64", "\ue8b7"),
+                ("html", "Web 网页", "离线单 HTML", "\ue774"),
+                ("apk", "Android", "调试 APK  ·  64 位", "\ue8ea"))):
             formats.columnconfigure(i, weight=1, uniform="formats")
-            tile = tk.Frame(formats, padx=15, pady=12, highlightthickness=1, takefocus=1)
-            tile.grid(row=0, column=i, sticky="ew", padx=(0, 10 if i < 2 else 0))
+            tile = tk.Frame(formats, padx=10, pady=12, highlightthickness=1, takefocus=1)
+            tile.grid(row=0, column=i, sticky="ew", padx=(0, 10 if i < 3 else 0))
             icon = label(tile, symbol, face="Segoe MDL2 Assets", size=22)
-            icon.pack(side="left", padx=(0, 12))
+            icon.pack(side="left", padx=(0, 8))
             label(tile, name, bold=True, size=15, fg=INK).pack(anchor="w")
             label(tile, desc, size=12, fg=DIM).pack(anchor="w", pady=(3,0))
             cards[target] = tile, icon
@@ -92,11 +94,13 @@ class ExportPanel:
         resize()
         ttk.Label(form, textvariable=size, style="Dim.TLabel").grid(row=4, column=2)
         ttk.Checkbutton(form, text="全屏启动", variable=self.full).grid(row=5, column=1, sticky="w", pady=8)
-        windows = [widget for row in (3,4,5) for widget in form.grid_slaves(row=row)]
+        icon_fields = form.grid_slaves(row=3)
+        windows = form.grid_slaves(row=4) + form.grid_slaves(row=5)
         web = ttk.Frame(form)
-        web.grid(row=3, column=1, columnspan=2, rowspan=3, sticky="ew", pady=12)
+        web.grid(row=4, column=1, columnspan=2, rowspan=2, sticky="ew", pady=12)
         ttk.Checkbutton(web, text="保留完整中文字体，适合动态文本", variable=self.full_font).pack(anchor="w")
-        ttk.Label(web, text="640 × 360   /   键盘、鼠标与触屏   /   不支持联机",
+        hint = tk.StringVar()
+        ttk.Label(web, textvariable=hint,
                   style="Dim.TLabel").pack(anchor="w", pady=(12,0))
         ttk.Button(form, text="选择位置并导出", command=self.export, style="Go.TButton").grid(
             row=6, column=1, sticky="ew", pady=14)
@@ -111,9 +115,14 @@ class ExportPanel:
                 for child in tile.winfo_children():
                     child.configure(bg=color)
                 icon.configure(fg=MINT if selected else DIM)
-            for widget in windows:
+            portable = target in ("html", "apk")
+            for widget in icon_fields:
                 widget.grid_remove() if target == "html" else widget.grid()
-            web.grid() if target == "html" else web.grid_remove()
+            for widget in windows:
+                widget.grid_remove() if portable else widget.grid()
+            hint.set("Android 8+   /   ARM64 与 x86_64   /   本地调试签名，限试玩" if target == "apk"
+                     else "640 × 360   /   键盘、鼠标与触屏   /   不支持联机")
+            web.grid() if portable else web.grid_remove()
         self.target.trace_add("write", update)
         update()
 
@@ -122,7 +131,7 @@ class ExportPanel:
             return
         target = self.target.get()
         suffix = "." + target
-        tag = "-web" if target == "html" else "-win64"
+        tag = {"html":"-web", "apk":"-debug"}.get(target, "-win64")
         OUT.mkdir(parents=True, exist_ok=True)
         name = filedialog.asksaveasfilename(parent=self.root, initialdir=OUT, initialfile=self.project.name+tag+suffix,
                     defaultextension=suffix, filetypes=[("游戏", "*"+suffix)], confirmoverwrite=True)
@@ -130,9 +139,11 @@ class ExportPanel:
             path = self.project
             replace = Path(name).exists()
             opts = dict(title=self.title.get().strip(), lang=self.lang.get())
-            if target == "html":
-                exporter = export_web
+            if target in ("html", "apk"):
+                exporter = export_android if target == "apk" else export_web
                 opts.update(full_font=self.full_font.get())
+                if target == "apk":
+                    opts.update(icon=self.icon.get() or None)
             else:
                 exporter = export_game
                 opts.update(single=target=="exe", icon=self.icon.get() or None,

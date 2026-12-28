@@ -43,6 +43,31 @@ def notices():
     return "\n\n".join(texts)
 
 
+def pack_cart(cli, source, cart):
+    if source.is_dir():
+        execute(cli, "--pack", source, "--out", cart)
+    elif source.suffix.lower() == ".phos":
+        shutil.copyfile(source, cart)
+    else:
+        raise ValueError("请提供卡带源码目录或 .phos 文件")
+    return json.loads(execute(cli, "--check-cart", cart, "--json"))["id"]
+
+
+def publish(package, output, force):
+    """先在目标卷写完整文件，再原子发布。没有覆盖授权时也防止并发替换。"""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as staging:
+        final = Path(staging) / output.name
+        shutil.copyfile(package, final)
+        if force:
+            os.replace(final, output)
+        elif os.name == "nt":
+            final.rename(output)
+        else:
+            os.link(final, output)
+    return output
+
+
 def export_game(source, output=None, force=False, *, single=False, title="", icon=None,
                 cell=12, lang="zh", fullscreen=False, runtime=BUILD):
     if not 4 <= cell <= 32 or lang not in ("zh", "en") or len(title) > 128 or "\0" in title:
@@ -74,13 +99,7 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
     with TemporaryDirectory(dir=OUT) as scratch:
         tmp = Path(scratch)
         cart = tmp / "game.phos"
-        if source.is_dir():
-            execute(cli, "--pack", source, "--out", cart)
-        elif source.suffix.lower() == ".phos":
-            shutil.copyfile(source, cart)
-        else:
-            raise ValueError("请提供卡带源码目录或 .phos 文件")
-        execute(cli, "--check-cart", cart, "--json")
+        pack_cart(cli, source, cart)
         # 先在独立存档下试跑实际要交付的卡带，捕获缺少模块或素材等加载错误。
         execute(player, "--cart", cart, "--headless", "--frames", "3",
                 "--save-dir", tmp / "saves", "--report", tmp / "state.json")
@@ -130,17 +149,7 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
             with zipfile.ZipFile(package) as z:
                 if z.testzip() is not None:
                     raise RuntimeError("ZIP 校验失败")
-        # 在目标所在卷完成最后一次替换。失败时不留下半个成品。
-        with TemporaryDirectory(dir=output.parent) as staging:
-            final = Path(staging) / ("game" + suffix)
-            shutil.copyfile(package, final)
-            if force:
-                os.replace(final, output)
-            elif os.name == "nt":
-                os.rename(final, output)  # Windows 默认拒绝覆盖，兼容不支持硬链接的卷
-            else:
-                os.link(final, output)
-    return output
+        return publish(package, output, force)
 
 
 if __name__ == "__main__":
