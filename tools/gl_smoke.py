@@ -15,7 +15,7 @@ GL 渲染、逐层叠画、着色器的笔画覆盖率分支只在**开窗**时�
 
 需要图形环境（会真的弹窗）与 Pillow。GL 回读依赖真实/软件 GL 上下文：
 CI 上没有图形环境时本脚本会以明确报错退出，而不是假绿 —— 该跑它的地方（开发机、
-带 llvmpipe 的作业）才跑。用法（工作目录必须是含 phosphor.exe 的构建目录）::
+带 llvmpipe 的作业）才跑。用法（工作目录必须是含 phosphor-shell.exe 的构建目录）::
 
     cd build
     python ../tools/gl_smoke.py

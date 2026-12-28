@@ -379,7 +379,7 @@ phosphor/
 
 | 类别 | 内容 | 能不能删 |
 |------|------|----------|
-| CMake 产物 | `CMakeCache.txt`、`CMakeFiles/`、`Makefile`、`cmake_install.cmake`、`compile_commands.json`、`lib*.a`、`phosphor.exe` | 删了要重新构建 |
+| CMake 产物 | `CMakeCache.txt`、`CMakeFiles/`、`Makefile`、`cmake_install.cmake`、`compile_commands.json`、`lib*.a`、`phosphor-shell.exe` | 删了要重新构建 |
 | 构建时同步 | `carts/`、`devkit/`、`theme/`、`mods/`、`saves/README.txt`、`docs/` —— 每次构建从 `package/` 与 `docs/` 同步而来（逐文件，规则见 `tools/sync_package.cmake`） | 可删，下次构建自动回来 |
 | 运行期生成 | `config.json`（机台设置）、`saves/*.sav`（你的存档） | **保留**（删除会丢失设置与纪录） |
 | 测试输出 | `tests-out/<专项>/` | 退出测试后可用 `tools/clean.py` 清除 |
@@ -397,7 +397,7 @@ phosphor/
 
 ```
 PHOSPHOR/
-├── phosphor.exe
+├── phosphor-shell.exe
 ├── （运行所需 dll）
 ├── theme/                 # 内容区（出厂默认包随发行版提供），每个子文件夹有 README.txt 引导
 │   ├── skin/     皮肤与机台配置

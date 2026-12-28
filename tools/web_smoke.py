@@ -33,7 +33,7 @@ function init()
 end
 """, encoding="utf8")
     packed = folder / "nextgen.phos"
-    execute(BUILD / "phosphor.exe", "--pack", cart, "--out", packed)
+    execute(BUILD / "phosphor-cli.exe", "--pack", cart, "--out", packed)
     return export_web(packed, folder / "probe.html", title="</script><script>throw 123</script>")
 
 

@@ -9,7 +9,7 @@
 ## 新建与运行
 
 日常开发、运行和验收使用唯一的 `build/`。从仓库根执行
-`cmake --preset dev` 和 `cmake --build --preset dev`，启动 `build/phosphor.exe`。
+`cmake --preset dev` 和 `cmake --build --preset dev`，启动 `build/phosphor-shell.exe`。
 发行只用 `python tools/package_release.py`，不要复制整个运行目录。
 
 - `dist/` 只保留当前主机发行 ZIP。出厂卡带统一以 `carts/<id>/` 源码目录随 ZIP 交付。
@@ -23,11 +23,11 @@
 新卡带用未占用的英文小写 id，已有卡带跳过生成步骤。
 
 ```powershell
-./build/phosphor.exe --new package/carts/mygame
+./build/phosphor-shell.exe --new package/carts/mygame
 cmake --build build
 Set-Location build
-./phosphor.exe --cart carts/mygame
-./phosphor.exe --check-cart carts/mygame
+./phosphor-shell.exe --cart carts/mygame
+./phosphor-shell.exe --check-cart carts/mygame
 python ../tools/cart_verify.py --cart mygame --keys right a --expect play
 ```
 

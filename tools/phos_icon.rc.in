@@ -22,8 +22,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "PHOSPHOR"
       VALUE "FileVersion", "@PHOS_VERSION@"
-      VALUE "InternalName", "phosphor"
-      VALUE "OriginalFilename", "phosphor.exe"
+      VALUE "InternalName", "@PHOS_PROGRAM@"
+      VALUE "OriginalFilename", "@PHOS_PROGRAM@.exe"
       VALUE "ProductName", "PHOSPHOR"
       VALUE "ProductVersion", "@PHOS_VERSION@"
     END

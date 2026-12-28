@@ -13,8 +13,8 @@
 ninja -j16                                  # 构建
 ./phosphor_tests.exe                        # 143 用例 / 1,636 断言
 python ../tools/run_checks.py --gui         # 14 项无头 + 2 项开窗门禁
-./phosphor.exe --check-api                 # 150/150
-./phosphor.exe --check-packs --root ../package   # 45 包 0 error / 0 warning
+./phosphor-shell.exe --check-api                 # 150/150
+./phosphor-shell.exe --check-packs --root ../package   # 45 包 0 error / 0 warning
 python ../tools/pixel_golden.py            # 10 场景像素基线（非门禁）
 python ../tools/perf_budget.py             # 性能预算报告（非门禁）
 ```

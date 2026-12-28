@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从 theme/icon/phos_icon.jpg 生成 Windows 可执行文件用的多尺寸 .ico。
+"""从原始 JPG 与两个应用 PNG 生成 Windows 多尺寸 .ico。
 
 为什么是**开发期**脚本、而不是构建期生成：工程构建不依赖 Python（见 architecture.md），
 而 exe 的图标是**链接期资源**（嵌进可执行文件，不像窗口图标那样运行时能换），所以
@@ -18,7 +18,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "package" / "theme" / "icon" / "phos_icon.jpg"
-DST = ROOT / "package" / "theme" / "icon" / "phos_icon.ico"
 SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
@@ -28,13 +27,11 @@ def main() -> int:
     except ImportError:
         print("需要 Pillow 才能生成图标（pip install pillow）", file=sys.stderr)
         return 2
-    if not SRC.exists():
-        print(f"找不到源图：{SRC}", file=sys.stderr)
-        return 2
-
-    image = Image.open(SRC).convert("RGBA")
-    image.save(DST, format="ICO", sizes=[(size, size) for size in SIZES])
-    print(f"wrote {DST.relative_to(ROOT)} ({DST.stat().st_size} bytes)")
+    for path in (SRC, SRC.with_name("phosphor-shell.png"), ROOT / "tools/art/phosphor-editor.png"):
+        dest = path.with_suffix(".ico")
+        with Image.open(path) as image:
+            image.convert("RGBA").save(dest, format="ICO", sizes=[(size, size) for size in SIZES])
+        print(f"wrote {dest.relative_to(ROOT)} ({dest.stat().st_size} bytes)")
     return 0
 
 

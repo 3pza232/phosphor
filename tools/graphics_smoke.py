@@ -171,7 +171,7 @@ def main():
         atlas.putpixel((1, 0), (0, 255, 0, 128))
         atlas.save(cart / "atlas.png")
         packed = Path(tmp) / "probe.phos"
-        subprocess.run(["./phosphor.exe", "--pack", cart, "--out", packed], check=True, timeout=20)
+        subprocess.run(["./phosphor-shell.exe", "--pack", cart, "--out", packed], check=True, timeout=20)
         check(packed, args.gl, out)
     with Host(cart="devkit/examples/prism", log_path=str(out / "prism.log")) as host:
         host.step(45)

@@ -8,7 +8,7 @@ PHOSPHOR 图标
                   改这张、存盘、重开主机即生效（无需重新构建）。
                   读不到就退回系统默认图标，并在主机日志里留一行。
 
-  phos_icon.ico   可执行文件图标 —— Explorer / 任务栏给 phosphor.exe 显示的那枚。
+  phos_icon.ico   可执行文件图标 —— Explorer / 任务栏给 phosphor-shell.exe 显示的那枚。
                   它是**链接期嵌进 exe 的 Win32 资源**，运行时改不动：
                   光换 jpg 不会改它（窗口图标会变，exe 图标不会）。
 

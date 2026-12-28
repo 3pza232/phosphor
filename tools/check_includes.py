@@ -13,6 +13,7 @@ SUFFIXES = {".cpp", ".hpp", ".h", ".inl"}
 DEPS = {
     "core": set(),
     "agent": {"core"},
+    "cli": {"agent", "core", "devkit", "platform"},
     "platform": {"core"},
     "render": {"core"},
     "ui": {"core"},

@@ -79,18 +79,18 @@
 
 ## 启动
 
-绿色免安装：解压后双击 `phosphor.exe` 即可，不需要安装、不需要运行库。
+绿色免安装：解压后双击 `phosphor-shell.exe` 即可，不需要安装、不需要运行库。
 内容根默认是**程序所在目录**（当前目录本身就是运行目录时优先用当前目录），
 所以从桌面、快捷方式或任意目录启动都能找到 `carts/`；要指到别处用 `--root <目录>`。
 
-从终端启动时可以带参数（`phosphor.exe --help` 是权威列表）：
+从终端启动时可以带参数（`phosphor-shell.exe --help` 是权威列表）：
 
 ```bash
-phosphor --cart carts/snake      # 直接进某张卡带，跳过卡带架
-phosphor --scan carts            # 只列出扫到的卡带
-phosphor --save-dir my-saves     # 把存档写到别处（多份进度互不干扰）
-phosphor --root <目录>           # 内容根（默认程序所在目录；从别处启动时用）
-phosphor --log host.log          # 把主机日志落盘（排查问题时查看）
+phosphor-shell --cart carts/snake      # 直接进某张卡带，跳过卡带架
+phosphor-shell --scan carts            # 只列出扫到的卡带
+phosphor-shell --save-dir my-saves     # 把存档写到别处（多份进度互不干扰）
+phosphor-shell --root <目录>           # 内容根（默认程序所在目录；从别处启动时用）
+phosphor-shell --log host.log          # 把主机日志落盘（排查问题时查看）
 ```
 
 ## 操作
@@ -199,7 +199,7 @@ phosphor --log host.log          # 把主机日志落盘（排查问题时查看
 ## 设置
 
 暂停菜单里的「设置」能改：皮肤、启动动画、音效方案、字体、字号、界面语言、
-CRT 强度、帧率、音量、卡带架样式。这些设置写进 `config.json`（与 `phosphor.exe` 同级），
+CRT 强度、帧率、音量、卡带架样式。这些设置写进 `config.json`（与 `phosphor-shell.exe` 同级），
 删掉它会回到出厂默认；**卡带与存档都不受影响**。设置项多时按 `/` 搜索，输入即过滤，
 方向键/回车仍操作过滤后的行；`Esc` 只退出搜索、再按一次才回卡带架。
 
@@ -210,7 +210,7 @@ CRT 强度、帧率、音量、卡带架样式。这些设置写进 `config.json
 
 **卡带没出现在卡带架上？**
 确认它在 `carts/` 里、且目录下有 `manifest.lua`（或是一个 `.phos` 文件）。
-用 `phosphor --scan carts` 看主机到底认到了什么、报了什么错。
+用 `phosphor-shell --scan carts` 看主机到底认到了什么、报了什么错。
 
 **改了卡带为什么不生效？**
 开发目录（仓库）里 `carts/` 由构建时从源码同步而来，存盘即生效。

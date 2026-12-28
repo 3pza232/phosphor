@@ -152,7 +152,7 @@ def exercise(root):
     (path / "main.lua").write_text(SOURCE, encoding="utf8")
     images(path)
     packed = root / "nextgen.phos"
-    subprocess.run(["./phosphor.exe", "--pack", path, "--out", packed], check=True)
+    subprocess.run(["./phosphor-shell.exe", "--pack", path, "--out", packed], check=True)
     for item in (path, packed):
         with Host(cart=item.as_posix(), log_path=str(OUT / "api.log")) as host:
             for _ in range(3):
@@ -205,9 +205,9 @@ def play(item, skin, lang):
 
 def bankshot(root):
     src, packed = Path("devkit/examples/bankshot"), root / "bankshot.phos"
-    subprocess.run(["./phosphor.exe", "--pack", src, "--out", packed], check=True)
+    subprocess.run(["./phosphor-shell.exe", "--pack", src, "--out", packed], check=True)
     for item in (src, packed):
-        subprocess.run(["./phosphor.exe", "--check-cart", item], check=True)
+        subprocess.run(["./phosphor-shell.exe", "--check-cart", item], check=True)
     ref = play(src, "default", "zh")
     actual = play(packed, "inkstone", "zh")
     assert not ImageChops.difference(ref, actual).getbbox()

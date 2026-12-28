@@ -11,7 +11,7 @@
 * **可复现**：同种子同参数跑两遍，屏幕文本与像素**逐字节一致**——这条是主机属性，
   时间推进、随机源、渲染都不许掺进墙钟或别的运行期状态。
 
-用法（工作目录必须是含 phosphor.exe 的构建目录）::
+用法（工作目录必须是含 phosphor-shell.exe 的构建目录）::
 
     cd build
     python ../tools/cart_smoke.py                # 出厂卡带各 240 帧、跑两遍
@@ -72,7 +72,7 @@ SOAK_KEYS = ("right", "left", "up", "down", "space", "x", "b", "m", "k")
 #: 是脆的（菜单一加行就停错地方），而且这种脆法不会让门禁变红，只会让它白测一场
 START_MARKERS = ("开始", "START")
 
-EXE = "./phosphor.exe"
+EXE = "./phosphor-shell.exe"
 SCRATCH_DIR = Path("tests-out/cart-smoke")
 
 
@@ -203,7 +203,7 @@ def main() -> int:
     args = parser.parse_args()
 
     if not Path(EXE).exists():
-        raise SystemExit(f"{EXE} 不存在——请在含 phosphor.exe 的构建目录里运行")
+        raise SystemExit(f"{EXE} 不存在——请在含 phosphor-shell.exe 的构建目录里运行")
 
     available, broken = scan_carts()
     carts = args.cart or available

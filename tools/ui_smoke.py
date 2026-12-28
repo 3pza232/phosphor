@@ -9,7 +9,7 @@
   （侧栏那次 input=false 不会抢走 Tab/确认）；
 * 事件：列表确认带 index、勾选带 checked、文本域提交带 text，且都能改变卡带状态。
 
-跑法（在含 phosphor.exe 的构建目录）：python ../tools/ui_smoke.py
+跑法（在含 phosphor-shell.exe 的构建目录）：python ../tools/ui_smoke.py
 """
 
 from __future__ import annotations

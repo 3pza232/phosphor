@@ -9,7 +9,7 @@
 * **不建层**：`layers` 为空且 `merge_ms` 恒为 0 —— 主循环里连一次合成都不会发生。
   这一半是"纯增量"的可观测证据：既有卡带照旧走原来的单层路径。
 
-用法（工作目录必须是含 phosphor.exe 的构建目录）::
+用法（工作目录必须是含 phosphor-shell.exe 的构建目录）::
 
     cd build
     python ../tools/layer_smoke.py

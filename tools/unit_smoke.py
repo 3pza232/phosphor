@@ -8,7 +8,7 @@
 `phosphor_tests` 是**纯测试产物**：`clean.py` 会把它清掉以保持构建目录干净。
 所以它不在时本脚本**按需重建**（增量链一下，很快），用后即清的目录照样能通过门禁。
 
-用法（工作目录必须是含 phosphor.exe 的构建目录）::
+用法（工作目录必须是含 phosphor-shell.exe 的构建目录）::
 
     cd build
     python ../tools/unit_smoke.py

@@ -5,7 +5,7 @@
 跨平台、带超时、不依赖 BOM。
 每段都**断言**而不是只打印：失败以非 0 退出码结束，可直接当门禁用。
 
-用法（工作目录必须是含 phosphor.exe 的构建目录）::
+用法（工作目录必须是含 phosphor-shell.exe 的构建目录）::
 
     cd build
     python ../tools/control_test.py

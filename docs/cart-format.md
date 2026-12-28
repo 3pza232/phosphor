@@ -30,8 +30,8 @@ snake.phos  （zip 容器）
 **打包**：开发期直接用目录形态（`--cart <dir>`），分发前用 DevKit 打包：
 
 ```bash
-phosphor --pack <cart-dir> [--out <file>]     # 校验 manifest 与入口，产出 dist/<id>.phos
-phosphor --new <dir> [--id <id>] [--name <标题>] [--author <你>]
+phosphor-shell --pack <cart-dir> [--out <file>]     # 校验 manifest 与入口，产出 dist/<id>.phos
+phosphor-shell --new <dir> [--id <id>] [--name <标题>] [--author <你>]
                                               # 从模板生成骨架（创建时即命名）
                                               # 其余身份字段（作者/简介/图标/侧栏/存档）都在 manifest.lua 里改
 ```

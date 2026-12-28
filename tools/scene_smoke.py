@@ -10,7 +10,7 @@
 * pop 执行 on_exit、ticks 恢复推进、state.query.scenes 清空；
 * 同一张卡带可以再次压栈（栈状态干净）。
 
-跑法（在含 phosphor.exe 的构建目录）：python ../tools/scene_smoke.py
+跑法（在含 phosphor-shell.exe 的构建目录）：python ../tools/scene_smoke.py
 """
 
 from __future__ import annotations

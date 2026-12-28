@@ -3,7 +3,7 @@
 
 为什么需要它：文本基线（shell_golden.py）只能证明"字符网格没变"，字体、CRT 后处理、
 主题配色与像素级绘制（同格两笔 / 半格）的回归它看不见。这里用同一台构建出的
-phosphor.exe 跑固定场景，把 CPU 光栅化截图缩到 320x180 后与基线比。
+phosphor-shell.exe 跑固定场景，把 CPU 光栅化截图缩到 320x180 后与基线比。
 
 场景有两类：
 * CLI 直出（--frames/--seed/--screenshot）：snake / xiangqi / 开机 / 卡带架；
@@ -12,7 +12,7 @@ phosphor.exe 跑固定场景，把 CPU 光栅化截图缩到 320x180 后与基�
 
 只在核实视觉改动后使用 --update 重建基线。
 
-跑法（仓库根或含 phosphor.exe 的构建目录都可）::
+跑法（仓库根或含 phosphor-shell.exe 的构建目录都可）::
 
     python tools/pixel_golden.py            # 校验（失败非零退出）
     python tools/pixel_golden.py --update   # 重建基线（界面有意改变时才做）
@@ -127,13 +127,13 @@ HOST_SCENES = (
 def find_exe() -> tuple[Path, Path]:
     """返回 (exe, 工作目录)。优先使用当前构建目录，避免误测其他预设的旧产物。"""
     candidates = (
-        (Path.cwd() / "phosphor.exe", Path.cwd()),
-        (REPO / "build" / "phosphor.exe", REPO / "build"),
+        (Path.cwd() / "phosphor-shell.exe", Path.cwd()),
+        (REPO / "build" / "phosphor-shell.exe", REPO / "build"),
     )
     for exe, workdir in candidates:
         if exe.is_file():
             return exe.resolve(), workdir.resolve()
-    raise SystemExit("找不到 phosphor.exe（期望 build/phosphor.exe 或在构建目录里运行）")
+    raise SystemExit("找不到 phosphor-shell.exe（期望 build/phosphor-shell.exe 或在构建目录里运行）")
 
 
 def _prepare_scene(workdir: Path, name: str,
@@ -182,7 +182,7 @@ def capture_cli(exe: Path, workdir: Path, name: str, cart: str | None, frames: i
     proc = subprocess.run(command, cwd=workdir, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", check=False)
     if proc.returncode != 0:
-        raise RuntimeError(f"{name}: phosphor.exe 退出码 {proc.returncode}\n{proc.stderr[-800:]}")
+        raise RuntimeError(f"{name}: phosphor-shell.exe 退出码 {proc.returncode}\n{proc.stderr[-800:]}")
     if not raw.is_file():
         raise RuntimeError(f"{name}: 没有生成截图 {raw}\n{proc.stderr[-800:]}")
     return _thumbnail(_load_and_save_source(raw, scene_dir, name))

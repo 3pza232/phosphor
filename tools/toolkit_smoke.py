@@ -8,7 +8,7 @@
 * phos.text.score/clock/percent：千分位、mm:ss、百分比的唯一实现；
 * phos.save：标量按原类型、表值按结构（嵌套对象 / 数组）跨重载原样读写。
 
-跑法（在含 phosphor.exe 的构建目录）：python ../tools/toolkit_smoke.py
+跑法（在含 phosphor-shell.exe 的构建目录）：python ../tools/toolkit_smoke.py
 """
 
 from __future__ import annotations

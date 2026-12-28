@@ -21,7 +21,7 @@
 选哪张卡：`--shelf-cart <id>` 按名字挑（架上的顺序见 `state.query` 的 `shelf`），
 `--shelf-down N` 只做相对移动，`--cart <路径>` 跳过卡带架直接进。
 
-用法（在含 phosphor.exe 的构建目录里跑）::
+用法（在含 phosphor-shell.exe 的构建目录里跑）::
 
     python ../tools/agent_play.py --shelf-cart bricks   # 开窗，挑 BRICKS 玩 40 步
     python ../tools/agent_play.py                       # 就玩架上当前选中的那张

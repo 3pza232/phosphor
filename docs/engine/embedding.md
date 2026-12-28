@@ -1,6 +1,6 @@
 # 在其他程序中运行 PHOSPHOR 卡带
 
-需要直接玩一张卡带时，在 `build/` 下执行 `./phosphor.exe --cart carts/snake` 即可。
+需要直接玩一张卡带时，在 `build/` 下执行 `./phosphor-shell.exe --cart carts/snake` 即可。
 需要自己控制事件循环、输入和显示时，用 CMake 链接 `phos::engine`。仓库中的 [独立运行测试](../../tests/engine_smoke.cpp) 只依赖这个目标。
 
 ## 最小工程

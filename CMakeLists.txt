@@ -131,6 +131,16 @@ list(REMOVE_ITEM PHOS_SOURCES ${shell_sources})
 add_library(phos_shell STATIC ${shell_sources})
 target_link_libraries(phos_shell PUBLIC phos_ui)
 
+# 开发命令由 Shell 和独立 CLI 共用，CLI 只链接引擎与文件路径支持。
+set(PHOS_COMMANDS src/cli/commands.cpp src/agent/cli.cpp src/devkit/cart_lint.cpp src/devkit/packer.cpp)
+list(TRANSFORM PHOS_COMMANDS PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+list(REMOVE_ITEM PHOS_SOURCES ${PHOS_COMMANDS} "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/main.cpp")
+add_library(phos_commands STATIC ${PHOS_COMMANDS})
+target_include_directories(phos_commands PRIVATE ${EXTERN}/sol2)
+target_link_libraries(phos_commands PUBLIC phos::engine PRIVATE miniz lua)
+add_executable(phosphor-cli src/cli/main.cpp src/platform/paths.cpp)
+target_link_libraries(phosphor-cli PRIVATE phos_commands)
+
 # 窗口、输入、GL 呈现由两个桌面入口共用。单游戏程序不链接 shell、控制台和内容管理。
 set(PHOS_DESKTOP_SOURCES
     src/platform/window.cpp src/platform/paths.cpp
@@ -143,26 +153,27 @@ target_link_libraries(phos_desktop PUBLIC phos_engine PRIVATE glad glfw opengl32
 add_executable(phosphor_player WIN32 src/player/main.cpp)
 target_link_libraries(phosphor_player PRIVATE phos_desktop)
 
-add_executable(phosphor WIN32 ${PHOS_SOURCES})
-target_include_directories(phosphor PRIVATE
+add_executable(phosphor-shell WIN32 ${PHOS_SOURCES})
+target_include_directories(phosphor-shell PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${EXTERN}/stb
     ${EXTERN}/sol2
     ${EXTERN}/miniaudio)
-target_link_libraries(phosphor PRIVATE phos_desktop phos_shell glad glfw lua miniz imgui opengl32 gdi32 user32 shell32)
+target_link_libraries(phosphor-shell PRIVATE phos_commands phos_desktop phos_shell glad glfw lua miniz imgui opengl32 gdi32 user32 shell32)
 # 控制通道使用 Winsock，输入法开关使用 IMM32（均仅 Windows）
 if(WIN32)
-    target_link_libraries(phosphor PRIVATE ws2_32 imm32)
+    target_link_libraries(phosphor-shell PRIVATE ws2_32 imm32)
 endif()
 
 # MinGW：静态链接运行时，产出免依赖 exe
 if(MINGW)
+    target_link_options(phosphor-cli PRIVATE -static-libgcc -static-libstdc++)
     target_link_options(phosphor_player PRIVATE -static-libgcc -static-libstdc++)
-    target_link_options(phosphor PRIVATE -static-libgcc -static-libstdc++)
+    target_link_options(phosphor-shell PRIVATE -static-libgcc -static-libstdc++)
 endif()
 
 # --- Windows 可执行文件资源：exe 图标 + 版本信息 ---
-# 窗口图标（glfwSetWindowIcon，运行时读 theme/icon/phos_icon.jpg）与 exe 图标是**两件事**：
+# 窗口图标（glfwSetWindowIcon，运行时读 theme/icon/）与 exe 图标是**两件事**：
 # Explorer / 任务栏给 exe 显示的图标是**链接期嵌入的 Win32 资源**，只能用 .rc 烘焙。
 # .ico 由 `python tools/make_icon.py` 从那张 jpg 生成、随源码提交（构建不依赖 Python）。
 # 版本号从 version.hpp 解析，保持单一真源；非 Windows 平台跳过（图标随平台而异）。
@@ -177,10 +188,15 @@ if(WIN32)
     endif()
     string(REPLACE "." "," PHOS_VERSION_COMMA "${PHOS_VERSION}")
     set(PHOS_VERSION_COMMA "${PHOS_VERSION_COMMA},0")  # VERSIONINFO 的 FILEVERSION 要四段
+    set(PHOS_PROGRAM "phosphor_player")
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tools/phos_icon.rc.in"
                    "${CMAKE_BINARY_DIR}/phos_icon.rc" @ONLY)
     target_sources(phosphor_player PRIVATE "${CMAKE_BINARY_DIR}/phos_icon.rc")
-    target_sources(phosphor PRIVATE "${CMAKE_BINARY_DIR}/phos_icon.rc")
+    set(PHOS_PROGRAM "phosphor-shell")
+    set(PHOS_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/package/theme/icon/phosphor-shell.ico")
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tools/phos_icon.rc.in"
+                   "${CMAKE_BINARY_DIR}/shell_icon.rc" @ONLY)
+    target_sources(phosphor-shell PRIVATE "${CMAKE_BINARY_DIR}/shell_icon.rc")
 endif()
 
 # --- 纯逻辑单元测试：不依赖 GL / GLFW / Lua，可无窗口、无显卡运行 ---
@@ -229,7 +245,7 @@ add_custom_target(assemble_package ALL
     COMMAND ${CMAKE_COMMAND}
         -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/package
         -DDOCS=${CMAKE_CURRENT_SOURCE_DIR}/docs
-        -DDEST=$<TARGET_FILE_DIR:phosphor>
+        -DDEST=$<TARGET_FILE_DIR:phosphor-shell>
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/sync_package.cmake
     COMMENT "同步 PHOSPHOR 运行包（真实文件，可直接发包）")
-add_dependencies(assemble_package phosphor)
+add_dependencies(assemble_package phosphor-shell)

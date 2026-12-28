@@ -184,7 +184,7 @@ def exercise(root, gl):
     targets = [path]
     if not gl:
         packed = root / "drawing.phos"
-        subprocess.run(["./phosphor.exe", "--pack", path, "--out", packed], check=True)
+        subprocess.run(["./phosphor-shell.exe", "--pack", path, "--out", packed], check=True)
         targets.append(packed)
     for target in targets:
         with Host(cart=target.as_posix(), headless=not gl, extra=["--log", str(OUT / "host.log")],

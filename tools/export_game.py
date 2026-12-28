@@ -77,7 +77,7 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
     if not source.exists() and len(source.parts) == 1:
         source = ROOT / "package/carts" / source
     source = source.resolve(strict=True)
-    cli = runtime / "phosphor.exe"
+    cli = runtime / "phosphor-cli.exe"
     player = runtime / "phosphor_player.exe"
     if not player.is_file() or not cli.is_file():
         raise RuntimeError("请先运行 cmake --preset dev 和 cmake --build --preset dev")

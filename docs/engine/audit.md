@@ -159,7 +159,7 @@ towerdef 用存档 v2 表值（旧 RLE 存档兼容解码）+ `phos.observe` 验
 | K5 | 没有结构化观测约定 | `debug_state()` 各卡手搓（worms 约 200 行、towerdef/crawl 各约 60 行），字段名无约束 | ✅ **已提供**：`phos.observe{字段 = 值/函数}`（查询时求值，深度 4 序列化，单字段报错不拖垮整份）；`debug_state()` 仍兼容 |
 | K6 | 层上限 6 已被用满 | worms 已用 6 层（`carts/worms/main.lua:532-537`）；再加"UI/调试覆盖层"就是错误 |
 | K7 | `--check-api` 只比对"名字" | `devkit/api_check.cpp:159-171`：实装/注解的函数名与 `@field` 名一致即通过，无法发现语义漂移（`center_text` 忽略可玩区、`sprite` 丢亮度参数） |
-| K8 | 卡带内仍允许隐式全局 | 旧：towerdef 的 `menu_rows`、worms 的 `fire`；无 lint 拦截 | ✅ **已提供**：`phosphor --check-cart` 静态检查（manifest/入口/隐式全局/`screen.size()`/阻塞 discover/require/观测声明），门禁 `tools/cart_lint.py` 覆盖全部出厂卡带与示例；已有隐式全局已改为 local |
+| K8 | 卡带内仍允许隐式全局 | 旧：towerdef 的 `menu_rows`、worms 的 `fire`；无 lint 拦截 | ✅ **已提供**：`phosphor-shell --check-cart` 静态检查（manifest/入口/隐式全局/`screen.size()`/阻塞 discover/require/观测声明），门禁 `tools/cart_lint.py` 覆盖全部出厂卡带与示例；已有隐式全局已改为 local |
 
 > **第二轮状态**：K1 部分缓解（模板 `panel.lua` 已改用声明式界面；`main.lua` 仍是"十条约定"）；
 > K2–K6、K8 仍在；K7 未变（`--check-api` 仍只校验名字与 `@field` 名，不校验语义）。

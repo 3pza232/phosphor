@@ -19,7 +19,7 @@ from studio_map import MapEditor
 
 CARTS = ROOT / "package/carts"
 EXAMPLES = ROOT / "package/devkit/examples"
-CLI = BUILD / "phosphor.exe"
+CLI = BUILD / "phosphor-cli.exe"
 PLAYER = BUILD / "phosphor_player.exe"
 WORK = BUILD / "tests-out/studio"
 

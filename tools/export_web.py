@@ -92,7 +92,7 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
     if not source.exists() and len(source.parts) == 1:
         source = ROOT / "package/carts" / source
     source = source.resolve(strict=True)
-    cli = runtime / "phosphor.exe"
+    cli = runtime / "phosphor-cli.exe"
     if not source.is_dir() and source.suffix.lower() != ".phos":
         raise ValueError("请提供卡带源码目录或 .phos 文件")
     OUT.mkdir(parents=True, exist_ok=True)

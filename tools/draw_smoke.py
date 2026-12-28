@@ -10,7 +10,7 @@
 * **半格**：`plot` 落在指定子位 —— 读像素确认"墨只出现在那一象限"（等于把位序也验了）
 * **叠画上限**：一格满 3 笔后 blend 返回 false（卡带自报，门禁核对）
 
-用法（工作目录必须是含 phosphor.exe 的构建目录）::
+用法（工作目录必须是含 phosphor-shell.exe 的构建目录）::
 
     cd build
     python ../tools/draw_smoke.py

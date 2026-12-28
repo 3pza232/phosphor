@@ -83,7 +83,7 @@ function draw() end
 
 
 def cli(*args):
-    p = subprocess.run(["./phosphor.exe", *args], capture_output=True, timeout=30)
+    p = subprocess.run(["./phosphor-shell.exe", *args], capture_output=True, timeout=30)
     if p.returncode:
         raise RuntimeError((p.stdout + p.stderr).decode("utf-8", errors="replace"))
 

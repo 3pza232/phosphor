@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-EXE = next((name for name in ("phosphor.exe", "phosphor") if Path(name).is_file()), None)
+EXE = next((name for name in ("phosphor-shell.exe", "phosphor-shell") if Path(name).is_file()), None)
 FAILED: list[str] = []
 
 
@@ -35,7 +35,7 @@ def run(args: list[str]) -> subprocess.CompletedProcess:
 
 def main() -> int:
     if EXE is None:
-        print("check-packs smoke: 找不到 phosphor.exe——请在构建目录里跑")
+        print("check-packs smoke: 找不到 phosphor-shell.exe——请在构建目录里跑")
         return 1
 
     factory = run(["--check-packs"])

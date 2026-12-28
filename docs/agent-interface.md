@@ -26,7 +26,7 @@
 ## 二、命令行接口
 
 ```
-phosphor [选项]
+phosphor-shell [选项]
 
 运行：
   --cart <path>          启动后直接加载卡带（目录或 .phos 单文件）
@@ -73,7 +73,7 @@ DevKit：
 > （此时不会附加控制台，stdout 是干净的数据流）。
 >
 > **PowerShell 提示**：GUI 子系统的程序在 PowerShell 里**不会被自动等待** ——
-> 直接 `./phosphor.exe ...` 之后读到的 `$LASTEXITCODE` 可能是上一条命令的。
+> 直接 `./phosphor-shell.exe ...` 之后读到的 `$LASTEXITCODE` 可能是上一条命令的。
 > 需要退出码时用 `Start-Process -Wait -PassThru`（读 `$p.ExitCode`），
 > 或在命令后加管道（`| Out-String`）强制等待。
 
@@ -81,16 +81,16 @@ DevKit：
 
 ```bash
 # 写完卡带 → 跑 300 帧 → 读屏幕 → 判断是否符合预期
-phosphor --cart carts/snake --headless --frames 300 --seed 42 --dump-screen
+phosphor-shell --cart carts/snake --headless --frames 300 --seed 42 --dump-screen
 
 # 要"脚本化输入"就用控制通道（input.inject + time.step），不必另造文件格式
 
 
 # 视觉留档：文字读屏之外，还要一张能看的图（无头也能出）
-phosphor --cart carts/snake --headless --frames 120 --screenshot shots/f120.png
+phosphor-shell --cart carts/snake --headless --frames 120 --screenshot shots/f120.png
 
 # 打包 + 校验
-phosphor --pack carts/snake --json
+phosphor-shell --pack carts/snake --json
 ```
 
 > `screen.read` 和 `--dump-screen` 只读字符。检查像素画布用 `screenshot` 或窗口模式的 `frame.read`。
@@ -253,7 +253,7 @@ phosphor --pack carts/snake --json
 ### 客户端示例（PowerShell）
 
 ```powershell
-$p = Start-Process ./phosphor.exe -ArgumentList "--cart carts/snake --control 7654 --headless" -PassThru -NoNewWindow
+$p = Start-Process ./phosphor-shell.exe -ArgumentList "--cart carts/snake --control 7654 --headless" -PassThru -NoNewWindow
 Start-Sleep -Milliseconds 900
 $c = New-Object System.Net.Sockets.TcpClient("127.0.0.1", 7654)
 $w = New-Object System.IO.StreamWriter($c.GetStream()); $w.AutoFlush = $true

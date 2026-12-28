@@ -8,19 +8,19 @@ PHOSPHOR 开发套件
 --------------------------------
 用命令生成可玩的信号接收范例。右移一次再按 A 接收，Start 暂停。
 
-    phosphor.exe --new carts/mygame
+    phosphor-shell.exe --new carts/mygame
 
 卡带 ID 和标题默认使用目录名。作者、简介、图标、侧栏和存档设置在 manifest.lua 中配置。
 
 game.lua 处理游戏规则，main.lua 处理输入、事件和状态观测。
 view.lua 绘制游戏画面，panel.lua 绘制侧栏。
 
-    phosphor.exe --cart carts/mygame
+    phosphor-shell.exe --cart carts/mygame
 
 也可从卡带架启动。发布前先检查卡带，再打包为 .phos 文件。
 
-    phosphor.exe --check-cart carts/mygame      （不运行卡带：manifest/入口/常见错误写法）
-    phosphor.exe --pack carts/mygame            （产出 dist/mygame.phos）
+    phosphor-shell.exe --check-cart carts/mygame      （不运行卡带：manifest/入口/常见错误写法）
+    phosphor-shell.exe --pack carts/mygame            （产出 dist/mygame.phos）
 
 
 2. 编辑器支持 —— devkit/phos.lua
@@ -35,14 +35,14 @@ view.lua 绘制游戏画面，panel.lua 绘制侧栏。
 
 注解必须与实现一致，主机可以当场核对：
 
-    phosphor.exe --check-api        （退出码 0 = 一致，2 = 有漂移）
+    phosphor-shell.exe --check-api        （退出码 0 = 一致，2 = 有漂移）
 
 
 3. 控制通道 —— 给自动化测试与 agent 用
 -------------------------------------------------------
 带一个控制端口启动主机：
 
-    phosphor.exe --cart carts/mygame --control 7654
+    phosphor-shell.exe --cart carts/mygame --control 7654
 
 然后在 127.0.0.1:7654 上收发按行分隔的 JSON：
 
@@ -60,7 +60,7 @@ view.lua 绘制游戏画面，panel.lua 绘制侧栏。
 
 不想开通道的话，还有一次性的办法：
 
-    phosphor.exe --cart carts/mygame --headless --frames 300 --dump-screen
+    phosphor-shell.exe --cart carts/mygame --headless --frames 300 --dump-screen
 
 
 参考

@@ -11,7 +11,7 @@
 * update/draw 取 state.query 的 cart.update_ms / cart.draw_ms（卡带 update/draw 的实测耗时），
   merge 取 merge_ms（未建层时为 0）。
 
-用法（在含 phosphor.exe 的构建目录）：
+用法（在含 phosphor-shell.exe 的构建目录）：
     python ../tools/perf_budget.py                 # 全部出厂卡带
     python ../tools/perf_budget.py --cart snake    # 单张
     python ../tools/perf_budget.py --json          # 机器可读

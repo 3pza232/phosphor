@@ -25,8 +25,8 @@ import random
 from _paths import run_root
 HOST = "127.0.0.1"
 WORK = os.path.dirname(os.path.abspath(__file__))   # dev 目录：临时存档/日志放这
-ROOT = run_root()                                    # 运行根：phosphor.exe 与 carts/ 在这
-EXE = os.path.join(ROOT, "phosphor.exe")
+ROOT = run_root()                                    # 运行根：phosphor-shell.exe 与 carts/ 在这
+EXE = os.path.join(ROOT, "phosphor-shell.exe")
 CART = os.path.join(ROOT, "carts", "crawl")
 
 DELTA = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}

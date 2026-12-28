@@ -25,7 +25,7 @@ def config(skin, boot="default"):
 
 def capture(skin, boot, frames, label):
     output = ["--screenshot", str(OUT / (label + ".png"))] if label else ["--dump-screen"]
-    result = subprocess.run(["./phosphor.exe", "--config", config(skin, boot), "--headless",
+    result = subprocess.run(["./phosphor-shell.exe", "--config", config(skin, boot), "--headless",
                              "--frames", str(frames), "--seed", "1", "--recent", str(OUT / "recent.txt"),
                              "--save-dir", str(OUT / "saves"),
                              *output], text=True, encoding="utf-8",

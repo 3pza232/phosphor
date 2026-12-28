@@ -22,7 +22,7 @@ def package():
     work.mkdir(parents=True, exist_ok=True)
     # 源码运行观察器也只使用隔离好的工具副本，绝不启动正在构建的播放器。
     isolated = work / "runtime"
-    for rel in ("phosphor.exe", "phosphor_player.exe", "theme/font/default/font.ttf", "theme/font/default/font-cn.otf"):
+    for rel in ("phosphor-cli.exe", "phosphor_player.exe", "theme/font/default/font.ttf", "theme/font/default/font-cn.otf"):
         dest = isolated / rel
         dest.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(BUILD / rel, dest)

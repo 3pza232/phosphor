@@ -17,7 +17,7 @@ HOST = "127.0.0.1"
 # 子进程 cwd 必须是运行根（build/）：字体/主题按运行目录找，不能是 dev。
 ROOT = run_root()
 WORK = os.path.join(ROOT, "tests-out", "towerdef")
-EXE = os.path.join(ROOT, "phosphor.exe")
+EXE = os.path.join(ROOT, "phosphor-shell.exe")
 CART = os.path.join(ROOT, "carts", "towerdef")
 SAVES = os.path.join(WORK, "saves")
 

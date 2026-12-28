@@ -7,7 +7,7 @@
 
 ## 自动检查（release_check.py）
 
-- 构建产物存在（`phosphor.exe`、`phosphor_tests.exe` 均在指定构建目录中）。
+- 构建产物存在（`phosphor-shell.exe`、`phosphor_tests.exe` 均在指定构建目录中）。
 - `--version` 可读，且当前版本出现在 `CHANGELOG.md`。
 - 工作树干净（`--allow-dirty` 可跳过）。
 - 无头门禁、`--check-api`、`--check-packs --root package`、文本基线、像素基线。
@@ -23,7 +23,7 @@
 | 干净重建 | 用 `cmake --preset dev -B .cache/build/clean` 在新目录构建 | 验证内容同步（carts/docs/theme/devkit/mods） |
 | Debug（断言） | `cmake --preset debug && cmake --build --preset debug` | `.cache/build/debug/`：NDEBUG 关掉、assert 生效，跑一遍单测/门禁 |
 
-发布目录必须包含：`phosphor.exe`、`carts/ theme/ devkit/ mods/ docs/`、`lib*.dll`（如有）；打包见下节。
+发布目录必须包含：`phosphor-shell.exe`、`carts/ theme/ devkit/ mods/ docs/`、`lib*.dll`（如有）；打包见下节。
 仓库根的 `LICENSE` / `CHANGELOG.md` / `README.md` 由 `tools/package_release.py` 一并放进发行 zip。
 CI 和 release_check 使用无头门禁。本地可在 build/ 执行 `python ../tools/run_checks.py --gui` 补测窗口。
 
@@ -41,10 +41,10 @@ CI 和 release_check 使用无头门禁。本地可在 build/ 执行 `python ../
     python tools/package_release.py                           # dist/phosphor-<version>-win64.zip
     python tools/package_release.py --out dist/x.zip --force  # 换输出路径 / 覆盖同名 zip
 
-- 收：`phosphor.exe`、构建目录根的 `*.dll`（如有）、`carts/ theme/ devkit/ mods/ docs/`。
+- 收：`phosphor-shell.exe`、构建目录根的 `*.dll`（如有）、`carts/ theme/ devkit/ mods/ docs/`。
 - 不收：`tests/`、`saves/`、`config.json`、`recent.txt`、日志/临时物、`*.a`、CMake 产物、仓库构建脚本。控制客户端 `tools/phos.py` 以 `devkit/phos.py` 交付。白名单收集天然排除，写完 zip 还会再核对一遍。
 - zip 根含 `README.txt`（玩法与包内容）与 `MANIFEST.txt`（逐文件字节数 + SHA-256）；脚本打印 zip 总大小与 SHA-256。
-- 版本默认读 `src/core/version.hpp`，并跑 `phosphor.exe --version` 对表；不一致直接失败（避免发出旧构建）。
+- 版本默认读 `src/core/version.hpp`，并跑 `phosphor-shell.exe --version` 对表；不一致直接失败（避免发出旧构建）。
 - 同名 zip 已存在时拒绝覆盖，`--force` 才覆盖。
 
 发布时把脚本打印的 zip SHA-256 贴进 Release 说明，供下载者核对。

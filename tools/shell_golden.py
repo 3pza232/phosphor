@@ -4,7 +4,7 @@
 为什么需要它：UI 组件层迁移外壳时，判断"对不对"不能靠肉眼——同一屏在迁移前后必须
 逐字节一致。基线是**行为契约**，不是截图替代品：文本网格本身就零误差。
 
-跑法（在含 phosphor.exe 的构建目录）：
+跑法（在含 phosphor-shell.exe 的构建目录）：
 
     python ../tools/shell_golden.py --write    # 重新生成基线（界面有意改变时才做）
     python ../tools/shell_golden.py            # 校验（不一致非零退出）
@@ -43,7 +43,7 @@ def _dump_screen(frames: int, seed: int = 1) -> str:
         config = Path(tmp) / "config.json"
         config.write_text(json.dumps(DEFAULT_CONFIG, ensure_ascii=False), encoding="utf-8")
         proc = subprocess.run(
-            ["./phosphor.exe", "--headless", "--frames", str(frames), "--seed", str(seed),
+            ["./phosphor-shell.exe", "--headless", "--frames", str(frames), "--seed", str(seed),
              "--config", str(config), "--save-dir", str(Path(tmp) / "saves"), "--dump-screen"],
             capture_output=True, text=True, encoding="utf-8", check=False)
         if proc.returncode != 0:

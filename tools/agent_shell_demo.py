@@ -10,7 +10,7 @@
   * 断言文案按 `state.query.language` 选，界面切成英文也不会假失败；
   * 菜单按**光标**走到目标项，不数按键次数（菜单项一增减就会走错行）。
 
-用法（工作目录必须是含 phosphor.exe 的构建目录）::
+用法（工作目录必须是含 phosphor-shell.exe 的构建目录）::
 
     cd build
     python ../tools/agent_shell_demo.py

@@ -10,6 +10,6 @@ view.lua       可玩区、半格精灵、暂停画面
 panel.lua      声明式侧栏和当前按键名
 
 从主机目录运行
-    phosphor.exe --cart carts/__ID__
-    phosphor.exe --check-cart carts/__ID__
-    phosphor.exe --pack carts/__ID__
+    phosphor-shell.exe --cart carts/__ID__
+    phosphor-shell.exe --check-cart carts/__ID__
+    phosphor-shell.exe --pack carts/__ID__

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PHOSPHOR 控制通道客户端：工具脚本共用的最小库。
 
-在 phosphor.exe 所在目录运行。控制通道仅依赖 Python 标准库。
+在 phosphor-shell.exe 所在目录运行。控制通道仅依赖 Python 标准库。
 Host 默认隔离配置、存档和最近记录，截图裁剪函数另需 Pillow。
 
 用法::
@@ -65,7 +65,7 @@ class Host:
 
     def __init__(
         self,
-        exe: str = "./phosphor.exe",
+        exe: str = "./phosphor-shell.exe",
         cart: str | None = None,
         extra: Iterable[str] = (),
         timeout: float = 15.0,
@@ -74,7 +74,7 @@ class Host:
         config: str | None = None,
     ) -> None:
         if not os.path.exists(exe):
-            raise HostError(f"{exe} 不存在——请在含 phosphor.exe 的构建目录里运行")
+            raise HostError(f"{exe} 不存在——请在含 phosphor-shell.exe 的构建目录里运行")
         self.timeout = timeout
         if log_path is None:
             os.makedirs("tests-out/logs", exist_ok=True)

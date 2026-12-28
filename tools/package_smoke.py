@@ -35,7 +35,7 @@ def main():
         sync()
         assert local.read_bytes() == b"player edit"
 
-        (build / "phosphor.exe").touch()
+        (build / "phosphor-shell.exe").touch()
         (build / "carts/obsolete").touch()
         old = release.REPO
         try:

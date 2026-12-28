@@ -13,7 +13,7 @@ from _paths import run_root
 HOST = "127.0.0.1"
 DEV = os.path.dirname(os.path.abspath(__file__))
 BUILD = run_root()
-EXE = os.path.join(BUILD, "phosphor.exe")
+EXE = os.path.join(BUILD, "phosphor-shell.exe")
 CART = os.path.abspath(os.path.join(DEV, ".."))
 CONFIG = os.path.join(DEV, "crawl_test_config.json")
 DELTA = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}

@@ -233,7 +233,7 @@ int App::run_windowed(const CliOptions& opts) {
                                   &captured_physical_key_,
                                   &console_.open};
     Window window = Window::create(window_bounds().w, window_bounds().h,
-                                   kProductName, handlers, error);
+                                   kProductName, handlers, error, {false, "theme/icon/phosphor-shell.png"});
     if (!window.valid()) {
         std::fprintf(stderr, "ERROR: %s\n", error.c_str());
         return 3;

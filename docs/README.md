@@ -1,6 +1,6 @@
 # PHOSPHOR 发行文档
 
-本目录是**随发行包发布的全部文档**（发行包里位于 `phosphor.exe` 同级的 `docs/`）。
+本目录是**随发行包发布的全部文档**（发行包里位于 `phosphor-shell.exe` 同级的 `docs/`）。
 引擎的实现文档**不在这里**——它们在开发仓库的 `docs/engine/` 目录，且**不进发行包**；
 所以这份目录里每一条都是"怎么用、怎么写"，不涉及引擎源码。按下面的路线读即可。
 
@@ -26,9 +26,9 @@
 
 | 目录 | 是什么 |
 |---|---|
-| `phosphor.exe` | 主机本体。绿色免安装，双击即可 |
+| `phosphor-shell.exe` | 主机本体。绿色免安装，双击即可 |
 | `carts/` | 出厂卡带；也是可以直接读的范例 |
-| `devkit/template/` | `phosphor --new` 复制的就是它 |
+| `devkit/template/` | `phosphor-shell --new` 复制的就是它 |
 | `devkit/phos.lua` | 编辑器补全用的 API 定义（VSCode 挂上就有提示） |
 | `theme/` | 皮肤、色板、启动动画、音效、字体 |
 | `mods/` | 覆盖层：不改原文件就能替换卡带与主题里的内容 |

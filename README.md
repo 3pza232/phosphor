@@ -6,7 +6,7 @@ PHOSPHOR 是一套用 Lua 制作、调试和分发游戏的工具。你可以在
 
 ## 玩游戏
 
-解压完整的 Windows 发行包，运行 `phosphor.exe`。用方向键选卡，Enter 启动，Esc 暂停或返回。卡带放在 `carts/`，存档在 `saves/`。[操作与存档](docs/playing.md) · [更换机壳和主题](docs/content-packs.md)
+解压完整的 Windows 发行包，运行 `phosphor-shell.exe`。用方向键选卡，Enter 启动，Esc 暂停或返回。卡带放在 `carts/`，存档在 `saves/`。[操作与存档](docs/playing.md) · [更换机壳和主题](docs/content-packs.md)
 
 ## 开发游戏
 
@@ -15,10 +15,10 @@ PHOSPHOR 是一套用 Lua 制作、调试和分发游戏的工具。你可以在
 ```powershell
 cmake --preset dev
 cmake --build --preset dev
-./build/phosphor.exe --cart package/devkit/examples/bankshot
+./build/phosphor-shell.exe --cart package/devkit/examples/bankshot
 ```
 
-新项目用 `./build/phosphor.exe --new package/carts/mygame` 创建。编辑 `package/carts/` 下的源码，构建会同步到 `build/`。从[潮汐邮差](package/carts/tidepost/)了解回合制规则，从[终末灾兽](package/carts/leviathan/)了解透视绘制。
+新项目用 `./build/phosphor-shell.exe --new package/carts/mygame` 创建。编辑 `package/carts/` 下的源码，构建会同步到 `build/`。从[潮汐邮差](package/carts/tidepost/)了解回合制规则，从[终末灾兽](package/carts/leviathan/)了解透视绘制。
 
 | 想做什么 | 入口 |
 |---|---|

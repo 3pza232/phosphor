@@ -154,7 +154,7 @@ if __name__ == "__main__":
         api_probe(temp)
         board_probe(temp)
         packed = temp / "bumble.phos"
-        subprocess.run(["./phosphor.exe", "--pack", "carts/bumble", "--out", packed], check=True)
+        subprocess.run(["./phosphor-shell.exe", "--pack", "carts/bumble", "--out", packed], check=True)
         with zipfile.ZipFile(packed) as archive:
             pngs = [n for n in archive.namelist() if n.endswith(".png")]
             assert len(pngs) == 9 and all(n.startswith("resources/") for n in pngs)

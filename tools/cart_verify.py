@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def cli(*args):
-    subprocess.run(["./phosphor.exe", *args], check=True, timeout=30)
+    subprocess.run(["./phosphor-shell.exe", *args], check=True, timeout=30)
 
 
 def check_template(host):
@@ -97,7 +97,7 @@ def main():
         parser.error("--template 自带固定的输入序列")
     if args.cart and not re.fullmatch(r"[a-z0-9-]{1,64}", args.cart):
         parser.error("无效的卡带 id")
-    if not Path("phosphor.exe").is_file():
+    if not Path("phosphor-shell.exe").is_file():
         os.chdir(ROOT / "build")
     out = Path("tests-out/cart-verify") / (args.cart or "template")
     out.mkdir(parents=True, exist_ok=True)
@@ -110,7 +110,7 @@ def main():
             verify(source, out, args)
             # 即使模块未被 require，静态检查也要报告具体文件与行号。
             (source / "broken.lua").write_text("-- fixture\nlocal = 1", encoding="utf-8")
-            bad = subprocess.run(["./phosphor.exe", "--check-cart", source, "--json"],
+            bad = subprocess.run(["./phosphor-shell.exe", "--check-cart", source, "--json"],
                                  capture_output=True, text=True, encoding="utf-8", timeout=30)
             assert bad.returncode == 2, bad.stdout
             issues = json.loads(bad.stdout)["issues"]

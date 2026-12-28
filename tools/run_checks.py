@@ -10,7 +10,7 @@
 `unit` 项要求构建目录里真有 `phosphor_tests`：构建没开 `PHOSPHOR_BUILD_TESTS` 就**判失败**，
 不按"跳过即通过"处理——那会把真的测试红伪装成绿。
 
-用法（工作目录必须是含 phosphor.exe 的构建目录）::
+用法（工作目录必须是含 phosphor-shell.exe 的构建目录）::
 
     cd build
     python ../tools/run_checks.py            # 无头门禁
@@ -29,7 +29,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-EXE_CANDIDATES = ("phosphor.exe", "phosphor")
+EXE_CANDIDATES = ("phosphor-shell.exe", "phosphor-shell")
 UNIT_CANDIDATES = ("phosphor_tests.exe", "phosphor_tests")
 
 
@@ -59,7 +59,7 @@ def run_api() -> int:
     """API 注解与实现一致：主机自检，不开窗"""
     exe = find_binary(EXE_CANDIDATES)
     if exe is None:
-        print("  FAIL 找不到 phosphor.exe——请在含主机构建产物的目录里跑")
+        print("  FAIL 找不到 phosphor-shell.exe——请在含主机构建产物的目录里跑")
         return 1
     return run_command([str(exe), "--check-api"], f"{exe.name} --check-api")
 
@@ -78,7 +78,7 @@ def run_unit() -> int:
 #: 无头门禁：(key, 说明, 跑法)
 HEADLESS_GATES = [
     ("includes", "依赖铁律：include 方向（对照 docs/engine/architecture.md 第一节）", run_includes),
-    ("api", "API 注解与实现一致（phosphor.exe --check-api）", run_api),
+    ("api", "API 注解与实现一致（phosphor-shell.exe --check-api）", run_api),
     ("unit", "纯逻辑单元测试（C++；颜色/文本/配置/色板/主题；无 GL）", run_unit),
     ("control", "控制通道契约（握手/单步/读屏/注入/热重载/退出）", partial(run_script, "control_test.py")),
     ("player", "独立游戏导出、异目录启动和存档", partial(run_script, "player_smoke.py")),

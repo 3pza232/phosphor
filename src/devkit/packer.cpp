@@ -24,12 +24,20 @@ std::vector<fs::path> collect_files(const fs::path& root, Tree tree, std::error_
     std::vector<fs::path> files;
     ec.clear();
     for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto name = it->path().filename();
+        if (it->is_symlink(ec) || name == ".git" || name == ".phosphor" ||
+            name == ".vscode" || name == ".idea" || name == "__pycache__") {
+            it.disable_recursion_pending();
+            continue;
+        }
         if (it->is_directory(ec)) {
-            if (tree == Tree::cartridge && it->path().filename() == "dev")
+            if (tree == Tree::cartridge && name == "dev")
                 it.disable_recursion_pending();
             continue;
         }
         if (ec) break;
+        if (tree == Tree::cartridge && (name == ".gitignore" || name == "AGENTS.md" ||
+            name == ".mcp.json" || name == ".gitattributes")) continue;
         const bool regular = it->is_regular_file(ec);
         if (ec) break;
         if (!regular || it->path().extension() == ".phos") continue;

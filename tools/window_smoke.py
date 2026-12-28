@@ -10,7 +10,7 @@
 它是唯一需要实时的部分（验帧率节流与长时间不崩）。`--seconds` 调它。
 不再像以前那样"原速把 WORMS 玩十几秒"。
 
-需要图形环境（会真的弹出一个窗口）。用法（工作目录必须是含 phosphor.exe 的构建目录）::
+需要图形环境（会真的弹出一个窗口）。用法（工作目录必须是含 phosphor-shell.exe 的构建目录）::
 
     cd build
     python ../tools/window_smoke.py                 # 默认浸泡 3 秒

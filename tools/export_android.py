@@ -129,7 +129,7 @@ def export_android(source, output=None, force=False, *, title="", lang="zh", ico
     with TemporaryDirectory(dir=OUT) as scratch:
         tmp = Path(scratch)
         cart = tmp / "game.phos"
-        name = pack_cart(runtime / "phosphor.exe", source, cart)
+        name = pack_cart(runtime / "phosphor-cli.exe", source, cart)
         if not re.fullmatch("[a-z0-9-]+", name):
             raise ValueError("无效卡带 ID")
         output = Path(output).absolute() if output else OUT / f"{name}-debug.apk"

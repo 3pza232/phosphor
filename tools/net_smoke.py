@@ -14,7 +14,7 @@
 * 三节点星型：客户端之间无 socket，靠主机转发；跨过心跳超时窗口后，客户端**不会**
   把"已知对端"误判掉线
 
-不需要图形环境（headless 也能联机）。用法（工作目录必须是含 phosphor.exe 的构建目录）::
+不需要图形环境（headless 也能联机）。用法（工作目录必须是含 phosphor-shell.exe 的构建目录）::
 
     cd build
     python ../tools/net_smoke.py

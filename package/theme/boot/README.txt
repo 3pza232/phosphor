@@ -36,7 +36,7 @@
       内置文字自检屏按 Enter 或 Esc 跳过。
 
 怎么做：复制 default 文件夹，改名，编辑 main.lua。构建后在 build 运行
-      ./phosphor.exe --check-packs 验证首帧，python ../tools/theme_smoke.py 验证播放。
+      ./phosphor-shell.exe --check-packs 验证首帧，python ../tools/theme_smoke.py 验证播放。
       脚本接口见 docs/content-packs.md 与 docs/api-reference.md。
 
 兜底：本目录下没有任何动画时，回退主机内置的文字自检动画。

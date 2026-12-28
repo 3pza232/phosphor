@@ -31,8 +31,8 @@
 
 - `phos_icon.jpg`：**窗口图标**，主机开窗时读取；读不到就退回系统默认图标并留日志。
   随发行包到输出目录，**可随时替换**
-- `phos_icon.ico`：**可执行文件图标** —— Explorer / 任务栏给 `phosphor.exe` 显示的那枚。
-  它在打包时已嵌进 `phosphor.exe`，运行时改不动（要换它得回到开发仓库重新构建）
+- `phos_icon.ico`：**可执行文件图标** —— Explorer / 任务栏给 `phosphor-shell.exe` 显示的那枚。
+  它在打包时已嵌进 `phosphor-shell.exe`，运行时改不动（要换它得回到开发仓库重新构建）
 
 ## 二、包的物理结构
 

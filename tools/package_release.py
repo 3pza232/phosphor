@@ -7,12 +7,12 @@
 （逐文件字节数 + SHA-256）。构建目录只读：本脚本不往里写任何东西。
 
 收集是**白名单**而不是"全拷再排除"：
-  - 根：`phosphor.exe`、`*.dll`（MinGW 静态链接时没有）
+  - 根：`phosphor-shell.exe`、`*.dll`（MinGW 静态链接时没有）
   - 目录：`carts/` `theme/` `devkit/` `mods/` `docs/`
 于是 `tests/`、`saves/`、`config.json`、`recent.txt`、日志/临时物、`*.a`、CMake 产物、
 仓库构建脚本不进包。控制客户端 tools/phos.py 随 devkit/ 交付。写完 zip 后还会再核对一遍，确认没有这些名字混进来。
 
-版本默认读 `src/core/version.hpp` 的 `kVersion`，并运行 `phosphor.exe --version` 对表；
+版本默认读 `src/core/version.hpp` 的 `kVersion`，并运行 `phosphor-shell.exe --version` 对表；
 两者不一致直接失败——发出去的包不能和构建产物对不上。
 
 用法（仓库根或 tools/ 下均可）::
@@ -37,7 +37,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 
 #: 收集白名单：根文件 + 内容树 + 仓库根的法律/说明文件
-ROOT_FILES = ("phosphor.exe",)
+ROOT_FILES = ("phosphor-shell.exe",)
 REPO_FILES = ("LICENSE", "CHANGELOG.md", "README.md")
 CONTENT_DIRS = ("carts", "theme", "devkit", "mods", "docs")
 DLL_GLOB = "*.dll"
@@ -166,7 +166,7 @@ def readme_text(version: str, count: int, total: int) -> str:
         f"PHOSPHOR {version} —— 免安装运行包（win64）",
         "",
         "怎么玩",
-        "  解压后双击 phosphor.exe。存档与设置生成在 exe 旁边（saves/、config.json），",
+        "  解压后双击 phosphor-shell.exe。存档与设置生成在 exe 旁边（saves/、config.json），",
         "  整个目录可以拷到任意位置或 U 盘。",
         "",
         "版本与许可",
@@ -231,7 +231,7 @@ def main() -> int:
         raise PackageError(f"{display(out)} 已存在（拒绝覆盖；确认要换就加 --force）")
     if build in out.parents:
         raise PackageError(f"输出不能写进构建目录（只读收集）：{display(out)}")
-    exe = build / "phosphor.exe"
+    exe = build / "phosphor-shell.exe"
     if not exe.is_file():
         raise PackageError(f"找不到 {display(exe)}（先构建，或用 --build 指定构建目录）")
 
@@ -240,7 +240,7 @@ def main() -> int:
     binary_version = built_version(exe)
     if binary_version != version:
         raise PackageError(f"构建产物版本 {binary_version} 与版本源 {version} 不一致：先重建再打包")
-    print(f"  ok   phosphor.exe 可执行，版本 {version}（与 src/core/version.hpp 一致）")
+    print(f"  ok   phosphor-shell.exe 可执行，版本 {version}（与 src/core/version.hpp 一致）")
 
     items = collect(build)
     carts = [name for _, name in items if name.startswith("carts/") and name.endswith("/manifest.lua")

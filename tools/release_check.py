@@ -41,7 +41,7 @@ def main() -> int:
     args = parser.parse_args()
 
     build = find_build(args.build)
-    exe = build / "phosphor.exe"
+    exe = build / "phosphor-shell.exe"
     tests = build / "phosphor_tests.exe"
     failures: list[str] = []
     report: list[tuple[str, bool, str]] = []

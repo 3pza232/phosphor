@@ -9,7 +9,7 @@
 * DevKit：--check-api 能回退到 exe 目录找到 devkit/phos.lua；
 * 断言不依赖网络/图形，结果可复现。
 
-跑法（在含 phosphor.exe 的构建目录）：python ../tools/portable_smoke.py
+跑法（在含 phosphor-shell.exe 的构建目录）：python ../tools/portable_smoke.py
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-EXE = Path("phosphor.exe")
+EXE = Path("phosphor-shell.exe")
 SCRATCH = Path("tests-out") / "portable"
 
 
@@ -46,7 +46,7 @@ class Checks:
 def main() -> int:
     checks = Checks()
     if not EXE.is_file():
-        print("portable smoke: phosphor.exe not found (run inside the build directory)")
+        print("portable smoke: phosphor-shell.exe not found (run inside the build directory)")
         return 1
     exe = EXE.resolve()
     build = Path.cwd().resolve()

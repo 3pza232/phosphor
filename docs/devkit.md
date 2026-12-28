@@ -9,7 +9,7 @@
 ```powershell
 cmake --preset dev
 cmake --build --preset dev
-./build/phosphor.exe --new package/carts/mygame
+./build/phosphor-shell.exe --new package/carts/mygame
 python tools/cart_verify.py --cart mygame --keys right a --expect play
 ```
 
@@ -67,7 +67,7 @@ local walls = phos.collision.grid(rows, "#")
 
 ### 折光航道（API 16）
 
-从仓库根执行 `python tools/studio.py --cart package/devkit/examples/bankshot`。在地图页打开 `level.map`，按 F5 试玩。也能从运行目录用 `./phosphor.exe --cart devkit/examples/bankshot` 启动。
+从仓库根执行 `python tools/studio.py --cart package/devkit/examples/bankshot`。在地图页打开 `level.map`，按 F5 试玩。也能从运行目录用 `./phosphor-shell.exe --cart devkit/examples/bankshot` 启动。
 
 左右选择镜面，A 转向，B 发射。未命中时按 B 保留镜面再调整，成功后按 B 重置。初始关的解法是转动第 1 和第 3 面镜子。
 地图固定为 20×9，`@` 向右发射，`*` 是接收器，`/` 和 `\` 是镜子，`#` 吸收光束。
@@ -119,17 +119,17 @@ Esc 暂停或恢复，卡带主动接管 Esc 时由卡带处理。F2 切换静�
 ## 发行包开发
 
 ```bash
-phosphor --new mygame --id mygame --name "My Game" --author "你"   # 只给名字：建到 carts/ 下
-phosphor --cart carts/mygame                       # 改完存盘直接跑，卡带不需要编译
-phosphor --pack carts/mygame                       # 产出 dist/mygame.phos
-phosphor --check-cart carts/mygame                 # 不运行它，先静态检查一遍
+phosphor-shell --new mygame --id mygame --name "My Game" --author "你"   # 只给名字：建到 carts/ 下
+phosphor-shell --cart carts/mygame                       # 改完存盘直接跑，卡带不需要编译
+phosphor-shell --pack carts/mygame                       # 产出 dist/mygame.phos
+phosphor-shell --check-cart carts/mygame                 # 不运行它，先静态检查一遍
 ```
 
 新卡带内置接收信号的短局范例。右移一次再按 A 可接到第一枚信号。Start 暂停，结束后按 A 重开。
 
 ## 发行包调试
 
-在 `phosphor.exe` 所在目录将下面的代码保存为 `check.py`，用 Python 3.10 或更高版本执行 `python check.py`。控制客户端只依赖标准库，默认创建临时配置、存档和最近记录。改成自己的卡带时一并调整按键和断言。
+在 `phosphor-shell.exe` 所在目录将下面的代码保存为 `check.py`，用 Python 3.10 或更高版本执行 `python check.py`。控制客户端只依赖标准库，默认创建临时配置、存档和最近记录。改成自己的卡带时一并调整按键和断言。
 
 ```python
 from devkit.phos import Host
@@ -155,7 +155,7 @@ with Host(cart="carts/bumble", extra=("--seed", "1")) as host:
 **1. 建骨架**
 
 ```bash
-phosphor --new carts/mygame --id mygame --name "My Game" --author "你"
+phosphor-shell --new carts/mygame --id mygame --name "My Game" --author "你"
 ```
 
 从 `devkit/template/` 复制一份到目标目录，并把 `__ID__` / `__NAME__` / `__AUTHOR__`
@@ -168,7 +168,7 @@ phosphor --new carts/mygame --id mygame --name "My Game" --author "你"
 透视相机与网格需 `12`。鼠标查询与捕获需 `13`。画布鼠标坐标和存档容量查询需 `14`。
 [精灵变换、画布文字和共享贴图](api-reference.md#api-15-精灵变换)需 `15`。
 [贴图预加载、动画混合、连续碰撞与粒子发射器](api-reference.md#api-16-后台加载与场景资源组)需 `16`。
-在运行目录执行 `./phosphor.exe --cart devkit/examples/orbit` 体验环星观测站。
+在运行目录执行 `./phosphor-shell.exe --cart devkit/examples/orbit` 体验环星观测站。
 左右键手动转动，A 暂停或继续，B 切换光照。`devkit/examples/orbit/main.lua` 演示如何围绕卫星中心旋转、缩放和乘色，以及用文字度量绘制自适应底板。
 `carts/bumble/paint.lua` 演示进入关卡时只加载本关贴图，切换时释放旧图。其他接口按
 [版本兼容](cart-format.md) 选择所需的最低世代。
@@ -181,8 +181,8 @@ phosphor --new carts/mygame --id mygame --name "My Game" --author "你"
 **4. 一边写一边跑**
 
 ```bash
-phosphor --cart carts/mygame                                    # 开窗口试玩
-phosphor --cart carts/mygame --headless --frames 300 --dump-screen   # 无头看一眼画面文本
+phosphor-shell --cart carts/mygame                                    # 开窗口试玩
+phosphor-shell --cart carts/mygame --headless --frames 300 --dump-screen   # 无头看一眼画面文本
 ```
 
 发行包直接运行 `carts/` 下的 Lua 文件。源码仓库中的长期改动写入 `package/carts/`。
@@ -190,9 +190,9 @@ phosphor --cart carts/mygame --headless --frames 300 --dump-screen   # 无头看
 **5. 打包分发**
 
 ```bash
-phosphor --pack carts/mygame                # dist/mygame.phos
-phosphor --pack carts/mygame --out out.phos # 指定输出
-phosphor --pack carts/mygame --json         # 机器可读结果
+phosphor-shell --pack carts/mygame                # dist/mygame.phos
+phosphor-shell --pack carts/mygame --out out.phos # 指定输出
+phosphor-shell --pack carts/mygame --json         # 机器可读结果
 ```
 
 打包器以**运行时同一套逻辑**探测卡带（读 `manifest.lua`、校验 `id` 与 `entry`），
@@ -236,8 +236,8 @@ phosphor --pack carts/mygame --json         # 机器可读结果
 写完先跑一遍（不运行卡带、无窗口、结果可复现）：
 
 ```bash
-phosphor --check-cart carts/mygame          # 人读
-phosphor --check-cart carts/mygame --json   # 机器可读
+phosphor-shell --check-cart carts/mygame          # 人读
+phosphor-shell --check-cart carts/mygame --json   # 机器可读
 ```
 
 它校验 manifest、入口和运行目录内所有 Lua 模块的语法。还会提示顶层隐式全局、用 `phos.screen.size()` 当可玩宽（会被侧栏挡掉一截）、把阻塞的
@@ -254,9 +254,9 @@ phosphor --check-cart carts/mygame --json   # 机器可读
 不写配置与存档；脚本在既有沙箱里执行（100ms 看门狗，不会被死循环卡住）。
 
 ```bash
-phosphor --check-packs                     # 检查当前内容根（同运行模式：--root 优先，其次 exe 目录）
-phosphor --check-packs --root path/to/content
-phosphor --check-packs --json              # 机器可读
+phosphor-shell --check-packs                     # 检查当前内容根（同运行模式：--root 优先，其次 exe 目录）
+phosphor-shell --check-packs --root path/to/content
+phosphor-shell --check-packs --json              # 机器可读
 ```
 
 改完内容包不必重启：设置里按 **F5** 重新扫描并应用当前 skin/boot/sound/font/shelf；当前卡带不重载，缺包/坏包保留旧选择并留日志。
@@ -417,10 +417,10 @@ local Panel = require("ui.panel")  -- ui/panel.lua
 | 完整回合制规则与输入 | `carts/tidepost` |
 | 剧情、声明式 UI 与场景栈 | `carts/beyond-horizon` |
 
-API 11 的余晖中继站用 `./phosphor.exe --cart devkit/examples/relay` 启动。左右移动，A 检修或重开，B 切换手电。
+API 11 的余晖中继站用 `./phosphor-shell.exe --cart devkit/examples/relay` 启动。左右移动，A 检修或重开，B 切换手电。
 规则、预绘制美术和逐帧调度分别见 `game.lua`、`art.lua` 和 `main.lua`。
 
-在运行目录执行 `./phosphor.exe --cart devkit/examples/prism`。方向键左右旋转，A 暂停自动旋转，B 切换光源。
+在运行目录执行 `./phosphor-shell.exe --cart devkit/examples/prism`。方向键左右旋转，A 暂停自动旋转，B 切换光源。
 独立画布应在初始化时创建并复用。用 `phos.observe` 暴露世界状态，像素效果用截图核验。
 详见 [画布和几何接口](api-reference.md#phosgfx)。
 
@@ -445,7 +445,7 @@ API 11 的余晖中继站用 `./phosphor.exe --cart devkit/examples/relay` 启�
 人类试玩用窗口，脚本与 CI 用控制通道：
 
 ```bash
-phosphor --cart carts/mygame --control 7654 --headless
+phosphor-shell --cart carts/mygame --control 7654 --headless
 ```
 
 连上 `127.0.0.1:7654` 后按 NDJSON 收发（协议全集见
@@ -489,13 +489,13 @@ phos.observe{
 一次性验证可以用更轻的方式：
 
 ```bash
-phosphor --cart carts/mygame --headless --frames 300 --seed 42 --dump-screen
+phosphor-shell --cart carts/mygame --headless --frames 300 --seed 42 --dump-screen
 ```
 
 要看画面时用 `--screenshot`（CPU 光栅化，不需要显卡，无头同样出图）：
 
 ```bash
-phosphor --cart carts/mygame --headless --frames 120 --screenshot shots/f120.png
+phosphor-shell --cart carts/mygame --headless --frames 120 --screenshot shots/f120.png
 # 截图包含机壳。用 state.query.viewport 定位内容区，避免假设固定分辨率。
 ```
 
@@ -519,8 +519,8 @@ PNG 用于"给人看"与像素级回归。
 `devkit/phos.lua` 与实装会各自过时，一条命令就能查出漂移：
 
 ```bash
-phosphor --check-api          # 比对 devkit/phos.lua（退出码 2 = 有出入）
-phosphor --check-api --json
+phosphor-shell --check-api          # 比对 devkit/phos.lua（退出码 2 = 有出入）
+phosphor-shell --check-api --json
 ```
 
 它做双向比对（函数与子表），并对 `---@field` 再做单向核对：
@@ -537,7 +537,7 @@ phosphor --check-api --json
 
 | 现象 | 查看 |
 |------|------|
-| 卡带没出现在卡带架上 | 目录里有没有 `manifest.lua`（或是不是 `.phos`）；用 `phosphor --scan carts` 看主机认到了什么、报了什么 |
+| 卡带没出现在卡带架上 | 目录里有没有 `manifest.lua`（或是不是 `.phos`）；用 `phosphor-shell --scan carts` 看主机认到了什么、报了什么 |
 | 退出码 `1` | 命令行参数写错了，`--help` 是权威列表 |
 | 退出码 `2` | 卡带装载/校验失败（manifest 缺字段、入口脚本不存在、`--check-cart` 报错、打包校验不过） |
 | 退出码 `3` | 主机内部错误，可用 `--log host.log` 记录日志 |
