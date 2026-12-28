@@ -70,6 +70,8 @@ local walls = phos.collision.grid(rows, "#")
 
 ## 导出独立游戏
 
+当前支持 Windows x64。Android、普通网页与广告平台的适配边界见[跨平台导出评估](engine/export-targets.md)。
+
 从源码仓库构建后，在仓库根目录运行。导出需安装 Python 与 Pillow。
 
 ```powershell
