@@ -16,6 +16,7 @@
 | 图层系统（合成、排序、按层读） | [layers.md](layers.md) |
 | 联机实现（传输、发现、线程模型） | [networking.md](networking.md) |
 | 1.9 系列工程评估、实测数据和改进优先级 | [review-1.9.md](review-1.9.md) |
+| Windows 维护者依赖、安装路径与迁移验收清单 | [installation.md](installation.md) |
 | 历史体检记录 | [audit.md](audit.md) |
 | 历史演进路线（阶段、UI 框架规格、验收） | [roadmap.md](roadmap.md) |
 | 历史验收清单（M0–M5） | [acceptance.md](acceptance.md) |

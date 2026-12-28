@@ -1,0 +1,8 @@
+# Windows x64 / Python 3.14。仅用于维护仓库，独立游戏项目不需要复制这份工具环境。
+# 这里固定直接依赖；浏览器、Tk、Git、C++ 编译器和跨平台工具链另行准备。
+Pillow==13.0.0
+fonttools==4.69.1
+Send2Trash==2.2.0
+PyInstaller==6.22.3
+mcp==1.27.1
+playwright==1.66.1
