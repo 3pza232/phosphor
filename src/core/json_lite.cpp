@@ -2,6 +2,7 @@
 
 #include "core/text.hpp"
 
+#include <charconv>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -209,7 +210,11 @@ std::string exact_number(double value) {
     if (!std::isfinite(value)) return "null";
     char buffer[40];
     std::snprintf(buffer, sizeof(buffer), "%.17g", value);
-    return buffer;
+    // 大浮点数有时被 %g 写成纯数字。保留小数点，避免重载时被识别为精确整数。
+    std::string result(buffer);
+    if (std::abs(value) >= 0x1p53 && result.find_first_of(".eE") == std::string::npos)
+        result += ".0";
+    return result;
 }
 
 bool parse_value(Scanner& s, Value& out, int depth);
@@ -242,7 +247,11 @@ bool parse_number_at(Scanner& s, Value& out) {
             return false;
         }
     }
-    out = Value::of_number(parsed);
+    int64_t integer = 0;
+    const auto end = raw.data() + raw.size();
+    const auto conversion = std::from_chars(raw.data(), end, integer);
+    out = conversion.ec == std::errc{} && conversion.ptr == end && raw != "-0"
+        ? Value::of_integer(integer) : Value::of_number(parsed);
     return true;
 }
 
@@ -397,7 +406,9 @@ void dump_value(const Value& value, std::string& out) {
     switch (value.kind) {
         case Value::Kind::null: out += "null"; return;
         case Value::Kind::boolean: out += value.boolean ? "true" : "false"; return;
-        case Value::Kind::number: out += exact_number(value.number); return;
+        case Value::Kind::number:
+            out += value.integer ? std::to_string(*value.integer) : exact_number(value.number);
+            return;
         case Value::Kind::text: out += quote(value.text); return;
         case Value::Kind::array:
             out += '[';

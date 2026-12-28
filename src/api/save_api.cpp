@@ -50,6 +50,15 @@ bool save_value_from_lua(const sol::object& value, json::Value& out, int depth,
     switch (value.get_type()) {
         case sol::type::boolean: out = json::Value::of_boolean(value.as<bool>()); return true;
         case sol::type::number: {
+            // 先看 Lua 实际表示，避免 INT64_MAX 在 double 中先舍入成 2^63。
+            auto* state = value.lua_state();
+            value.push();
+            const bool integer = lua_isinteger(state, -1);
+            lua_pop(state, 1);
+            if (integer) {
+                out = json::Value::of_integer(value.as<lua_Integer>());
+                return true;
+            }
             const double number = value.as<double>();
             if (!std::isfinite(number)) return false;  // NaN/inf 写进 JSON 会得到非法文档
             out = json::Value::of_number(number);
@@ -117,7 +126,9 @@ sol::object save_value_to_lua(lua_State* state, const json::Value& value) {
     switch (value.kind) {
         case json::Value::Kind::text: return sol::make_object(state, value.text);
         case json::Value::Kind::number: {
-            // JSON 共用 double 存储。只在安全整数范围内恢复 Lua 整数，避免截断小数。
+            if (value.integer)
+                return sol::make_object(state, static_cast<lua_Integer>(*value.integer));
+            // 兼容旧文件与以小数形式保存的安全整数。
             const double n = value.number;
             if (std::abs(n) < 0x1p53 && std::trunc(n) == n)
                 return sol::make_object(state, static_cast<lua_Integer>(n));

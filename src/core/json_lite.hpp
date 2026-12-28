@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+#include <optional>
 #include <map>
 #include <memory>
 #include <string>
@@ -32,6 +34,8 @@ struct Value {
     Kind kind = Kind::null;
     bool boolean = false;
     double number = 0.0;
+    // 通用数值视图留给已有消费者。存档和 dump 保留整数原值。
+    std::optional<int64_t> integer;
     std::string text;                      // Kind::text
     std::vector<Value> items;              // Kind::array
     std::map<std::string, Value> members;  // Kind::object（升序 = 稳定输出）
@@ -52,6 +56,11 @@ struct Value {
         Value out;
         out.kind = Kind::number;
         out.number = value;
+        return out;
+    }
+    static Value of_integer(int64_t value) {
+        Value out = of_number(static_cast<double>(value));
+        out.integer = value;
         return out;
     }
     static Value of_text(std::string value) {
