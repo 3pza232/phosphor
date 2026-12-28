@@ -13,9 +13,7 @@
 
 from __future__ import annotations
 
-import sys
-
-from phos import Host, HostError, main_guard, reporter
+from phos import Host, main_guard, reporter
 
 #: 卡带屏幕上的两处文案，按主机当前界面语言取。
 #: 界面语言是用户可切的设置，把中文写进断言只会在中文机器上通过——那才是硬编码。

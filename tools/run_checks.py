@@ -82,6 +82,7 @@ HEADLESS_GATES = [
     ("api", "Lua 函数名、子表及已声明表字段（--check-api）", run_api),
     ("unit", "纯逻辑单元测试（C++；颜色/文本/配置/色板/主题；无 GL）", run_unit),
     ("control", "控制通道契约（握手/单步/读屏/注入/热重载/退出）", partial(run_script, "control_test.py")),
+    ("shell_demo", "隔离设置、主题切换、插卡和关机", partial(run_script, "agent_shell_demo.py")),
     ("player", "独立游戏导出、异目录启动和存档", partial(run_script, "player_smoke.py")),
     ("package", "发行包内容过滤、校验与替换", partial(run_script, "package_smoke.py")),
     ("project", "独立项目、Git 与无机壳预览", partial(run_script, "project_smoke.py")),

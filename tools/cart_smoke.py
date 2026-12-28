@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """卡带冒烟：出厂卡带各跑一段，断言**主机没被卡带拖坏**。
 
-它**不比对像素**。卡带的画面本来就随内容变——风速、天气、地图、站位、乃至一句文案，
-改了都该变；把画面钉死，等于把"内容变了"报成"引擎坏了"。内容对不对是卡带作者的事，
-这里只钉住主机那侧的硬性质：
+这里只比较同一构建下两次运行的输出。跨版本画面基线由 pixel_golden.py 单独检查。
 
 * **跑得完**：帧数到点自己退出（不靠外部超时救场）；
 * **不出错**：无卡带错误、无 Lua 报错、无看门狗；
@@ -173,7 +171,7 @@ def soak(cart_id: str) -> tuple[bool, str]:
 
     mode = str(state.get("mode", "?"))
     if "cart error" in text.lower():
-        line = next((l.strip() for l in text.splitlines() if "cart error" in l.lower()), "")
+        line = next((row.strip() for row in text.splitlines() if "cart error" in row.lower()), "")
         return False, f"驱动局里卡带报错：{line[:120]}"
     if mode != "PLAYING":
         return False, f"驱动局结束时模式是 {mode}（卡带已被弹出？）"

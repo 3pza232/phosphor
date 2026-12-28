@@ -79,13 +79,16 @@ def main() -> int:
                          f"phos.text.percent 输出百分比（{formatted.get('percent')}）")
 
             print("  -- 排行榜 --")
-            host.key("a"); host.step(2)
+            host.key("a")
+            host.step(2)
             debug = host.state().get("debug") or {}
             checks.check(debug.get("best") == 1000, f"add 之后 best=1000（{debug.get('best')}）")
             checks.check(debug.get("formatted", {}).get("score") == "1,000",
                          f"phos.text.score 千分位（{debug.get('formatted', {}).get('score')}）")
-            host.key("a"); host.step(2)
-            host.key("a"); host.step(2)
+            host.key("a")
+            host.step(2)
+            host.key("a")
+            host.step(2)
             debug = host.state().get("debug") or {}
             checks.check(debug.get("list") == [3000, 2000, 1000],
                          f"TOP N 降序（{debug.get('list')}）")
@@ -123,7 +126,8 @@ def main() -> int:
             checks.check(debug.get("profile_hp") == 100, "嵌套对象跨重载保持")
 
             print("  -- 清空 --")
-            host.key("b"); host.step(3)
+            host.key("b")
+            host.step(3)
             debug = host.state().get("debug") or {}
             checks.check(debug.get("best") == 0 and debug.get("list") in ([], {}),
                          "clear 清空并落盘")

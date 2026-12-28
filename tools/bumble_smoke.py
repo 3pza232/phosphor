@@ -9,7 +9,7 @@ import zipfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path("devkit").resolve()))
-from phos import Host
+from phos import Host  # noqa: E402  验证随包交付的客户端，必须在设置路径后导入。
 
 OUT = Path("tests-out/bumble")
 
