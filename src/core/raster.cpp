@@ -33,9 +33,16 @@ void Raster::clear(Pixel color) {
     std::fill(depth_.begin(), depth_.end(), std::numeric_limits<double>::infinity());
 }
 
-void Raster::plot(int x, int y, Pixel color) {
-    if (x >= 0 && y >= 0 && x < width() && y < height())
-        image_.data[y * width() + x].over(color);
+void Raster::plot(int x, int y, Pixel color, bool additive) {
+    if (x < 0 || y < 0 || x >= width() || y >= height()) return;
+    Pixel& dest = image_.data[y * width() + x];
+    if (!additive) return dest.over(color);
+    if (!color.a) return;
+    const int alpha = std::min(255, dest.a + color.a);
+    auto sum = [&](int d, int s) {
+        return uint8_t(std::min(255, (d*dest.a + s*color.a + alpha/2)/alpha));
+    };
+    dest = {sum(dest.r,color.r), sum(dest.g,color.g), sum(dest.b,color.b), uint8_t(alpha)};
 }
 
 void Raster::rect(int x, int y, int w, int h, Pixel color) {
@@ -55,7 +62,7 @@ void Raster::rect(int x, int y, int w, int h, Pixel color) {
 }
 
 // 沿主轴在可见范围内插值，屏外端点再远也最多采样一行或一列。
-void Raster::line(int x0, int y0, int x1, int y1, Pixel color) {
+void Raster::line(int x0, int y0, int x1, int y1, Pixel color, bool additive) {
     const bool steep = std::abs(double(y1) - y0) > std::abs(double(x1) - x0);
     if (steep) { std::swap(x0, y0); std::swap(x1, y1); }
     if (x0 > x1) { std::swap(x0, x1); std::swap(y0, y1); }
@@ -63,13 +70,13 @@ void Raster::line(int x0, int y0, int x1, int y1, Pixel color) {
     const double slope = x0 == x1 ? 0 : (double(y1) - y0) / (double(x1) - x0);
     for (int x = std::max(0, x0); x <= last; ++x) {
         const int y = static_cast<int>(std::round(y0 + (double(x) - x0) * slope));
-        plot(steep ? y : x, steep ? x : y, color);
+        plot(steep ? y : x, steep ? x : y, color, additive);
     }
 }
 
-void Raster::disc(int x, int y, int radius, Pixel color, bool falloff) {
+void Raster::disc(int x, int y, int radius, Pixel color, bool falloff, bool additive) {
     if (radius < 0) return;
-    if (!radius) return plot(x, y, color);
+    if (!radius) return plot(x, y, color, additive);
     const double rr = double(radius) * radius;
     const int right = std::min<int64_t>(width() - 1, int64_t(x) + radius);
     const int bottom = std::min<int64_t>(height() - 1, int64_t(y) + radius);
@@ -82,7 +89,7 @@ void Raster::disc(int x, int y, int radius, Pixel color, bool falloff) {
             if (d > 1) continue;
             Pixel p = color;
             if (falloff) p.a = static_cast<uint8_t>(color.a * (1 - d) * (1 - d) + .5);
-            plot(i, j, p);
+            plot(i, j, p, additive);
         }
     }
 }

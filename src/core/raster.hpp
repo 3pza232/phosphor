@@ -57,10 +57,10 @@ public:
     size_t depth_bytes() const { return depth_.capacity() * sizeof(double); }
     const RasterImage& image() const { return image_; }
     void clear(Pixel color = {});
-    void plot(int x, int y, Pixel color);
+    void plot(int x, int y, Pixel color, bool additive = false);
     void rect(int x, int y, int w, int h, Pixel color);
-    void line(int x0, int y0, int x1, int y1, Pixel color);
-    void disc(int x, int y, int radius, Pixel color, bool falloff = false);
+    void line(int x0, int y0, int x1, int y1, Pixel color, bool additive = false);
+    void disc(int x, int y, int radius, Pixel color, bool falloff = false, bool additive = false);
     void light(const geometry::Grid& walls, int tile, int x, int y, int radius, Pixel color);
     void triangle(Vertex a, Vertex b, Vertex c, Color color,
                   const Raster* texture = nullptr, Fog fog = {});

@@ -305,11 +305,18 @@ function phos.screen.pixels() end
 ---@field radius? integer
 ---@field trail? number
 ---@field opacity? number
+---@field end_color? phos.Color API 16
+---@field end_opacity? number
+---@field end_radius? integer
+---@field blend? 'normal'|'add'
+---@field curve? string
 
 ---@class phos.Particles
 ---@field count integer
 ---@field emit fun(self: phos.Particles, x: integer, y: integer, count: integer, color: phos.Color, burst?: phos.Burst): integer
----@field update fun(self: phos.Particles, dt: number)
+---@field emitter fun(self: phos.Particles, x: number, y: number, rate: number, color: phos.Color, burst?: phos.Burst)
+---@field stop fun(self: phos.Particles)
+---@field update fun(self: phos.Particles, dt: number, x?: number, y?: number)
 ---@field draw fun(self: phos.Particles, dst: phos.Canvas, view_x?: integer, view_y?: integer)
 ---@field clear fun(self: phos.Particles)
 

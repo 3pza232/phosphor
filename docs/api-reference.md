@@ -262,6 +262,13 @@ end
 
 `local hits, left = w:step(dt)` 先施加本步重力，再连续检测平移，按碰撞时间推进和反弹。每项有 `a,b,nx,ny,t`，法线从 a 指向 b，t 是本步内秒数。同一步可能多次接触。最多 256 个盒，每步 0..1 秒、64 次接触，达到上限时停止移动并返回未推进时间。建议固定小步长，过载时缩小步长或减少堆叠。步内朝向固定，不模拟角动量与摩擦。
 
+### API 16 连续发射与粒子渐变
+
+`p:emitter(x,y,rate,color,style)` 给粒子池设置一个连续发射器，每秒生成 rate 个粒子（大于 0，最多 4096）。`p:update(dt,x,y)` 沿上个位置到新位置的线段按出生时刻插值，省略两个坐标就从原位发射。池满时丢弃多余粒子，长帧最多补一个池。
+`p:stop()` 停止发射，保留在场粒子。`p:clear()` 清空粒子，保留发射器。仍可用 `p:emit` 叠加爆发。
+
+两种发射共用 style。`end_color`、`end_radius`、`end_opacity` 分别控制生命结束时的颜色、半径和透明度，默认保持原色、保持半径、淡至透明。`curve` 使用 `phos.math.ease` 的曲线。`blend="add"` 在预乘透明度下加色，默认 `"normal"`。`trail` 指定拖尾秒数，尾端计入重力。
+
 ### API 15 精灵变换
 
 `canvas:blit(source,x,y,opts)` 和 `atlas:draw(dst,frame,x,y,opts)` 共用变换选项。

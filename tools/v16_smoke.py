@@ -13,6 +13,39 @@ SOURCE = r"""
 local G,C = phos.gfx,phos.color
 local phase, group = 0, nil
 local function contracts()
+  local pool=G.particles(50,42)
+  local fx=G.canvas(15,2)
+  local red,blue=C.rgb(255,0,0),C.rgb(0,0,255)
+  local style={speed=0,life=2,end_color=blue,end_opacity=1,curve="smooth",blend="add"}
+  pool:emitter(0,0,10,red,style)
+  pool:update(.5,10,0)
+  pool:stop()
+  pool:update(.1)
+  assert(pool.count==5)
+  pool:draw(fx)
+  local point,alpha=fx:get(2,0)
+  assert(alpha==1 and point.r>0 and point.b>0)
+  pool:draw(fx)
+  local again=fx:get(2,0)
+  assert(again.r==255 and again.b==math.min(255,point.b*2))
+  local other=G.particles(50,42)
+  other:emitter(0,0,10,red,style)
+  for i=1,30 do other:update(1/60,i/3,0) end
+  other:stop()
+  other:update(.1)
+  assert(other.count==pool.count)
+  fx:clear()
+  other:draw(fx)
+  for i=1,10 do
+    local c,opacity=fx:get(i,0)
+    assert(opacity==1-i%2)
+    if i==2 then assert(c.r==point.r and c.b==point.b) end
+  end
+  assert(not pcall(pool.emitter,pool,0,0,0,red))
+  assert(not pcall(pool.emit,pool,0,0,1,blue,{blend="unknown"}))
+  pool:update(3)
+  assert(pool.count==0)
+  fx:release()
   local w=phos.collision.world({cell=4})
   local a=w:add({x=-20,w=1,h=1,bounce=1})
   local b=w:add({w=.25,h=20,mass=0})
