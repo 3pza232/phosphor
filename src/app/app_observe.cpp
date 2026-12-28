@@ -27,7 +27,7 @@ std::string App::mode_name() const {
 
 void App::fill_debug_info(DebugInfo& info) {
     info.fps = fps_;
-    info.frame_ms = fps_ > 0.0f ? 1000.0f / fps_ : 0.0f;
+    info.english = config_.language == "en";
     info.frame = frame_count_;
     info.logic_hz = kLogicFps;
     info.mode = mode_name();
@@ -41,6 +41,7 @@ void App::fill_debug_info(DebugInfo& info) {
     info.rng_seed = rng_seed_;
     info.update_ms = timing_.update_ms;
     info.draw_ms = timing_.draw_ms;
+    info.merge_ms = timing_.merge_ms;
 
     if (cart()) {
         info.cart_id = cart()->info().id;

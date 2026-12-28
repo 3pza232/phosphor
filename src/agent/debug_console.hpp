@@ -3,6 +3,7 @@
 #include "core/crt.hpp"
 #include "core/defaults.hpp"
 
+#include <array>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -35,7 +36,7 @@ struct DebugGroup {
 struct DebugInfo {
     // 性能
     float fps = 0.0f;
-    float frame_ms = 0.0f;
+    bool english = false;
     long frame = 0;
     int logic_hz = 60;
 
@@ -48,7 +49,7 @@ struct DebugInfo {
 
     // 卡带
     std::string cart_id, cart_name, cart_version, cart_author, cart_error;
-    float update_ms = 0.0f, draw_ms = 0.0f;
+    float update_ms = 0.0f, draw_ms = 0.0f, merge_ms = 0.0f;
     int lua_mem_kb = 0;
 
     // 内容包与界面
@@ -78,6 +79,10 @@ public:
     bool init(GLFWwindow* window, const std::vector<std::string>& font_files, std::string& err);
     void shutdown();
 
+    // 按逻辑帧采样（窗口可能重复呈现同一帧，或一次推进多帧）。
+    void sample(float ms);
+    void reset_samples() { count_ = cursor_ = 0; }
+
     bool open = false;
 
     /// 是否正在操作面板控件——仅此时阻断游戏输入
@@ -87,6 +92,8 @@ public:
     void render(const DebugInfo& info);
 
 private:
+    std::array<float, 180> costs_{};
+    int count_ = 0, cursor_ = 0;
     bool initialized_ = false;
     bool wants_input_ = false;
 };

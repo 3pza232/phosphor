@@ -275,6 +275,8 @@ void App::tick_playing(float dt) {
 
     timing_.update_ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
     timing_.draw_ms = std::chrono::duration<float, std::milli>(t2 - t1).count();
+    if (console_.open && ok && drawn && !frozen)
+        console_.sample(timing_.update_ms + timing_.draw_ms + timing_.merge_ms);
     // 峰值按约 1 秒窗口滚动：瞬时值抓不到偶发卡顿，而卡顿恰恰是要查的东西
     timing_.update_peak_ms = std::max(timing_.update_peak_ms, timing_.update_ms);
     timing_.draw_peak_ms = std::max(timing_.draw_peak_ms, timing_.draw_ms);

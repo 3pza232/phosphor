@@ -66,6 +66,7 @@ void App::eject_cart() {
     host_.panel_w = 0;
     clear_host_cart();  // 重置绑定：先清 HostContext、再销毁卡带（所有权在绑定里）
     host_.layers.reset(host_.content_w, host_.content_h);  // 层随卡带销毁
+    console_.reset_samples();
     timing_.reset();  // 卡带逐帧耗时归零：否则拔卡后 state.query 还报着上一张的耗时
     shell_.set_lamps_solid(false);
     input_.release_all();

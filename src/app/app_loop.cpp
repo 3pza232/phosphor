@@ -127,14 +127,20 @@ void App::poll_window(Window& window) {
 
     if (console_flag_) {
         console_flag_ = false;
-        console_.open = !console_.open;
+        if (console_.open) {
+            console_.open = false;
+        } else {
+            std::string error;
+            console_.open = console_.init(window.handle(), fonts_.files(), error);
+            if (!console_.open) log::warn(error);
+        }
     }
-    input_blocked_ = console_.open && console_.wants_input();
 
     if (escape_flag_) {
         escape_flag_ = false;
         handle_escape();
     }
+    input_blocked_ = console_.open && console_.wants_input();
     if (settings_flag_) {
         settings_flag_ = false;
         shell_.open_settings();
@@ -200,6 +206,11 @@ void App::present_window(Renderer& renderer, Window& window) {
                 cart()->debug_param_write(p->index, p->value);
         }
     }
+    // 面板关闭时卸下回调并回收字库，防止 ImGui 在不绘制时继续积压输入事件。
+    if (!console_.open) {
+        console_.shutdown();
+        input_blocked_ = false;
+    }
     // 输入法开关：本帧有框声明要中文就打开系统输入法，否则关（见 HostContext::ime_wanted）。
     // 只在本机（Windows）实现；其它平台是空操作。非 Windows 下中文输入本就由各自的 IM 框架管
     window.set_ime_enabled(host_.ime_wanted);
@@ -219,7 +230,8 @@ int App::run_windowed(const CliOptions& opts) {
                                   nullptr,  // gamepad_down（Window 内部回填）
                                   &input_bindings_,
                                   &capture_next_key_,
-                                  &captured_physical_key_};
+                                  &captured_physical_key_,
+                                  &console_.open};
     Window window = Window::create(window_bounds().w, window_bounds().h,
                                    kProductName, handlers, error);
     if (!window.valid()) {
@@ -241,9 +253,6 @@ int App::run_windowed(const CliOptions& opts) {
     // 字形度量交给 API 层（phos.text.ink_box）：与绘制同一份图集度量。
     // 无头模式不装它，调用方退回整格宽
     host_.glyph_metrics = [&renderer](char32_t cp) { return renderer.ink_box(cp); };
-
-    if (!console_.init(window.handle(), fonts_.files(), error))
-        std::fprintf(stderr, "WARN: %s (debug panel unavailable)\n", error.c_str());
 
     // 回调捕获了当前窗口和渲染器。插卡失败等提前退出也必须先解除绑定。
     struct Session {

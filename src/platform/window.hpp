@@ -32,6 +32,7 @@ struct WindowHandlers {
     bool* capture_next_key = nullptr;
     /// 捕获到的物理键名（Window 写入，App 轮询后清空）；capture_next_key 同时被置回 false
     std::string* captured_physical_key = nullptr;
+    const bool* console_open = nullptr;  // 仅主机有调试面板，独立播放器留空
     double last_x = 0, last_y = 0;
     bool tracking = false;
 };

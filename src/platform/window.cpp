@@ -141,6 +141,10 @@ void key_callback(GLFWwindow* window, int key, int, int action, int) {
         else handlers->keyboard_down->erase(name);
     };
     if (key == GLFW_KEY_ESCAPE) {
+        if (handlers->console_open && *handlers->console_open && action == GLFW_PRESS) {
+            *handlers->escape_flag = true;
+            return;
+        }
         // 卡带声明"接管 Esc"（phos.sys.capture_escape）时，Esc 作为普通键交给卡带，
         // 主机不再拿它做暂停/返回；否则维持主机保留键语义
         if ((action == GLFW_PRESS || action == GLFW_RELEASE) && handlers->capture_escape &&
@@ -152,8 +156,8 @@ void key_callback(GLFWwindow* window, int key, int, int action, int) {
         if (action == GLFW_PRESS) *handlers->escape_flag = true;
         return;
     }
-    if (key == GLFW_KEY_GRAVE_ACCENT && action == GLFW_PRESS) {
-        *handlers->console_flag = true;
+    if (key == GLFW_KEY_GRAVE_ACCENT && handlers->console_open) {
+        if (action == GLFW_PRESS) *handlers->console_flag = true;
         return;
     }
     // 设置键用 F2 而不是字母：字母会被卡带的文本输入吃掉（F2 不产生字符）
@@ -181,7 +185,8 @@ void key_callback(GLFWwindow* window, int key, int, int action, int) {
         return;  // 捕获期间该键不注入游戏（松开也不注入）
     }
 
-    if (*handlers->input_block) return;  // 调试台打开期间输入不注入游戏
+    // 编辑控件期间仍需处理已按键的释放，避免关闭调试台后卡键。
+    if (*handlers->input_block && action != GLFW_RELEASE) return;
 
     // 退格：GLFW 的字符回调不为它触发，所以这里补一次 '\b' 给**文本通道**
     // （磁带码输入、卡带的文本框靠它，见 worms 昵称框）。**不 return**——下面的通用键映射
@@ -222,7 +227,7 @@ void focus_callback(GLFWwindow* window, int focused) {
 void char_callback(GLFWwindow* window, unsigned int codepoint) {
     WindowHandlers* handlers = handlers_for(window);
     if (!handlers) return;
-    if (*handlers->input_block) return;
+    if (*handlers->input_block || (handlers->console_open && *handlers->console_flag)) return;
     // 按 UTF-8 编码整段交给输入层，中文等全角字符也走这里。
     // 注意：退格**不会**经过这个回调（它不是字符），见 key_callback 里的显式转发。
     std::string utf8;
@@ -298,13 +303,16 @@ Window Window::create(int width, int height, const std::string& title,
     glfwSetKeyCallback(win.window_, key_callback);
     glfwSetMouseButtonCallback(win.window_, [](GLFWwindow* w, int button, int action, int) {
         auto* h = handlers_for(w);
-        if (!h || !h->input || (h->input_block && *h->input_block && action == GLFW_PRESS)) return;
+        if (!h || !h->input) return;
+        if (action == GLFW_PRESS && ((h->input_block && *h->input_block) ||
+                                     (h->console_open && *h->console_open))) return;
         constexpr const char* keys[] = {"mouse1", "mouse2", "mouse3", "mouse4", "mouse5"};
         if (button >= 0 && button < 5) h->input->set_key(keys[button], action == GLFW_PRESS);
     });
     glfwSetScrollCallback(win.window_, [](GLFWwindow* w, double, double y) {
         auto* h = handlers_for(w);
-        if (h && h->input && (!h->input_block || !*h->input_block)) h->input->pointer.wheel += y;
+        if (h && h->input && (!h->input_block || !*h->input_block) &&
+            (!h->console_open || !*h->console_open)) h->input->pointer.wheel += y;
     });
     glfwSetCharCallback(win.window_, char_callback);
     glfwSetWindowFocusCallback(win.window_, focus_callback);
