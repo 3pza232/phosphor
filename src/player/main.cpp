@@ -24,6 +24,7 @@ using namespace phos;
 struct Options {
     std::string cart = "game.phos", saves = "saves", language = "zh", screenshot, report;
     std::string title, notices;
+    std::vector<std::string> keys;
     WindowOptions window;
     int cell = 12, frames = 0;
     bool headless = false, mute = false, offline = false, profile = false;
@@ -60,6 +61,7 @@ Options parse(int argc, char** argv) {
         else if (arg == "--save-dir") opts.saves = path();
         else if (arg == "--screenshot") opts.screenshot = path();
         else if (arg == "--report") opts.report = path();
+        else if (arg == "--key") opts.keys.push_back(value());
         else if (arg == "--frames") opts.frames = number(1, 10000000);
         else if (arg == "--cell") opts.cell = number(4, 32);
         else if (arg == "--lang") opts.language = value();
@@ -77,6 +79,8 @@ Options parse(int argc, char** argv) {
     if (opts.language != "zh" && opts.language != "en") throw std::invalid_argument("expected zh or en");
     if (!opts.frames && !opts.screenshot.empty()) throw std::invalid_argument("--screenshot needs --frames");
     if (opts.headless && !opts.frames) throw std::invalid_argument("--headless needs --frames");
+    if (!opts.keys.empty() && (!opts.headless || int(opts.keys.size()) * 2 > opts.frames))
+        throw std::invalid_argument("--key requires headless playback and two frames per key");
     if (opts.profile && (opts.headless || opts.frames < 32 || opts.frames > 100000 || opts.report.empty()))
         throw std::invalid_argument("--profile needs a window, --report and 32..100000 frames");
     return opts;
@@ -246,8 +250,11 @@ void run(Options o) {
     if (!game.load(o.cart)) throw std::runtime_error(game.error());
     Profile profile;
     if (o.headless) {
-        for (int i = 0; i < o.frames; ++i)
+        for (int i = 0; i < o.frames; ++i) {
+            const size_t index = static_cast<size_t>(i / 2);
+            if (index < o.keys.size()) game.input().set_key(o.keys[index], i % 2 == 0);
             if (!game.step()) throw std::runtime_error(game.error());
+        }
         if (!o.screenshot.empty()) {
             const auto image = game.render(o.cell);
             if (!image) throw std::runtime_error(game.error());

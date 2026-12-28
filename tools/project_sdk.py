@@ -1,0 +1,174 @@
+"""共享 SDK。项目只保存源码、协作说明与可迁移的启动脚本。"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+SDK = (Path(sys.executable).resolve().parent.parent if getattr(sys, "frozen", False)
+       else Path(__file__).resolve().parents[1])
+BIN = SDK / "build"
+CREATE_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def call(args, cwd, *, timeout=60, allow_error=False):
+    result = subprocess.run(args, cwd=cwd, capture_output=True, timeout=timeout, creationflags=CREATE_FLAGS,
+                            text=True, encoding="utf8", errors="replace")
+    if result.returncode and not (allow_error and result.stdout):
+        raise RuntimeError((result.stderr or result.stdout or f"{args[0]} failed")[:3500])
+    return result.stdout
+
+
+def project_root(path):
+    root = Path(path).resolve(strict=True)
+    manifest = root / "manifest.lua"
+    if not manifest.is_file() or manifest.is_symlink():
+        raise ValueError("请选择包含 manifest.lua 的项目根目录")
+    return root
+
+
+def create_project(parent, name):
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", name) or getattr(os.path,"isreserved",lambda n:Path(n).is_reserved())(name):
+        raise ValueError("项目 ID 应以小写英文开头，最多 64 位，可含数字和连字符")
+    parent = Path(parent).resolve(strict=True)
+    target = parent / name
+    if target.exists() or target.is_symlink():
+        raise FileExistsError(f"目标目录已存在，请换一个项目 ID    {target}")
+    if not shutil.which("git"):
+        raise RuntimeError("创建独立项目需要 Git")
+    with tempfile.TemporaryDirectory(dir=parent, prefix=".phos-new-") as work:
+        stage = Path(work) / name
+        call([BIN/"phosphor-cli.exe","--new","./"+name,"--id",name,"--json"], work)
+        dev = stage / "dev"
+        dev.mkdir(exist_ok=True)
+        for filename in ("AGENTS.md","dev/phos.py","README.txt"):
+            shutil.copyfile(SDK/"tools/project"/filename, stage/filename)
+        (dev/"sdk.local").write_text(str(SDK),encoding="utf8")
+        (stage/".gitignore").write_text("/dev/sdk.local\n/.phosphor/\n__pycache__/\n", encoding="utf8")
+        git = ["git","-c","core.hooksPath=NUL" if os.name=="nt" else "core.hooksPath=/dev/null",
+               "-c","commit.gpgSign=false"]
+        call([*git,"init","--quiet","--template="],stage)
+        call([*git,"add","--","."],stage)
+        call([*git,"-c","user.name=PHOSPHOR","-c","user.email=editor@phosphor.invalid",
+              "commit","-q","-m","[cart] 初始化 "+name],stage)
+        if target.exists():
+            raise FileExistsError(str(target))
+        stage.rename(target)
+    return target
+
+
+class Project:
+    """一次调用绑定一个项目，输出均放在隔离目录中。"""
+    def __init__(self, root, runtime=BIN):
+        self.root = project_root(root)
+        self.cli = runtime/"phosphor-cli.exe"
+        self.player = runtime/"phosphor_player.exe"
+
+    def output(self):
+        out = self.root/".phosphor"
+        out.mkdir(exist_ok=True)
+        if out.resolve() != out:
+            raise ValueError("不允许重定向项目输出目录")
+        return Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"),dir=out))
+
+    def check(self):
+        return json.loads(call([self.cli,"--check-cart",".","--json"],self.root,allow_error=True))
+
+    def pack(self):
+        out = self.output()/"game.phos"
+        info = json.loads(call([self.cli,"--pack",".","--out",out.relative_to(self.root),"--json"],self.root))
+        info["output"] = str(out)
+        return info
+
+    def preview(self, frames=60, keys=(), lang="zh"):
+        if not 1 <= frames <= 3600 or len(keys)*2>frames or lang not in ("zh","en"):
+            raise ValueError("需要 1..3600 帧，每次按键占两帧，语言为 zh 或 en")
+        out = self.output()
+        work = out.relative_to(self.root)
+        args = [self.player,"--cart",".","--offline","--headless","--mute","--lang",lang,
+                "--frames",str(frames),"--cell","8","--save-dir",work/"saves",
+                "--report",work/"state.json","--screenshot",work/"frame.png"]
+        for key in keys:
+            if not re.fullmatch("[a-z0-9_]{1,24}",key):
+                raise ValueError("无效的键名")
+            args.extend(["--key",key])
+        call(args,self.root)
+        return dict(json.loads((out/"state.json").read_text(encoding="utf8")),
+                    screenshot=str(out/"frame.png"),frames=frames,keys=list(keys))
+
+    def play(self):
+        return subprocess.Popen([self.player,"--cart",".","--offline","--save-dir",
+                                 self.output().relative_to(self.root)/"saves"],cwd=self.root)
+
+
+def serve(project):
+    try:
+        from mcp.server.fastmcp import FastMCP, Image
+    except ImportError as error:
+        raise RuntimeError('请在共享 Python 环境安装 MCP SDK，运行 python -m pip install "mcp>=1.27,<2"') from error
+    server = FastMCP("PHOSPHOR")
+
+    @server.tool()
+    def check_cart() -> dict:
+        """静态校验当前卡带并返回带行号的错误与警告。"""
+        return project.check()
+
+    @server.tool()
+    def preview_cart(frames: int=60, keys: list[str] | None=None, lang: str="zh"):
+        """离线运行，依次按下并松开按键，返回观察状态和末帧图像。"""
+        state = project.preview(frames,keys or [],lang)
+        return [json.dumps(state,ensure_ascii=False),Image(path=state["screenshot"])]
+
+    @server.tool()
+    def pack_cart() -> dict:
+        """打包当前项目到唯一的 .phosphor 子目录，不覆盖已有文件。"""
+        return project.pack()
+
+    @server.tool()
+    def api_reference(query: str) -> str:
+        """按关键词搜索共享 Lua 接口注解。"""
+        lines=(BIN/"devkit/phos.lua").read_text(encoding="utf8").splitlines()
+        hits=[i for i,line in enumerate(lines) if query.lower() in line.lower()][:12]
+        return "\n\n".join("\n".join(lines[max(i-4,0):i+2]) for i in hits)[:9000]
+
+    server.run(transport="stdio")
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", type=Path, default=Path.cwd())
+    parser.add_argument("action",choices=("new","check","preview","play","pack","mcp","info"))
+    parser.add_argument("--id")
+    parser.add_argument("--frames",type=int,default=60)
+    parser.add_argument("--keys",nargs="*",default=[])
+    parser.add_argument("--lang",choices=("zh","en"),default="zh")
+    args=parser.parse_args()
+    if args.action=="new":
+        print(create_project(args.project,args.id or ""))
+        return
+    project=Project(args.project)
+    if args.action=="mcp":
+        return serve(project)
+    if args.action=="play":
+        raise SystemExit(project.play().wait())
+    if args.action=="info":
+        print(BIN/"devkit/phos.lua")
+        return
+    result=(project.preview(args.frames,args.keys,args.lang) if args.action=="preview"
+            else project.pack() if args.action=="pack" else project.check())
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+    if not result.get("ok",True):
+        raise SystemExit(2)
+
+
+if __name__=="__main__":
+    try:
+        main()
+    except (OSError,ValueError,RuntimeError,subprocess.TimeoutExpired) as error:
+        raise SystemExit(str(error)) from error
