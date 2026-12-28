@@ -1,5 +1,5 @@
 # PHOSPHOR 构建定义
-# 编译器无关：主力 GCC(MinGW-w64)，亦可用 Clang/MSVC 构建
+# 桌面程序使用 Windows MinGW-w64 预编译 GLFW。独立引擎不引入桌面依赖。
 cmake_minimum_required(VERSION 3.28)
 project(phosphor LANGUAGES C CXX)
 
