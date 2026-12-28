@@ -1,5 +1,6 @@
 #include "api/host_modules.hpp"
 #include "core/geometry.hpp"
+#include "core/sprites.hpp"
 
 #include <sol/sol.hpp>
 
@@ -31,6 +32,7 @@ struct Camera {
 void register_geometry_api(sol::state& lua) {
     sol::table phos = lua["phos"];
     auto math = phos.create_named("math");
+    math["ease"] = [](const std::string& curve, double t) { return ease(easing(curve), t); };
     math["clamp"] = [](double x, double lo, double hi) {
         if (!(lo <= hi)) throw std::invalid_argument("clamp expects min <= max");
         return std::clamp(x, lo, hi);

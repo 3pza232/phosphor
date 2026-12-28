@@ -245,6 +245,15 @@ end
 失败通过非空 `err` 返回，整组不可访问。`release` 可重复调用，尚未结束时会取消后续任务并等待正在解码的一张图。换卡同样会收尾。
 后台暂存图像另受一份像素额度限制，提交时按正常画布配额检查。保留从组中取得的图像、图集或地图时，对应底图继续占用额度。
 
+### API 16 动画状态与混合
+
+`local a = phos.gfx.animator({idle=idleClip, run=runClip}, "idle")` 复制 1..64 个命名的 `gfx.animation` 片段。角色可独立播放同一套片段。
+`a:play("run", .15, "smooth")` 用 0.15 秒切换。省略时长立即切换。同名状态返回 false，第四参数传 true 可强制重播。
+`a:update(dt)` 推进新旧片段，仅返回当前状态离开各关键帧的事件。`a.paused` 可冻结两者。`state/frame/finished/blend` 只读，blend 是当前状态权重。
+`a:draw(atlas, dst, x, y, pose)` 使用同一图集，按透明度加权混色后应用精灵变换。混合未结束又切换时，以上一个目标片段作为新的淡出片段。
+
+`phos.math.ease(curve, t)` 将进度限制在 0..1，曲线支持 `linear`（默认）、`smooth`、`in_quad`、`out_quad`、`in_out_cubic`。
+
 ### API 15 精灵变换
 
 `canvas:blit(source,x,y,opts)` 和 `atlas:draw(dst,frame,x,y,opts)` 共用变换选项。

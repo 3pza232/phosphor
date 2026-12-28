@@ -13,6 +13,35 @@ SOURCE = r"""
 local G,C = phos.gfx,phos.color
 local phase, group = 0, nil
 local function contracts()
+  local clips={idle=G.animation({{frame=1,time=1}}),run=G.animation({{frame=2,time=.15,event="step"}},false)}
+  local anim=G.animator(clips,"idle")
+  assert(not anim:play("idle") and anim:play("run",.2,"smooth"))
+  assert(anim.state=="run" and anim.frame==2 and anim.blend==0)
+  anim.paused=true
+  anim:update(1)
+  assert(anim.blend==0)
+  anim.paused=false
+  assert(#anim:update(.1)==0 and math.abs(anim.blend-.5)<.001)
+  local src,dst=G.canvas(2,1),G.canvas(1,1)
+  src:plot(0,0,C.rgb(255,0,0))
+  src:plot(1,0,C.rgb(0,0,255))
+  local sheet=G.atlas(src,1,1)
+  anim:draw(sheet,dst,0,0)
+  local col,a=dst:get(0,0)
+  assert(a==1 and col.r==128 and col.b==127)
+  src:clear()
+  src:plot(0,0,C.rgb(255,0,0))
+  dst:clear()
+  anim:draw(sheet,dst,0,0)
+  col,a=dst:get(0,0)
+  assert(col.r==255 and a>.49 and a<.51)
+  assert(anim:update(.1)[1]=="step" and anim.finished and anim.blend==1)
+  assert(anim:play("run",0,"linear",true) and not anim.finished)
+  assert(not pcall(anim.play,anim,"unknown") and anim.state=="run")
+  assert(phos.math.ease("in_quad",.5)==.25)
+  sheet:release()
+  src:release()
+  dst:release()
 end
 function init()
   contracts()

@@ -358,6 +358,22 @@ function phos.gfx.tilemap(atlas, rows, legend) end
 ---@return phos.Animation
 function phos.gfx.animation(keys, loop) end
 
+---@class phos.Animator
+---@field state string
+---@field frame integer
+---@field finished boolean
+---@field paused boolean
+---@field blend number 当前状态权重 0..1
+---@field play fun(self: phos.Animator, state: string, seconds?: number, curve?: string, restart?: boolean): boolean
+---@field update fun(self: phos.Animator, dt: number): string[]
+---@field draw fun(self: phos.Animator, atlas: phos.Atlas, dst: phos.Canvas, x: number, y: number, pose?: phos.SpritePose)
+
+---API 16。独立复制各动画，切换时仅当前状态发出事件。
+---@param states table<string,phos.Animation>
+---@param initial string
+---@return phos.Animator
+function phos.gfx.animator(states, initial) end
+
 ---@param grid phos.Grid
 ---@param tile integer 每格像素
 ---@param radius integer
@@ -419,6 +435,12 @@ function phos.math.clamp(x, lo, hi) end
 ---@param t number
 ---@return number
 function phos.math.lerp(a, b, t) end
+
+---API 16。进度限制在 0..1。
+---@param curve 'linear'|'smooth'|'in_quad'|'out_quad'|'in_out_cubic'
+---@param t number
+---@return number
+function phos.math.ease(curve, t) end
 
 ---@param lo number
 ---@param hi number

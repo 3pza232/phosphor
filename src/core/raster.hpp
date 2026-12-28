@@ -32,6 +32,8 @@ struct SpritePose {
     Color multiply{};
     bool tinted = false;
     Color tint{};
+    int previous_x = 0, previous_y = 0;
+    uint8_t previous_weight = 0;  // 同一图集的上一帧，按预乘 alpha 混合
 };
 
 struct Vertex {

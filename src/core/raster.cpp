@@ -171,13 +171,15 @@ void Raster::sprite(const Raster& src, double x, double y, SpritePose p,
     const double ax = p.scale * p.sx, ay = p.scale * p.sy;
     if (&src == this || w <= 0 || h <= 0 || sx < 0 || sy < 0 ||
         sx > src.width() - w || sy > src.height() - h ||
+        (p.previous_weight && (p.previous_x < 0 || p.previous_y < 0 ||
+          p.previous_x > src.width() - w || p.previous_y > src.height() - h)) ||
         !(ax >= 1. / 1024 && ax <= 16 && ay >= 1. / 1024 && ay <= 16 &&
           p.scale > 0 && std::isfinite(x) && std::isfinite(y) &&
           std::isfinite(p.angle) && std::abs(p.anchor_x) <= 1e7 && std::abs(p.anchor_y) <= 1e7))
         throw std::invalid_argument("invalid sprite frame, position, pivot or scale");
     if (!p.opacity) return;
     const double left = x - p.anchor_x * ax, top = y - p.anchor_y * ay;
-    if (!p.angle && !p.flip_y && ax == ay && ax == int(ax) && !p.tinted &&
+    if (!p.previous_weight && !p.angle && !p.flip_y && ax == ay && ax == int(ax) && !p.tinted &&
         p.multiply.r == 255 && p.multiply.g == 255 && p.multiply.b == 255 &&
         left == std::floor(left) && top == std::floor(top)) {
         if (left >= width() || top >= height() || left <= -w * ax || top <= -h * ay) return;
@@ -205,8 +207,16 @@ void Raster::sprite(const Raster& src, double x, double y, SpritePose p,
             const double u = (c*dx + s*dy) / ax + p.anchor_x;
             const double v = (c*dy - s*dx) / ay + p.anchor_y;
             if (u < 0 || v < 0 || u >= w || v >= h) continue;
-            Pixel q = src.image().at(sx + (p.flip ? w - 1 - int(u) : int(u)),
-                                     sy + (p.flip_y ? h - 1 - int(v) : int(v)));
+            const int col = p.flip ? w - 1 - int(u) : int(u);
+            const int row = p.flip_y ? h - 1 - int(v) : int(v);
+            Pixel q = src.image().at(sx + col, sy + row);
+            if (p.previous_weight) {
+                const Pixel old = src.image().at(p.previous_x + col, p.previous_y + row);
+                const int a = old.a * p.previous_weight, b = q.a * (255 - p.previous_weight);
+                if (!(a + b)) continue;
+                auto mix = [&](int s, int t) { return uint8_t((a*s + b*t + (a+b)/2) / (a+b)); };
+                q = {mix(old.r,q.r), mix(old.g,q.g), mix(old.b,q.b), uint8_t((a+b+127)/255)};
+            }
             if (!q.a) continue;
             if (p.tinted) q = Pixel::from(p.tint, q.a);
             q.r = mul(q.r, p.multiply.r);

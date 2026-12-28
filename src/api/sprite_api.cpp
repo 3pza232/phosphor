@@ -147,6 +147,31 @@ void register_sprite_api(sol::state& lua, HostContext& host,
         "finished", sol::readonly_property(&Animation::finished),
         "paused", &Animation::paused, "reset", &Animation::reset,
         "update", [](Animation& anim, double dt) { return sol::as_table(anim.update(dt)); });
+    lua.new_usertype<Animator>("phos.Animator", sol::no_constructor,
+        "state", sol::readonly_property(&Animator::state),
+        "frame", sol::readonly_property(&Animator::frame),
+        "finished", sol::readonly_property(&Animator::finished),
+        "blend", sol::readonly_property(&Animator::blend),
+        "paused", &Animator::paused,
+        "play", [](Animator& a, const std::string& state, sol::optional<double> time,
+                   sol::optional<std::string> curve, sol::optional<bool> restart) {
+            return a.play(state, time.value_or(0), easing(curve.value_or("linear")), restart.value_or(false));
+        },
+        "update", [](Animator& a, double dt) { return sol::as_table(a.update(dt)); },
+        "draw", [](const Animator& a, Sheet sheet, api::Canvas dst, double x, double y,
+                   sol::optional<sol::table> options) {
+            a.draw(sheet.get(), dst.get(), x, y, api::pose(options, sheet.get().width(), sheet.get().height()));
+        });
+    gfx["animator"] = [](sol::table clips, const std::string& initial) {
+        Animator::States states;
+        for (const auto& item : clips) {
+            auto name = item.first.as<std::string>();
+            if (name.empty() || name.size() > 64 || states.size() >= 64)
+                throw std::invalid_argument("expected 1..64 named animation clips");
+            states.emplace(name, item.second.as<const Animation&>());
+        }
+        return Animator(std::move(states), initial);
+    };
     gfx["animation"] = &make_animation;
 }
 

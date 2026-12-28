@@ -108,4 +108,72 @@ std::vector<std::string> Animation::update(double seconds) {
     return events;
 }
 
+void Atlas::transition(Raster& dst, int from, int to, double weight,
+                       double x, double y, SpritePose pose) const {
+    if (from < 1 || from > count() || !(weight >= 0 && weight <= 1))
+        throw std::invalid_argument("invalid transition");
+    pose.previous_x = (from - 1) % columns_ * w_;
+    pose.previous_y = (from - 1) / columns_ * h_;
+    pose.previous_weight = uint8_t(std::round((1 - weight) * 255));
+    draw(dst, to, x, y, pose);
+}
+
+Easing easing(const std::string& name) {
+    if (name == "linear") return Easing::linear;
+    if (name == "smooth") return Easing::smooth;
+    if (name == "in_quad") return Easing::in_quad;
+    if (name == "out_quad") return Easing::out_quad;
+    if (name == "in_out_cubic") return Easing::in_out_cubic;
+    throw std::invalid_argument("unknown easing curve");
+}
+
+double ease(Easing curve, double t) {
+    if (!std::isfinite(t)) throw std::invalid_argument("non-finite progress");
+    t = std::clamp(t, 0., 1.);
+    const double u = 1 - t;
+    switch (curve) {
+        case Easing::smooth: return t*t*(3-2*t);
+        case Easing::in_quad: return t*t;
+        case Easing::out_quad: return t*(2-t);
+        case Easing::in_out_cubic: return t < .5 ? 4*t*t*t : 1-4*u*u*u;
+        default: return t;
+    }
+}
+
+Animator::Animator(States clips, std::string initial)
+    : clips_(std::move(clips)), state_(std::move(initial)) {
+    if (!clips_.count(state_)) throw std::invalid_argument("unknown initial animation");
+    clips_.at(state_).reset();
+}
+
+bool Animator::play(const std::string& state, double seconds, Easing curve, bool restart) {
+    if (!clips_.count(state) || !(seconds >= 0 && seconds <= 10))
+        throw std::invalid_argument("unknown animation or invalid blend time");
+    if (!restart && state == state_) return false;
+    if (seconds > 0) previous_ = clips_.at(state_);
+    else previous_.reset();
+    state_ = state;
+    clips_.at(state_).reset();
+    curve_ = curve;
+    elapsed_ = 0;
+    duration_ = seconds;
+    return true;
+}
+
+std::vector<std::string> Animator::update(double dt) {
+    if (!(dt >= 0 && dt <= 10)) throw std::invalid_argument("animation dt outside 0..10");
+    if (paused) return {};
+    if (previous_) {
+        elapsed_ += dt;
+        if (elapsed_ >= duration_) previous_.reset();
+        else previous_->update(dt); // 淡出片段只供显示，事件仅从当前状态发出。
+    }
+    return clips_.at(state_).update(dt);
+}
+
+void Animator::draw(const Atlas& atlas, Raster& dst, double x, double y, SpritePose pose) const {
+    if (previous_) atlas.transition(dst, previous_->frame(), frame(), blend(), x, y, pose);
+    else atlas.draw(dst, frame(), x, y, pose);
+}
+
 } // namespace phos

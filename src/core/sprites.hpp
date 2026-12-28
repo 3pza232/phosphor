@@ -3,6 +3,7 @@
 #include "core/geometry.hpp"
 #include "core/raster.hpp"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -16,6 +17,8 @@ public:
     int width() const { return w_; }
     int height() const { return h_; }
     void draw(Raster& dst, int frame, double x, double y, SpritePose pose = {}) const;
+
+    void transition(Raster& dst, int from, int to, double weight, double x, double y, SpritePose pose) const;
 
 private:
     std::shared_ptr<const Raster> source_;
@@ -60,6 +63,31 @@ private:
     bool loop_, finished_ = false;
     size_t current_ = 0;
     double elapsed_ = 0;
+};
+
+enum class Easing { linear, smooth, in_quad, out_quad, in_out_cubic };
+Easing easing(const std::string& name);
+double ease(Easing curve, double progress);
+
+class Animator {
+public:
+    using States = std::map<std::string, Animation>;
+    Animator(States clips, std::string initial);
+    bool play(const std::string& state, double seconds, Easing curve, bool restart);
+    std::vector<std::string> update(double dt);
+    void draw(const Atlas& atlas, Raster& dst, double x, double y, SpritePose pose) const;
+    const std::string& state() const { return state_; }
+    int frame() const { return clips_.at(state_).frame(); }
+    bool finished() const { return clips_.at(state_).finished(); }
+    double blend() const { return duration_ ? ease(curve_, elapsed_ / duration_) : 1; }
+    bool paused = false;
+
+private:
+    States clips_;
+    std::string state_;
+    std::optional<Animation> previous_;
+    double elapsed_ = 0, duration_ = 0;
+    Easing curve_ = Easing::linear;
 };
 
 } // namespace phos
