@@ -1,0 +1,7 @@
+[
+  {"keys": ["right", "a"], "expect": {"score": 1, "mode": "play", "pos": 5}},
+  {"frames": 3, "keys": ["right"], "expect": {"pos": 5}, "capture": false},
+  {"keys": ["start"], "expect": {"paused": true}},
+  {"frames": 35, "expect": {"paused": true, "score": 1}, "capture": false},
+  {"keys": ["start"], "expect": {"paused": false, "score": 1}}
+]

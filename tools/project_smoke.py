@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from project_sdk import BIN, create_project
+from project_scenario import compare, compile_steps
 
 
 async def client(project):
@@ -25,11 +26,20 @@ async def client(project):
     ):
         await session.initialize()
         names = {tool.name for tool in (await session.list_tools()).tools}
-        assert names == {"check_cart", "preview_cart", "api_reference", "pack_cart"}
+        assert names == {"check_cart", "preview_cart", "api_reference", "pack_cart", "test_cart"}
         for name, opts in (
             ("check_cart", {}),
             ("api_reference", {"query": "gfx.canvas"}),
             ("preview_cart", {"frames": 40, "keys": ["right"]}),
+            (
+                "test_cart",
+                {
+                    "steps": [
+                        {"keys": ["right", "a"], "expect": {"score": 1}},
+                        {"frames": 2, "expect": {"score": 99}},
+                    ]
+                },
+            ),
             ("pack_cart", {}),
         ):
             result = await session.call_tool(name, opts)
@@ -37,12 +47,35 @@ async def client(project):
             if name == "preview_cart":
                 assert result.content[1].type == "image" and result.content[1].mimeType == "image/png"
                 assert json.loads(result.content[0].text)["debug"]["pos"] == 5
+            elif name == "test_cart":
+                trace = json.loads(result.content[0].text)
+                assert not trace["ok"] and trace["failures"] == 1
+                assert trace["steps"][1]["errors"] == [{"path": "score", "expected": 99, "actual": 1}]
+                assert [part.type for part in result.content] == ["text", "image", "image"]
             elif name == "api_reference":
                 assert "gfx.canvas" in result.content[0].text
         print("MCP stdio / initialize / list / all tools OK")
 
 
 def test(mcp):
+    for bad in (
+        [],
+        [{"keys": "a"}],
+        [{"frames": True}],
+        [{"keys": ["a", "a"]}],
+        [{"frames": 3601}],
+        [{"capture": True}] * 13,
+        [{"frame": 1}],
+        [{"expect": {"score": []}}],
+    ):
+        try:
+            compile_steps(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(bad)
+    assert not compare({"list": [{"hp": 3}]}, {"list.0.hp": 3})
+    assert len(compare({"checked": True}, {"checked": 1, "absent": None})) == 2
     base = BIN / "tests-out/editor"
     base.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(dir=base, prefix="独立 项目-") as parent:
@@ -60,6 +93,24 @@ def test(mcp):
         assert launch("check")["ok"]
         state = launch("preview", "--frames", "40", "--keys", "right")
         assert Path(state["screenshot"]).stat().st_size > 1024 and state["debug"]["pos"] == 5
+        trace = launch("test", "--seed", "7")
+        assert trace["ok"] and trace["checks"] == 9 and trace["seed"] == 7
+        assert trace["frames"] == 41 and trace["failures"] == 0
+        assert trace["steps"][2]["debug"]["remaining"] == trace["steps"][3]["debug"]["remaining"]
+        assert trace == json.loads(Path(trace["report"]).read_text(encoding="utf8"))
+        replay = launch("test", "--seed", "7")
+        for a, b in zip(trace["steps"], replay["steps"]):
+            assert a["debug"] == b["debug"]
+            if "screenshot" in a:
+                assert Path(a["screenshot"]).read_bytes() == Path(b["screenshot"]).read_bytes()
+        failure = project / ".phosphor/failure.json"
+        failure.write_text('[{"expect":{"score":false, "missing":null}}]', encoding="utf8")
+        result = subprocess.run(
+            [sys.executable, "dev/phos.py", "test", "--plan", ".phosphor/failure.json"],
+            cwd=project,
+            capture_output=True,
+        )
+        assert result.returncode == 2 and json.loads(result.stdout)["failures"] == 2
         with ZipFile(launch("pack")["output"]) as archive:
             assert "main.lua" in archive.namelist()
             assert not any(n.startswith((".", "dev/", "AGENTS.md")) for n in archive.namelist())

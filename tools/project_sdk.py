@@ -12,6 +12,8 @@ import sys
 import tempfile
 import time
 
+from project_scenario import compile_steps, evaluate
+
 SDK = (
     Path(sys.executable).resolve().parent.parent
     if getattr(sys, "frozen", False)
@@ -65,7 +67,7 @@ def create_project(parent, name):
         )
         dev = stage / "dev"
         dev.mkdir(exist_ok=True)
-        for filename in ("AGENTS.md", "dev/phos.py", "README.txt"):
+        for filename in ("AGENTS.md", "dev/phos.py", "dev/test.json", "README.txt"):
             shutil.copyfile(SDK / "tools/project" / filename, stage / filename)
         (dev / "sdk.local").write_text(str(SDK), encoding="utf8")
         (stage / ".gitignore").write_text("/dev/sdk.local\n/.phosphor/\n__pycache__/\n", encoding="utf8")
@@ -107,12 +109,18 @@ def record(action):
         result, artifact = "完成", ""
         try:
             response = action(self, *args, **kwargs)
-            if isinstance(response, dict) and response.get("ok") is False:
+            if action.__name__ == "scenario":
+                artifact = Path(response["report"]).parent.name
+                status = "通过" if response["ok"] else f"{response['failures']} 项失败"
+                result = f"{status}    ·    {response['checks']} 项断言    ·    {response['frames']} 帧"
+                if not response["checks"]:
+                    result = f"已运行    ·    {response['frames']} 帧    ·    无断言"
+            elif isinstance(response, dict) and response.get("ok") is False:
                 result = "检查未通过"
             elif action.__name__ == "preview":
                 artifact = Path(response["screenshot"]).parent.name
                 keys = " → ".join(response["keys"]) or "无按键"
-                result = f'{response["frames"]} 帧    ·    {keys[:96]}'
+                result = f"{response['frames']} 帧    ·    {keys[:96]}"
             elif action.__name__ == "play":
                 result = "已启动"
             return response
@@ -182,13 +190,9 @@ class Project:
         info["output"] = str(out)
         return info
 
-    @record
-    def preview(self, frames=60, keys=(), lang="zh"):
-        if not 1 <= frames <= 3600 or len(keys) * 2 > frames or lang not in ("zh", "en"):
-            raise ValueError("需要 1..3600 帧，每次按键占两帧，语言为 zh 或 en")
-        out = self.output()
+    def offline_args(self, out, lang):
         work = out.relative_to(self.root)
-        args = [
+        return [
             self.player,
             "--cart",
             ".",
@@ -197,17 +201,33 @@ class Project:
             "--mute",
             "--lang",
             lang,
-            "--frames",
-            str(frames),
             "--cell",
             "8",
             "--save-dir",
             work / "saves",
             "--report",
             work / "state.json",
-            "--screenshot",
-            work / "frame.png",
         ]
+
+    @record
+    def scenario(self, steps, seed=1, lang="zh"):
+        if type(seed) is not int or not 0 <= seed <= 2147483647 or lang not in ("zh", "en"):
+            raise ValueError("seed 范围为 0..2147483647，语言为 zh 或 en")
+        args, captures = compile_steps(steps)
+        out = self.output()
+        call([*self.offline_args(out, lang), "--seed", str(seed), *args], self.root)
+        report = out / "state.json"
+        data = evaluate(json.loads(report.read_text(encoding="utf8")), steps, captures, report)
+        report.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf8")
+        return data
+
+    @record
+    def preview(self, frames=60, keys=(), lang="zh"):
+        if not 1 <= frames <= 3600 or len(keys) * 2 > frames or lang not in ("zh", "en"):
+            raise ValueError("需要 1..3600 帧，每次按键占两帧，语言为 zh 或 en")
+        out = self.output()
+        args = self.offline_args(out, lang)
+        args.extend(["--frames", str(frames), "--screenshot", out.relative_to(self.root) / "frame.png"])
         for key in keys:
             if not re.fullmatch("[a-z0-9_]{1,24}", key):
                 raise ValueError("无效的键名")
@@ -256,6 +276,17 @@ def serve(project):
         return [json.dumps(state, ensure_ascii=False), Image(path=state["screenshot"])]
 
     @server.tool()
+    def test_cart(steps: list[dict], seed: int = 1, lang: str = "zh"):
+        """同局分段验收。每步 frames 默认 1，keys 是该段持续按住的键，省略表示松开全部键。
+        expect 是 phos.observe 的路径和值，如 {"score":1,"player.hp":3}。带断言的步骤和末步
+        默认截图，可用 capture 覆盖。最多 64 步、3600 帧、12 张截图。检查返回的 ok 和各步 errors。
+        """
+        trace = project.scenario(steps, seed, lang)
+        return [json.dumps(trace, ensure_ascii=False)] + [
+            Image(path=row["screenshot"]) for row in trace["steps"] if "screenshot" in row
+        ]
+
+    @server.tool()
     def pack_cart() -> dict:
         """打包当前项目到唯一的 .phosphor 子目录，不覆盖已有文件。"""
         return project.pack()
@@ -273,12 +304,18 @@ def serve(project):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path.cwd())
-    parser.add_argument("action", choices=("new", "check", "preview", "play", "pack", "mcp", "info"))
+    parser.add_argument(
+        "action", choices=("new", "check", "preview", "test", "play", "pack", "mcp", "info")
+    )
     parser.add_argument("--id")
+    parser.add_argument("--plan", type=Path, default=Path("dev/test.json"), help="项目内的 JSON 验收计划")
+    parser.add_argument("--seed", type=int)
     parser.add_argument("--frames", type=int, default=60)
     parser.add_argument("--keys", nargs="*", default=[])
     parser.add_argument("--lang", choices=("zh", "en"), default="zh")
     args = parser.parse_args()
+    if args.action != "test" and args.seed is not None:
+        parser.error("--seed 仅用于 test")
     if args.action == "new":
         print(create_project(args.project, args.id or ""))
         return
@@ -290,13 +327,22 @@ def main():
     if args.action == "info":
         print(BIN / "devkit/phos.lua")
         return
-    result = (
-        project.preview(args.frames, args.keys, args.lang)
-        if args.action == "preview"
-        else project.pack()
-        if args.action == "pack"
-        else project.check()
-    )
+    if args.action == "test":
+        plan = (project.root / args.plan).resolve(strict=True)
+        if (
+            project.root not in plan.parents
+            or plan.suffix.lower() != ".json"
+            or plan.stat().st_size > 262144
+        ):
+            raise ValueError("验收计划应为项目内不超过 256 KiB 的 JSON 文件")
+        steps = json.loads(plan.read_text(encoding="utf-8-sig"))
+        result = project.scenario(steps, 1 if args.seed is None else args.seed, args.lang)
+    elif args.action == "preview":
+        result = project.preview(args.frames, args.keys, args.lang)
+    elif args.action == "pack":
+        result = project.pack()
+    else:
+        result = project.check()
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if not result.get("ok", True):
         raise SystemExit(2)
