@@ -84,6 +84,7 @@ HEADLESS_GATES = [
     ("control", "控制通道契约（握手/单步/读屏/注入/热重载/退出）", partial(run_script, "control_test.py")),
     ("shell_demo", "隔离设置、主题切换、插卡和关机", partial(run_script, "agent_shell_demo.py")),
     ("player", "独立游戏导出、异目录启动和存档", partial(run_script, "player_smoke.py")),
+    ("host_parity", "Shell 与 Player 的输入、随机数、逻辑步和存档重载", partial(run_script, "host_parity_smoke.py")),
     ("package", "发行包内容过滤、校验与替换", partial(run_script, "package_smoke.py")),
     ("project", "独立项目、Git 与无机壳预览", partial(run_script, "project_smoke.py")),
     ("api16", "API 16 场景资源与游戏运行时", partial(run_script, "v16_smoke.py")),
