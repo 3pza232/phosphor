@@ -82,6 +82,7 @@ HEADLESS_GATES = [
     ("unit", "纯逻辑单元测试（C++；颜色/文本/配置/色板/主题；无 GL）", run_unit),
     ("control", "控制通道契约（握手/单步/读屏/注入/热重载/退出）", partial(run_script, "control_test.py")),
     ("player", "独立游戏导出、异目录启动和存档", partial(run_script, "player_smoke.py")),
+    ("api16", "API 16 场景资源与游戏运行时", partial(run_script, "v16_smoke.py")),
     ("engine", "独立引擎、精灵变换、像素文字、共享图像与整数存档", partial(run_script, "engine_smoke.py")),
     ("graphics", "像素画布、图层、PNG、网格与投影", partial(run_script, "graphics_smoke.py")),
     ("world", "图集、动画、灯光、粒子与中继站完整流程", partial(run_script, "world_smoke.py")),

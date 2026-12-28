@@ -323,6 +323,16 @@ phos.gfx = {}
 ---@return phos.Atlas
 function phos.gfx.atlas(source, width, height) end
 
+---@class phos.ImageGroup
+---@field poll fun(self: phos.ImageGroup): boolean, integer, integer, string 就绪、解码完成数、去重总数、错误
+---@field image fun(self: phos.ImageGroup, path: string): phos.Image
+---@field release fun(self: phos.ImageGroup)
+
+---API 16。后台加载场景贴图，每个脚本同时最多一组待完成。
+---@param paths string[]
+---@return phos.ImageGroup
+function phos.gfx.preload(paths) end
+
 ---API 15。共享只读 PNG，加载失败抛错。
 ---@param path string
 ---@return phos.Image

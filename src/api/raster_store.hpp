@@ -13,6 +13,7 @@ namespace sol { class state; }
 namespace phos {
 
 struct HostContext;
+class CartFiles;
 
 namespace api {
 
@@ -36,6 +37,9 @@ public:
     std::shared_ptr<Raster> create(int w, int h);
     std::shared_ptr<Raster> decode(HostContext& host, const std::string& path);
     std::shared_ptr<const Raster> sheet(HostContext& host, const std::string& path);
+    std::shared_ptr<const Raster> lookup(const std::string& path);
+    std::shared_ptr<const Raster> publish(const std::string& path, std::unique_ptr<Raster> decoded);
+    static std::unique_ptr<Raster> read_png(const CartFiles& files, const std::string& path);
     size_t pixels() const { return *used_; }
     size_t hits() const { return hits_; }
     size_t cached();
@@ -45,6 +49,9 @@ public:
 
 
 private:
+    void reserve(size_t count);
+    std::shared_ptr<Raster> track(std::unique_ptr<Raster> raster);
+    void remember(const std::string& path, const std::shared_ptr<const Raster>& source);
     std::shared_ptr<size_t> used_ = std::make_shared<size_t>(0);
     std::unordered_map<std::string, std::weak_ptr<const Raster>> cache_;
     size_t hits_ = 0, next_sweep_ = 64, next_cache_sweep_ = 64;
@@ -53,6 +60,7 @@ private:
 
 } // namespace api
 
+void register_preload_api(sol::state&, HostContext&, const std::shared_ptr<api::RasterStore>&);
 void register_sprite_api(sol::state& lua, HostContext& host,
                          const std::shared_ptr<api::RasterStore>& resources);
 

@@ -208,6 +208,7 @@ void register_graphics_api(sol::state& lua, HostContext& host) {
             "baseline", m.baseline, "ink_bounds", rect(m.ink_bounds), "bounds", rect(m.bounds));
     };
     register_projection_api(lua);
+    register_preload_api(lua, host, resources);
     register_sprite_api(lua, host, resources);
 }
 

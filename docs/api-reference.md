@@ -224,6 +224,27 @@ scene:blit(sheet, 40, 30, { x = (frame-1)*16, y = 0, w = 16, h = 24, flip = faci
 `phos.gfx.camera(w,h)` 创建二维摄像机。可写世界中心 `x,y` 和正缩放倍数 `zoom`，默认 0、0、1。
 `cam:screen(x,y)` 从世界转到视口，`cam:world(x,y)` 反向转换，返回浮点坐标。绘制前自行取整。
 
+### API 16 后台加载与场景资源组
+
+```lua
+-- init 或切换场景时启动
+local group = phos.gfx.preload({"bg.png", "actors.png"})
+-- update 中逐帧查询
+local ready, done, total, err = group:poll()
+if err ~= "" then error(err) end
+if ready then
+    local image = group:image("actors.png")
+    local atlas = phos.gfx.atlas(image, 16, 16)
+    image:release()
+    group:release() -- atlas 仍有效
+    -- 将 atlas 保存到场景状态，并停止查询该组
+end
+```
+
+每组传入 1..256 个 PNG 路径。同路径去重，复用当前脚本仍存活的缓存。每个脚本同时只能有一组等待完成。后台读取和解码，主线程在 `poll` 完成时接收整组图片。解码完成数可能先于就绪标志达到总数。不要在一个回调里忙等。
+失败通过非空 `err` 返回，整组不可访问。`release` 可重复调用，尚未结束时会取消后续任务并等待正在解码的一张图。换卡同样会收尾。
+后台暂存图像另受一份像素额度限制，提交时按正常画布配额检查。保留从组中取得的图像、图集或地图时，对应底图继续占用额度。
+
 ### API 15 精灵变换
 
 `canvas:blit(source,x,y,opts)` 和 `atlas:draw(dst,frame,x,y,opts)` 共用变换选项。
