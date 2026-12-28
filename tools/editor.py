@@ -21,6 +21,7 @@ from editor_mirror import Mirror
 from editor_export import BUILD, ROOT, ExportPanel
 from editor_map import MapEditor
 from editor_media import Media
+from editor_trace import TraceView
 from editor_art import SIGNAL, bezel
 from editor_ui import (
     BG,
@@ -219,7 +220,7 @@ class Editor:
         actions = ttk.Frame(activity)
         actions.pack(fill="x", pady=(0, 12))
         Action(actions, "复制 MCP 配置", self.copy_mcp, 144, "\ue8c8").pack(side="right")
-        label(actions, "SDK 调用、文件变化与 Git 状态   ·   双击预览记录查看截图", bg=BG, fg=DIM).pack(side="left")
+        label(actions, "双击高亮记录查看预览截图或逐步验收结果", bg=BG, fg=DIM).pack(side="left")
         self.activity = ttk.Treeview(activity, columns=("time", "op", "path"), show="headings")
         for key, name, width in (
             ("time", "时间", 130),
@@ -234,7 +235,9 @@ class Editor:
         self.activity.configure(yscrollcommand=scroller.set)
         scroller.pack(side="right", fill="y")
         self.activity.pack(fill="both", expand=True)
+        self.trace = TraceView(activity)
         self.activity.tag_configure("frame", foreground=MINT)
+        self.activity.tag_configure("failed", foreground="#ff9789")
         self.activity.bind("<Double-1>", lambda e: self.show_artifact(self.activity.identify_row(e.y)))
         self.activity.bind("<Return>", lambda e: self.show_artifact(self.activity.focus()))
         self.tabs.add(activity, text="开发记录")
@@ -498,6 +501,7 @@ class Editor:
         if self.mirroring:
             self.toggle_mirror()
         self.media.clear()
+        self.trace.close()
         self.editor.reset()
         self.editor.project = self.project = None
         self.detail.pack_forget()
@@ -748,10 +752,11 @@ class Editor:
         self.activity.delete(*self.activity.get_children())
         self.artifacts = {}
         for stamp, op, desc, *extra in getattr(self, "operations", {}).get(self.project, []):
-            row = self.activity.insert("", "end", values=(stamp, op, desc))
+            title = "SDK   验收" if op == "SDK   scenario" else op
+            row = self.activity.insert("", "end", values=(stamp, title, desc))
             if extra and re.fullmatch(r"[0-9]{8}-[0-9]{6}-[a-z0-9_]{8}", extra[0]):
-                self.artifacts[row] = (extra[0], stamp, desc)
-                self.activity.item(row, tags=("frame",))
+                self.artifacts[row] = (extra[0], stamp, desc, op)
+                self.activity.item(row, tags=("failed" if "失败" in desc else "frame",))
         for stamp, event in self.events:
             if event.project == self.project:
                 self.activity.insert("", "end", values=(stamp, event.action, event.name.as_posix()))
@@ -763,8 +768,16 @@ class Editor:
     def show_artifact(self, row):
         if not self.project or row not in self.artifacts:
             return
-        folder, stamp, desc = self.artifacts[row]
-        path = self.project / ".phosphor" / folder / "frame.png"
+        folder, stamp, desc, op = self.artifacts[row]
+        directory = self.project / ".phosphor" / folder
+        if op == "SDK   scenario":
+            try:
+                self.trace.open(directory, stamp)
+                self.status.set("历史验收    ·    上下键切换步骤")
+            except (OSError, ValueError, RuntimeError):
+                self.status.set("验收记录已清理或不可读")
+            return
+        path = directory / "frame.png"
         try:
             if path.resolve(strict=True) != path:
                 raise ValueError("无法读取重定向的截图")

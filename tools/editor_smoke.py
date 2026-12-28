@@ -89,6 +89,7 @@ def observe(carts, examples, base, project):
         view.home()
         root.update()
         assert view.right.winfo_ismapped() and view.listing.exists(str(project))
+
         def click(widget, x, y, stamp):
             widget.event_generate("<ButtonPress-1>", x=x, y=y, time=stamp)
             widget.event_generate("<ButtonRelease-1>", x=x, y=y, time=stamp + 10)
@@ -199,6 +200,21 @@ def observe(carts, examples, base, project):
             Path(frame["screenshot"]).unlink()
             view.show_artifact(row)
             assert "已清理" in view.status.get()
+        report = Project(project).scenario(
+            [{"keys": ["right"], "expect": {"mode": "wrong"}}, {"frames": 2, "capture": False}]
+        )
+        assert not report["ok"]
+        scan()
+        view.tabs.select(6)
+        view.show_artifact(next(iter(view.artifacts)))
+        root.update()
+        assert view.trace.rows.selection() == ("0",) and view.trace.image.size == (640, 360)
+        assert "期望" in view.trace.text.get("1.0", "end")
+        view.trace.rows.selection_set("1")
+        root.update()
+        assert view.trace.image is None and "未请求" in view.trace.message
+        view.trace.close()
+        assert not view.trace.winfo_ismapped()
         view.toggle()
         path.rename(project / "stage.lua")
         scan()

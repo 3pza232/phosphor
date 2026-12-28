@@ -1,0 +1,199 @@
+"""查看 SDK 验收历史。仅打开本项目下选定批次的报告和截图。"""
+
+import json
+import tkinter as tk
+from tkinter import ttk
+
+from PIL import Image, ImageTk
+
+from editor_ui import BG, DEEP, DIM, INK, MINT, MONO, PANEL, UI, label
+from editor_watch import load_image, shared_read
+from project_scenario import compare
+
+FAIL = "#ff9789"
+
+
+def read_local(path):
+    if path.resolve(strict=True) != path:
+        raise ValueError("无法读取重定向的验收记录")
+    return shared_read(path, 8 * 1024**2)
+
+
+def read_trace(folder):
+    data = json.loads(read_local(folder / "state.json"))
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("steps"), list)
+        or not 1 <= len(data["steps"]) <= 64
+    ):
+        raise ValueError("无效的验收记录")
+    if type(data.get("seed")) is not int:
+        raise ValueError("缺少随机种子")
+    last = 0
+    for item in data["steps"]:
+        if (
+            not isinstance(item, dict)
+            or type(item.get("frame")) is not int
+            or not last < item["frame"] <= 3600
+            or not isinstance(item.get("expect"), dict)
+            or not isinstance(item.get("keys"), list)
+            or not all(isinstance(k, str) for k in item["keys"])
+            or "debug" not in item
+        ):
+            raise ValueError("无效的步骤")
+        item["errors"] = compare(item["debug"], item["expect"])
+        last = item["frame"]
+    return data
+
+
+class TraceView(ttk.Frame):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.photo = self.image = None
+        self.steps = []
+        top = ttk.Frame(self)
+        top.pack(fill="x", pady=(0, 12))
+        ttk.Button(top, text="←  开发记录", command=self.close).pack(side="left")
+        self.summary = label(top, size=14, bold=True, bg=BG)
+        self.summary.pack(side="left", padx=16)
+        self.meta = label(top, bg=BG, fg=DIM)
+        self.meta.pack(side="right")
+        left = ttk.Frame(self)
+        left.pack(side="left", fill="y", padx=(0, 14))
+        self.rows = ttk.Treeview(
+            left, columns=("frame", "keys", "result"), show="headings", selectmode="browse"
+        )
+        for key, text, width in (("frame", "帧", 62), ("keys", "持续按键", 144), ("result", "断言", 94)):
+            self.rows.column(key, width=width, anchor="center")
+            self.rows.heading(key, text=text)
+        self.rows.tag_configure("fail", foreground=FAIL)
+        scroll = ttk.Scrollbar(left, command=self.rows.yview)
+        scroll.pack(side="right", fill="y")
+        self.rows.configure(yscrollcommand=scroll.set)
+        self.rows.pack(side="left", fill="both", expand=True)
+        self.rows.bind("<<TreeviewSelect>>", self.select)
+        self.caption = label(self, bg=BG, fg=INK, bold=True)
+        self.caption.pack(fill="x", pady=(0, 8))
+        self.canvas = tk.Canvas(self, bg=DEEP, width=1, height=1, highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.bind("<Configure>", lambda _: self.draw())
+        bottom = ttk.Frame(self)
+        bottom.pack(fill="x", pady=(10, 0))
+        self.text = tk.Text(
+            bottom,
+            height=5,
+            width=1,
+            bg=PANEL,
+            fg=INK,
+            font=(MONO, -13),
+            padx=12,
+            pady=8,
+            wrap="word",
+            borderwidth=0,
+            highlightthickness=0,
+            state="disabled",
+        )
+        bar = ttk.Scrollbar(bottom, command=self.text.yview)
+        bar.pack(side="right", fill="y")
+        self.text.configure(yscrollcommand=bar.set)
+        self.text.pack(fill="x", expand=True)
+        self.text.tag_configure("fail", foreground=FAIL)
+        self.text.tag_configure("pass", foreground=MINT)
+        self.text.tag_configure("debug", foreground=DIM)
+
+    def close(self):
+        self.place_forget()
+        self.image = self.photo = None
+        self.steps = []
+        self.rows.delete(*self.rows.get_children())
+        self.text.configure(state="normal")
+        self.text.delete("1.0", "end")
+        self.text.configure(state="disabled")
+
+    def open(self, folder, stamp):
+        data = read_trace(folder)
+        self.close()
+        self.folder = folder
+        self.steps = data["steps"]
+        checks = sum(len(s["expect"]) for s in self.steps)
+        failures = sum(len(s["errors"]) for s in self.steps)
+        first = None
+        for i, step in enumerate(self.steps):
+            count = len(step["errors"])
+            if count and first is None:
+                first = i
+            result = f"{count} 失败" if count else f"{len(step['expect'])} 通过" if step["expect"] else "—"
+            self.rows.insert(
+                "",
+                "end",
+                iid=str(i),
+                values=(step["frame"], " + ".join(step["keys"]) or "松开全部", result),
+                tags=("fail",) if count else (),
+            )
+        self.summary.configure(
+            text=f"验收回看    {checks - failures} / {checks} 通过" if checks else "输入回看",
+            fg=FAIL if failures else MINT,
+        )
+        self.meta.configure(
+            text=f"{stamp}    ·    种子 {data['seed']}    ·    {self.steps[-1]['frame']} 帧"
+        )
+        self.place(x=0, y=0, relwidth=1, relheight=1)
+        self.lift()
+        index = str(first if first is not None else len(self.steps) - 1)
+        self.rows.selection_set(index)
+        self.rows.focus(index)
+        self.rows.see(index)
+        self.rows.focus_set()
+
+    def select(self, _):
+        if not self.rows.selection():
+            return
+        index = int(self.rows.selection()[0])
+        step = self.steps[index]
+        frame = step["frame"]
+        start = self.steps[index - 1]["frame"] + 1 if index else 1
+        keys = " + ".join(step["keys"]) or "松开全部"
+        span = str(frame) if frame == start else f"{start} – {frame}"
+        self.caption.configure(text=f"步骤 {index + 1}    /    第 {span} 帧    ·    {keys}")
+        self.image = None
+        self.message = "此步骤未请求截图"
+        if "screenshot" in step:
+            # 只使用经过校验的帧号，忽略报告中原机器的绝对路径。
+            try:
+                self.image = load_image(read_local(self.folder / f"state.json.{frame}.png"))
+            except (OSError, RuntimeError, ValueError, Image.DecompressionBombError):
+                self.message = "截图已清理或不可读"
+        self.draw()
+        self.text.configure(state="normal")
+        self.text.delete("1.0", "end")
+
+        def fmt(value):
+            return json.dumps(value, ensure_ascii=False)
+
+        errors = {item["path"]: item for item in step["errors"]}
+        for path, error in errors.items():
+            actual = "缺少字段" if error.get("missing") else fmt(error["actual"])
+            self.text.insert("end", f"{path}    期望 {fmt(error['expected'])}    实际 {actual}\n", "fail")
+        passed = [f"{k} = {fmt(v)}" for k, v in step["expect"].items() if k not in errors]
+        if passed:
+            self.text.insert("end", "通过    " + "    ·    ".join(passed) + "\n", "pass")
+        self.text.insert("end", "观察状态    " + fmt(step["debug"]), "debug")
+        self.text.configure(state="disabled")
+
+    def draw(self):
+        c = self.canvas
+        c.delete("all")
+        self.photo = None
+        if not self.steps:
+            return
+        w, h = c.winfo_width(), c.winfo_height()
+        if self.image is None:
+            c.create_text(w / 2, h / 2, text=getattr(self, "message", ""), fill=DIM, font=(UI, -14))
+            return
+        scale = min(w / self.image.width, h / self.image.height)
+        size = tuple(max(1, round(n * scale)) for n in self.image.size)
+        image = self.image.resize(
+            size, Image.Resampling.NEAREST if scale >= 1 else Image.Resampling.LANCZOS
+        )
+        self.photo = ImageTk.PhotoImage(image, master=c)
+        c.create_image(w / 2, h / 2, image=self.photo)
