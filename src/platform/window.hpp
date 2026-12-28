@@ -36,12 +36,18 @@ struct WindowHandlers {
     bool tracking = false;
 };
 
+struct WindowOptions {
+    bool fullscreen = false;
+    std::string icon = "theme/icon/phos_icon.jpg";
+};
+
 /// GLFW 窗口封装（RAII）。OS 窗口与物理输入的唯一聚集地。
 class Window {
 public:
     /// 失败时返回空 Window（valid() == false）并填充 err
     static Window create(int width, int height, const std::string& title,
-                         const WindowHandlers& handlers, std::string& err);
+                         const WindowHandlers& handlers, std::string& err,
+                         const WindowOptions& options = {});
     ~Window();
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
@@ -69,7 +75,7 @@ public:
     /// 轮询窗口事件并同步手柄状态（键盘/手柄任一来源按下即按下）
     void poll_events();
     void sync_pointer(bool enabled, int frame_w, int frame_h, int origin_x, int origin_y,
-                      int cell_size, int cols, int rows);
+                      double cell_size, int cols, int rows);
     void swap_buffers() const;
     void make_context_current() const;
 

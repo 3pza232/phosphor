@@ -19,26 +19,32 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 
 ## 导出独立游戏
 
-从源码仓库构建后，在仓库根目录运行。以下三个命令分别演示直接试玩、导出出厂卡带和导出开发示例。
+从源码仓库构建后，在仓库根目录运行。导出需安装 Python 与 Pillow。
 
 ```powershell
 ./build/phosphor_player.exe --cart package/carts/bumble
 python tools/export_game.py --cart bumble
-python tools/export_game.py --cart package/devkit/examples/orbit
+python tools/export_game.py --cart package/devkit/examples/orbit --single --title "星轨" --cell 16 --lang zh --fullscreen
 ```
 
 `--cart` 可传出厂卡带 ID、卡带目录或已打包的 `.phos`。默认生成 `build/tests-out/exports/<id>-win64.zip`。
-`--out` 指向自选 ZIP 文件，覆盖已有输出需显式加 `--force`。独立游戏请放在 `dist/` 之外。
+`--single` 改为单个 EXE。`--out` 指向自选 ZIP 或 EXE 文件，覆盖已有输出需显式加 `--force`。独立游戏请放在 `dist/` 之外。
 导出会先静态检查、打包，再用独立程序在临时存档目录试跑 3 帧，最后检查 ZIP 完整性。
 发行前应进一步实际游玩。导入现成 `.phos` 时，原包所有内容都会保留，请先核对包内资源。
 
-解压整个 ZIP，保留 `<id>.exe`、`game.phos`、`theme/` 和随附说明。双击游戏即可运行。
+单文件模式将卡带、字体、图标、许可文本写进播放器的 Windows 资源。启动时仅向专用临时目录展开数据，正常退出会清理。
+例如 `./orbit-win64.exe --notices notices.txt` 可导出许可证。强制结束进程可能会留下临时数据。单文件封装不会加密或隐藏卡带。
+
+使用 ZIP 时解压整个 ZIP，保留 `<id>.exe`、`game.phos`、`theme/` 和随附说明。双击游戏即可运行。
 程序直接进入卡带，沿用 PHOSPHOR 键盘、鼠标和手柄映射。
 Esc 暂停或恢复，卡带主动接管 Esc 时由卡带处理。F2 切换静音，F12 截图。关闭窗口退出。
 默认存档在程序旁的 `saves/`，截图位于 `screenshots/`。请选择可写目录。
 
 支持 Windows x64。窗口需要 OpenGL 3.3。音频设备不可用时自动静音。
 窗口默认每格 12 像素，内容区为 960×540。`--cell 16` 使用 1280×720，`--lang en` 选择英语。
+导出时可用 `--icon icon.png` 自定义文件和窗口图标（也接受 JPG、ICO），`--title` 设置窗口标题。
+`--cell`、`--lang`、`--title` 和 `--fullscreen` 都可设为导出默认值，运行时传参优先。`--windowed` 强制窗口模式。
+全屏使用主显示器分辨率，画面居中保持 16∶9，鼠标命中区跟随调整。
 `--offline` 禁用局域网服务，`--mute` 跳过音频初始化。
 
 自动测试可以从仓库根执行以下命令。显式传入的路径都按调用者的工作目录解析。
@@ -48,7 +54,7 @@ Esc 暂停或恢复，卡带主动接管 Esc 时由卡带处理。F2 切换静�
 ```
 
 `--headless` 关闭窗口、音频及网络，需要 `--frames` 指定正整数步数。删除 `--headless` 可以读回真实窗口画面。
-`--report` 写入游戏名、音频设备可用性和 `phos.observe` 状态。交互模式只需 `--cart`，双击导出包时默认读取程序旁的 `game.phos`。
+`--report` 写入游戏名、音频设备可用性和 `phos.observe` 状态。交互模式只需 `--cart`，双击时优先读取内嵌游戏，其次读取程序旁的 `game.phos`。
 
 ## 发行包开发
 

@@ -59,6 +59,7 @@ public:
 
     /// 目标帧缓冲尺寸（**物理像素**）：App 每帧从窗口查得后写入。高 DPI / 分数缩放下它
     /// 大于逻辑网格尺寸——视口与读回用它，逻辑画面才会铺满整个 framebuffer（否则只占左下角）
+    void set_output_area(Aperture area) { output_ = area; }
     void set_framebuffer_size(int w, int h) {
         fb_w_ = w;
         fb_h_ = h;
@@ -129,7 +130,7 @@ private:
     float font_ascent_ = 0.0f;   // 主字体基线（kFontPixels 尺度）
     float em32_ = 0.0f;          // 主字体 em 高度（kFontPixels 尺度），缩放换算基准
     CrtParams crt_{};
-    Aperture viewport_;
+    Aperture viewport_, output_;
     bool painting_case_ = false;
 
     // ASCII 32..126 的字形信息（静态区：一次打包，跨帧复用）

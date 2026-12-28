@@ -252,7 +252,8 @@ void apply_window_icon(GLFWwindow* window, const std::string& path) {
 } // namespace
 
 Window Window::create(int width, int height, const std::string& title,
-                      const WindowHandlers& handlers, std::string& err) {
+                      const WindowHandlers& handlers, std::string& err,
+                         const WindowOptions& options) {
 
     if (!glfwInit()) {
         err = "GLFW 初始化失败";
@@ -265,7 +266,20 @@ Window Window::create(int width, int height, const std::string& title,
     glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
 
     Window win;
-    win.window_ = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
+    GLFWmonitor* monitor = nullptr;
+    if (options.fullscreen) {
+        monitor = glfwGetPrimaryMonitor();
+        const auto* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+        if (!mode) {
+            err = "找不到主显示器";
+            glfwTerminate();
+            return {};
+        }
+        width = mode->width;
+        height = mode->height;
+        glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
+    }
+    win.window_ = glfwCreateWindow(width, height, title.c_str(), monitor, nullptr);
     if (!win.window_) {
         err = "窗口创建失败（需要 OpenGL 3.3 支持）";
         glfwTerminate();
@@ -279,7 +293,7 @@ Window Window::create(int width, int height, const std::string& title,
     win.handlers_->gamepad_down = &win.gamepad_keys_;
     glfwSetWindowUserPointer(win.window_, win.handlers_.get());
 
-    apply_window_icon(win.window_, "theme/icon/phos_icon.jpg");
+    apply_window_icon(win.window_, options.icon);
 
     glfwSetKeyCallback(win.window_, key_callback);
     glfwSetMouseButtonCallback(win.window_, [](GLFWwindow* w, int button, int action, int) {
@@ -401,7 +415,7 @@ void Window::poll_events() {
 }
 
 void Window::sync_pointer(bool enabled, int frame_w, int frame_h, int origin_x, int origin_y,
-                          int cell_size, int cols, int rows) {
+                          double cell_size, int cols, int rows) {
     auto& h = *handlers_;
     auto& p = h.input->pointer;
     p.focused = glfwGetWindowAttrib(window_, GLFW_FOCUSED) != 0;

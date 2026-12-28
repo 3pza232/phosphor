@@ -1,4 +1,5 @@
 #include "core/defaults.hpp"
+#include "player/bundle.hpp"
 #include "core/font_files.hpp"
 #include "core/json_lite.hpp"
 #include "engine/runtime.hpp"
@@ -15,13 +16,6 @@
 #include <stdexcept>
 #include <thread>
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
-
 namespace {
 
 namespace fs = std::filesystem;
@@ -29,12 +23,24 @@ using namespace phos;
 
 struct Options {
     std::string cart = "game.phos", saves = "saves", language = "zh", screenshot, report;
+    std::string title, notices;
+    WindowOptions window;
     int cell = 12, frames = 0;
     bool headless = false, mute = false, offline = false;
 };
 
 Options parse(int argc, char** argv) {
     Options opts;
+    if (const auto config = player::resource(214); !config.empty()) {
+        json::Object defaults;
+        std::string error;
+        if (!defaults.parse(config,error)) throw std::runtime_error(error);
+        opts.title = defaults.str("title");
+        opts.language = defaults.str("lang","zh");
+        opts.cell = defaults.integer("cell",12);
+        opts.window.fullscreen = defaults.flag("fullscreen");
+        if (defaults.flag("custom_icon")) opts.window.icon = "theme/icon/game.png";
+    }
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         auto value = [&]() -> std::string {
@@ -57,11 +63,16 @@ Options parse(int argc, char** argv) {
         else if (arg == "--frames") opts.frames = number(1, 10000000);
         else if (arg == "--cell") opts.cell = number(4, 32);
         else if (arg == "--lang") opts.language = value();
+        else if (arg == "--title") opts.title = value();
+        else if (arg == "--fullscreen") opts.window.fullscreen = true;
+        else if (arg == "--windowed") opts.window.fullscreen = false;
+        else if (arg == "--notices") opts.notices = path();
         else if (arg == "--headless") opts.headless = true;
         else if (arg == "--mute") opts.mute = true;
         else if (arg == "--offline") opts.offline = true;
         else throw std::invalid_argument("unknown option " + arg);
     }
+    if (opts.cell < 4 || opts.cell > 32) throw std::invalid_argument("invalid cell size");
     if (opts.language != "zh" && opts.language != "en") throw std::invalid_argument("expected zh or en");
     if (!opts.frames && !opts.screenshot.empty()) throw std::invalid_argument("--screenshot needs --frames");
     if (opts.headless && !opts.frames) throw std::invalid_argument("--headless needs --frames");
@@ -89,7 +100,8 @@ void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts
     bool capture_esc = game.captures_escape();
     WindowHandlers handlers{&game.input(), &esc, &settings, &shot, &console, &paused, &capture_esc};
     std::string error;
-    auto window = Window::create(width, height, game.title(), handlers, error);
+    auto window = Window::create(width, height, o.title.empty() ? game.title() : o.title,
+                                 handlers, error, o.window);
     if (!window.valid()) throw std::runtime_error(error);
     Renderer renderer;
     if (!renderer.init(fonts, o.cell, o.cell, error)) throw std::runtime_error(error);
@@ -124,7 +136,13 @@ void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts
                 next = Clock::now();
             }
         }
-        window.sync_pointer(!paused, width, height, 0, 0, o.cell, kContentW, kContentH);
+        // 同一物理视口同时用于绘制和鼠标命中，非宽屏显示器留黑边。
+        const int fw = window.framebuffer_width(), fh = window.framebuffer_height();
+        const int unit = std::max(1,std::min(fw/16,fh/9));
+        const int left = (fw-unit*16)/2, top = (fh-unit*9)/2;
+        window.sync_pointer(!paused, fw, fh, left, top, unit*16./kContentW, kContentW, kContentH);
+        renderer.set_framebuffer_size(fw,fh);
+        renderer.set_output_area({left,fh-top-unit*9,unit*16,unit*9});
         if (!paused) {
             // 固定步长，慢帧最多补 4 步。离线验收每次呈现只推进 1 步。
             if (!o.frames) std::this_thread::sleep_until(next);
@@ -139,7 +157,6 @@ void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts
             std::this_thread::sleep_for(std::chrono::milliseconds(16));
         }
         window.set_ime_enabled(!paused && game.wants_ime());
-        renderer.set_framebuffer_size(window.framebuffer_width(), window.framebuffer_height());
         renderer.present(game.frame_view());
         if (paused) renderer.draw_overlay(pause, 0, 0);
         if (shot) {
@@ -157,12 +174,27 @@ void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts
     if (o.frames) throw std::runtime_error("window closed before final frame");
 }
 
-void run(const Options& o) {
+void run(Options o) {
+    if (!o.notices.empty()) {
+        const auto data = player::resource(215);
+        if (data.empty()) throw std::runtime_error("see NOTICE.txt next to the game");
+        player::write_data(o.notices,data);
+        return;
+    }
     // 显式路径已按调用者目录解析。双击发行包时，默认资源与存档跟随游戏。
     const auto root = platform::executable_dir();
     if (root.empty()) throw std::runtime_error("cannot locate game folder");
     fs::current_path(root);
-    const auto fonts = font_files_in_scheme("theme/font/default");
+    player::Bundle bundle;
+    std::vector<std::string> fonts;
+    if (!player::resource(210).empty()) {
+        bundle.unpack();
+        if (o.cart == "game.phos") o.cart = bundle.path("game.phos");
+        o.window.icon = bundle.path("icon.png");
+        fonts = {bundle.path("font.ttf"), bundle.path("font-cn.otf")};
+    } else {
+        fonts = font_files_in_scheme("theme/font/default");
+    }
     if (fonts.empty()) throw std::runtime_error("missing theme/font/default");
     Runtime game(o.saves, fonts, o.language, {!o.mute && !o.headless, !o.offline && !o.headless, o.cell});
     if (!game.load(o.cart)) throw std::runtime_error(game.error());
@@ -181,7 +213,10 @@ void run(const Options& o) {
     if (!o.report.empty()) {
         std::ofstream file(o.report, std::ios::binary);
         const auto debug = game.observe();
-        file << "{\"title\":" << json::quote(game.title()) << ",\"audio\":"
+        file << "{\"title\":" << json::quote(o.title.empty() ? game.title() : o.title)
+             << ",\"cell\":" << o.cell << ",\"language\":" << json::quote(o.language)
+             << ",\"fullscreen\":" << (o.window.fullscreen ? "true" : "false")
+             << ",\"audio\":"
              << (game.audio_available() ? "true" : "false") << ",\"debug\":"
              << (debug.empty() ? "null" : debug) << "}";
         file.close();

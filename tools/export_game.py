@@ -1,4 +1,4 @@
-"""将一张卡带打包成独立的 Windows 游戏 ZIP。在仓库根运行。"""
+"""将一张卡带打包成独立的 Windows 游戏 ZIP 或单个 EXE。在仓库根运行。"""
 
 import argparse
 import json
@@ -8,6 +8,8 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import zipfile
+
+from game_resources import embed, icons
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
@@ -38,7 +40,11 @@ def notices():
     return "\n\n".join(texts)
 
 
-def export_game(source, output=None, force=False):
+def export_game(source, output=None, force=False, *, single=False, title="", icon=None,
+                cell=12, lang="zh", fullscreen=False):
+    if not 4 <= cell <= 32 or lang not in ("zh", "en") or len(title) > 128 or "\0" in title:
+        raise ValueError("启动参数不合法，请检查字号、语言和标题")
+    config = dict(title=title, cell=cell, lang=lang, fullscreen=fullscreen, custom_icon=bool(icon))
     source = Path(source)
     if not source.exists() and len(source.parts) == 1:
         source = ROOT / "package/carts" / source
@@ -53,9 +59,11 @@ def export_game(source, output=None, force=False):
         raise ValueError("无效卡带 ID")
     if name in {"aux", "prn", "con", "nul", *(f"{p}{n}" for p in ("com", "lpt") for n in range(10))}:
         name = "game-" + name
-    output = Path(output).absolute() if output else OUT / f"{name}-win64.zip"
-    if output.suffix.lower() != ".zip" or output.resolve() == source or source in output.resolve().parents:
-        raise ValueError("输出须是卡带目录外的独立 ZIP")
+    suffix = ".exe" if single else ".zip"
+    output = Path(output).absolute() if output else OUT / f"{name}-win64{suffix}"
+    if (output.suffix.lower() != suffix or output.resolve() in (source, cli, player)
+            or source in output.resolve().parents):
+        raise ValueError(f"请指定卡带目录外的独立 {suffix} 文件")
     if output.exists() and not force:
         raise FileExistsError(f"{output} 已存在，如需替换请指定 --force")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -74,32 +82,54 @@ def export_game(source, output=None, force=False):
         execute(player, "--cart", cart, "--headless", "--frames", "3",
                 "--save-dir", tmp / "saves", "--report", tmp / "state.json")
         state = json.loads((tmp / "state.json").read_text(encoding="utf8"))
-        items = {
-            name + ".exe": player,
-            "game.phos": cart,
-            "LICENSE": ROOT / "LICENSE",
-        }
-        for resource in ("theme/font/default/font.ttf", "theme/font/default/font-cn.otf",
-                         "theme/icon/phos_icon.jpg"):
-            items[resource] = ROOT / "package" / resource
-        package = tmp / "output.zip"
-        with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-            for rel, path in items.items():
-                z.write(path, f"{name}/{rel}")
-            z.writestr(f"{name}/NOTICE.txt", notices())
-            z.writestr(f"{name}/README.txt", (
-                f"{state['title']}\n\n完整解压后运行 {name}.exe。请保留 game.phos 和 theme 目录。\n"
-                "Esc 暂停或继续（游戏接管 Esc 时按游戏定义）。F2 静音，F12 截图。\n"
-                "存档位于 saves，截图位于 screenshots。更新游戏前请保留自己的存档。\n"
-                f"\nExtract all files, then run {name}.exe. Keep game.phos and theme together.\n"
-                "Esc pauses unless captured by the game. F2 toggles sound. F12 saves screenshots.\n"
-                "Keep your saves folder when updating.\n").encode("utf-8-sig"))
-        with zipfile.ZipFile(package) as z:
-            if z.testzip() is not None:
-                raise RuntimeError("ZIP 校验失败")
+        exe = tmp / (name + ".exe")
+        shutil.copyfile(player, exe)
+        font_dir = ROOT / "package/theme/font/default"
+        default_icon = ROOT / "package/theme/icon/phos_icon.jpg"
+        png, ico = icons(icon or default_icon)
+        license_file = ROOT / "LICENSE"
+        if single:
+            embed(exe, config, ico if icon else None, {
+                210: cart.read_bytes(), 211: (font_dir / "font.ttf").read_bytes(),
+                212: (font_dir / "font-cn.otf").read_bytes(), 213: png,
+                215: license_file.read_bytes() + b"\n\n" + notices().encode("utf8"),
+            })
+            # 移走外置卡带再验证，防止意外从同目录加载成功。
+            cart.rename(tmp / "packed.phos")
+            execute(exe, "--headless", "--frames", "3", "--save-dir", tmp / "embedded-saves",
+                    "--report", tmp / "embedded.json", cwd=tmp)
+            actual = json.loads((tmp / "embedded.json").read_text(encoding="utf8"))
+            if actual.get("cell") != cell or actual.get("language") != lang:
+                raise RuntimeError("内嵌启动配置校验失败")
+            package = exe
+        else:
+            if icon or title or cell != 12 or lang != "zh" or fullscreen:
+                embed(exe, config, ico if icon else None)
+            package = tmp / "output.zip"
+            with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+                z.write(exe, f"{name}/{name}.exe")
+                z.write(cart, f"{name}/game.phos")
+                z.write(license_file, f"{name}/LICENSE")
+                for font in ("font.ttf", "font-cn.otf"):
+                    z.write(font_dir / font, f"{name}/theme/font/default/{font}")
+                if icon:
+                    z.writestr(f"{name}/theme/icon/game.png", png)
+                else:
+                    z.write(default_icon, f"{name}/theme/icon/phos_icon.jpg")
+                z.writestr(f"{name}/NOTICE.txt", notices())
+                z.writestr(f"{name}/README.txt", (
+                    f"{title or state['title']}\n\n完整解压后运行 {name}.exe。请保留 game.phos 和 theme 目录。\n"
+                    "Esc 暂停或继续（游戏接管 Esc 时按游戏定义）。F2 静音，F12 截图。\n"
+                    "存档位于 saves，截图位于 screenshots。更新游戏前请保留自己的存档。\n"
+                    f"\nExtract all files, then run {name}.exe. Keep game.phos and theme together.\n"
+                    "Esc pauses unless captured by the game. F2 toggles sound. F12 saves screenshots.\n"
+                    "Keep your saves folder when updating.\n").encode("utf-8-sig"))
+            with zipfile.ZipFile(package) as z:
+                if z.testzip() is not None:
+                    raise RuntimeError("ZIP 校验失败")
         # 在目标所在卷完成最后一次替换。失败时不留下半个成品。
         with TemporaryDirectory(dir=output.parent) as staging:
-            final = Path(staging) / "game.zip"
+            final = Path(staging) / ("game" + suffix)
             shutil.copyfile(package, final)
             if force:
                 os.replace(final, output)
@@ -113,10 +143,18 @@ def export_game(source, output=None, force=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cart", required=True, help="出厂卡带 ID、源码目录或 .phos")
-    parser.add_argument("--out", type=Path, help="输出 ZIP，默认 build/tests-out/exports/")
-    parser.add_argument("--force", action="store_true", help="替换已有输出 ZIP")
+    parser.add_argument("--out", type=Path, help="输出位置，默认 build/tests-out/exports/")
+    parser.add_argument("--force", action="store_true", help="替换已有输出")
+    parser.add_argument("--single", action="store_true", help="生成单个 Windows EXE")
+    parser.add_argument("--title", default="", help="游戏窗口标题")
+    parser.add_argument("--icon", type=Path, help="自定义图标 PNG、JPG 或 ICO")
+    parser.add_argument("--cell", type=int, default=12, help="每格像素数 4..32")
+    parser.add_argument("--lang", choices=("zh", "en"), default="zh")
+    parser.add_argument("--fullscreen", action="store_true")
     options = parser.parse_args()
     try:
-        print(export_game(options.cart, options.out, options.force))
+        print(export_game(options.cart, options.out, options.force, single=options.single,
+                          title=options.title, icon=options.icon, cell=options.cell,
+                          lang=options.lang, fullscreen=options.fullscreen))
     except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"导出失败，{error}\n")

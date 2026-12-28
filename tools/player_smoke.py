@@ -39,13 +39,37 @@ def verify(root, gl):
     src = BUILD / "devkit/examples/orbit"
     base, expected = play(PLAYER, root, "reference", "--cart", src)
     assert base["debug"]["mode"] == "orbit" and not base["audio"]
+    folder = root / "one file"
+    folder.mkdir()
+    icon = root / "test.png"
+    Image.new("RGBA", (128, 64), (240, 180, 90, 255)).save(icon)
+    one = export_game(src, folder / "test game.exe", single=True, title="星轨 · Orbit",
+                      cell=16, lang="zh", icon=icon, fullscreen=True)
     if gl:
         win, image = play(PLAYER, root, "window", "--cart", src, gl=True)
         assert win["debug"] == base["debug"]
         assert not ImageChops.difference(image, expected).getbbox()
+        state, embedded = play(one, root, "single-window", "--windowed", gl=True)
+        assert state["debug"] == base["debug"] and not state["fullscreen"]
+        assert not ImageChops.difference(embedded, expected).getbbox()
         print("player GL OK, audio device", win["audio"])
         return
 
+    report = root / "launch.json"
+    notice = root / "notice.txt"
+    subprocess.run([one, "--notices", notice], cwd=root, check=True, timeout=10)
+    assert "sol2" in notice.read_text(encoding="utf8")
+    temp = root / "private"
+    temp.mkdir()
+    env = dict(os.environ, TMP=str(temp), TEMP=str(temp))
+    subprocess.run([one, "--headless", "--frames", "2", "--report", report,
+                    "--save-dir", root / "saves"], env=env, cwd=root, check=True, timeout=30)
+    launch = json.loads(report.read_text(encoding="utf8"))
+    assert launch["cell"] == 16 and launch["fullscreen"] and launch["title"] == "星轨 · Orbit"
+    assert not list(temp.iterdir()) and list(folder.iterdir()) == [one]
+    state, embedded = play(one, root, "single", "--windowed")
+    assert state["debug"] == base["debug"] and state["cell"] == 12 and not state["fullscreen"]
+    assert not ImageChops.difference(embedded, expected).getbbox()
     package = export_game(src, root / "game.zip")
     try:
         export_game(src, package)
