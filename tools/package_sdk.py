@@ -95,6 +95,19 @@ def verify_install(root, mcp):
     versions.mkdir()
     moved = versions / source_version()
     sdk.rename(moved)
+    runtime = moved / "build"
+    diagnosis = subprocess.run(
+        [runtime / "phosphor-cli.exe", "doctor", "--json"],
+        cwd=project,
+        env=env,
+        capture_output=True,
+        timeout=10,
+    )
+    if diagnosis.returncode:
+        raise ValueError((diagnosis.stderr or diagnosis.stdout).decode("utf8", errors="replace"))
+    report = json.loads(diagnosis.stdout)
+    if not report["ok"] or report["version"] != source_version() or Path(report["root"]) != runtime:
+        raise ValueError(f"迁移后 CLI 未识别当前 SDK，诊断结果为 {report}")
     env["PHOSPHOR_SDK"] = str(moved)
     if not json.loads(run(project, entry, "check"))["ok"]:
         raise ValueError("模板检查失败")

@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import os
+import shutil
 from unittest.mock import patch
 from pathlib import Path
 import subprocess
@@ -89,6 +90,26 @@ def visual(project, trace):
     assert checks == 1 and errors[0]["actual"] == 5
 
 
+def check_doctor(root):
+    """工作目录里有完整的 SDK，也不能掩盖另一份 CLI 缺少资源。"""
+    cli = root / "phosphor-cli.exe"
+    shutil.copyfile(BIN / cli.name, cli)
+    (root / "devkit/template").mkdir(parents=True)
+    (root / "devkit/template/main.lua").touch()
+    (root / "devkit/phos.lua").mkdir()
+    result = subprocess.run([cli, "doctor", "--json"], cwd=BIN, capture_output=True, timeout=10)
+    report = json.loads(result.stdout)
+    assert result.returncode == 2 and not report["ok"]
+    assert Path(report["root"]) == root
+    statuses = {item["id"]: item["status"] for item in report["checks"]}
+    assert statuses["player"] == "missing" and statuses["main"] == "empty"
+    assert statuses["api"] == "not_file"
+    assert all(Path(item["path"]).is_relative_to(root) for item in report["checks"])
+    target = root / "unwanted"
+    invalid = subprocess.run([cli, "doctor", "--new", target], cwd=root, capture_output=True, timeout=10)
+    assert invalid.returncode == 2 and not target.exists()
+
+
 def test(mcp):
     for bad in (
         [],
@@ -115,6 +136,7 @@ def test(mcp):
     base = BIN / "tests-out/editor"
     base.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(dir=base, prefix="独立 项目-") as parent:
+        check_doctor(Path(parent))
         foreign = Path(parent) / "unrelated"
         with patch(
             "project_sdk.os.environ",
