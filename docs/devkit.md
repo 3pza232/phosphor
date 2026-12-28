@@ -19,7 +19,7 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 
 ## 独立项目与 MCP
 
-在 Windows 上准备 Git 和 Python 3.10+。共享 SDK 位于 PHOSPHOR 源码根目录。从根目录执行以下命令就能开发外部项目，无需构建或启动 Shell。
+在 Windows 上准备 Git 和 Python 3.10+。如果使用独立 SDK，请解压后进入 SDK 根目录，从下面的第三行开始执行。如果使用源码仓库，请从仓库根目录执行全部命令。两种方式都可以在关闭 Shell 和 Editor 时开发游戏。
 
 ```powershell
 cmake --preset dev
@@ -29,6 +29,7 @@ Set-Location "$HOME/mygame"
 python dev/phos.py info
 python dev/phos.py check
 python dev/phos.py preview --frames 90 --keys right a
+python dev/phos.py test
 python dev/phos.py play
 python dev/phos.py pack
 ```
@@ -43,9 +44,33 @@ python dev/phos.py pack
 | `check_cart` | 校验错误与警告 |
 | `api_reference` | 按关键词查找 Lua 接口注解 |
 | `preview_cart` | 按帧数、按键和语言离线运行，返回状态和 PNG |
+| `test_cart` | 在同一局中推进多个步骤，返回每步状态、断言差异和按步骤排列的截图 |
 | `pack_cart` | 在项目输出目录生成独立的 `.phos` |
 
-源码修改与 Git 提交由 Agent 的常规开发工具负责。MCP 不提供任意命令执行或项目删除接口。可在 SDK 根运行 `python tools/project_smoke.py --mcp` 验证真实 stdio 会话。
+源码修改与 Git 提交由 Agent 的常规开发工具负责。MCP 不提供任意命令执行或项目删除接口。可在源码仓库根运行 `python tools/project_smoke.py --mcp` 验证真实 stdio 会话。
+
+### 分段试玩与自动验收
+
+新项目自带 `dev/test.json`。旧项目可以自行添加计划。运行 `python dev/phos.py test --plan dev/test.json --seed 7`，或直接把步骤数组作为 MCP `test_cart` 的 `steps` 参数。下面的计划适用于默认模板。
+
+```json
+[
+  {"keys": ["right", "a"], "expect": {"score": 1, "pos": 5}},
+  {"keys": ["start"], "expect": {"paused": true}},
+  {"frames": 30, "capture": false, "expect": {"paused": true}},
+  {"keys": ["start"], "expect": {"paused": false}}
+]
+```
+
+- 每步持续 `frames` 帧，默认 1 帧。`keys` 表示整段按住的所有键，省略即松开全部。跨步骤保持同名键不会重复触发按下。点按同一个键两次要在中间插入松开步骤 `{}`。
+- 每段结束后读取 `phos.observe`。`expect` 匹配标量值，支持 `player.hp`、`items.0.id` 等嵌套路径，数组从 0 开始。缺失字段、空值和布尔值分开比较。随机种子默认 1，重复验收用相同种子。
+- 带断言的步骤和最后一步默认截图，可用 `capture` 覆盖。每次最多 64 步、3600 帧、12 张截图，每步最多 8 个键。每次启动都使用独立存档。
+- 断言不符时保留后续步骤和全部检查结果。命令行退出码为 2。MCP 客户端应读取返回 JSON 的 `ok` 和 `steps[].errors`。在 Editor「开发记录」中双击验收记录，自动定位到首个失败步骤，用上下键查看截图、输入和状态。回看只读取历史文件。
+- 计划路径相对于项目根目录。建议把验收计划放在 `dev/` 中随项目提交。打包时会自动跳过此目录和 `.phosphor/`。已有项目不会被自动写入模板。
+
+### 制作便携 SDK
+
+在源码仓库执行 `cmake --build build --target phosphor-sdk`，准备 Python、Pillow 和 Git 后执行 `python tools/package_sdk.py`。安装 MCP 依赖后可加 `--mcp` 验证全部五个工具。脚本在临时目录中解压、建卡、迁移 SDK、运行模板断言和打包，通过后更新 `build/tests-out/sdk/phosphor-sdk-win64.zip`。这个开发包只提供游戏项目命令行、独立播放器和 MCP 入口。它不含图形编辑器、跨平台导出工具链或 Python 环境。
 
 ## PHOSPHOR Editor
 
@@ -72,7 +97,7 @@ python tools/package_editor.py
 | 旁观窗口 | 通过 Windows DWM 查看已打开的本仓库 Shell 或 Player 窗口，按进程号确认来源 |
 | 媒体 | 选择 PNG、JPEG 查看图像。设置能整除图像的帧宽和帧高，按行播放或逐帧检查。PCM WAV 可看波形、播放和停止 |
 | 资源占用与性能报告 | 查看工作区文件大小，手动打开已有的 P95 测量报告 |
-| 开发记录 | 查看 Git 状态、文件变化和 SDK 检查、预览、启动、打包的结果。双击高亮的预览记录查看当时的截图与按键，无需再次运行 |
+| 开发记录 | 查看 Git 状态、文件变化和 SDK 检查、预览、启动、打包的结果。双击高亮的预览或验收记录查看对应截图、按键与断言，无需再次运行 |
 
 观察器每两秒在后台读取登记目录的元数据，两次稳定后记录变更。纯暂存或提交的状态可能延后约 12 秒刷新。SDK 的操作记录来自 `.phosphor/events.jsonl`。记录无法区分人工和 Agent 的写入，也无法看到任意终端命令或对话。观察器不写项目或 Git 索引，不自动构建、运行游戏或发送输入。可随时暂停观察或关闭 Editor。
 

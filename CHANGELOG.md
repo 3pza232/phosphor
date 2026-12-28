@@ -5,6 +5,8 @@
 
 ## 未发布
 
+- Editor 总览改为单击选中、双击打开。开发记录支持按步骤回看验收结果，定位首个失败断言。
+- 新增可迁移的 Windows SDK、`python dev/phos.py test` 和 MCP `test_cart`。同一局中可安排长按、组合键、等待和截图，按指定种子重放并核对观察状态。
 - 游戏机入口更名为 `phosphor-shell.exe`。`phosphor-editor.exe` 提供独立项目库、Git 文件树、开发记录、精灵切帧、PCM WAV 预览、地图编辑及导出。两个程序分别使用新图标。
 - 新增共享 SDK、`phosphor-cli.exe` 和项目级 stdio MCP。独立项目自动初始化本地 Git，可不启动 Shell 或 Editor 完成按键预览、检查与打包。
 - 试玩 HTML 在横竖屏旋转时重新布局并释放触点。Android 按资源复用已解包的字体和卡带。
