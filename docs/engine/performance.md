@@ -1,0 +1,41 @@
+# 性能验收
+
+每次对比固定构建类型、测试机器、分辨率、种子、采样间隔、玩法和电源模式。用 Release 构建，保存原始 JSON。变化明显时先重复，再定位热点。不要把一次空闲菜单的结果推广到整局。
+
+## 卡带逐帧采样
+
+在 `build/` 执行。存档、配置与最近打开记录由测试宿主隔离。
+
+```powershell
+New-Item -ItemType Directory -Force tests-out/perf
+python ../tools/perf_budget.py --samples 180 --every 1 --json > tests-out/perf/before.json
+# 修改、重新构建后，保持相同采样协议
+python ../tools/perf_budget.py --samples 180 --every 1 --baseline tests-out/perf/before.json --strict --json > tests-out/perf/after.json
+```
+
+- 默认每 3 帧采 1 帧，共 60 个样本。`--every 1` 逐逻辑帧采样。两次预热各 30 帧，期间按各卡带约定尝试进入玩法。`modes` 记录卡带主动暴露的模式，空列表表示没有可识别的字符串模式。
+- `total` 是同一帧的 update、draw 与文字图层合成之和。报告给出 P50、P95、P99、最大值和超过 16.67 ms 的帧数。它不包含完整 GPU 呈现、输入传输和显示器延迟。
+- `ready_ms` 是启动测试子进程到控制通道可用的墙钟时间，包含轮询等待，不能当作纯游戏加载耗时。`lua_peak_kib` 是采样点的 Lua 内存最大值。Windows 的 `working_set_peak_mib` 是整个宿主进程的峰值工作集，包含共享页和字体，无法单凭此值判断泄漏。
+- 测量失败始终以非零退出。`--strict` 会对 total P95 超过半帧（8.33 ms）、相同玩法的任一阶段 P95 增长同时超过 1 ms 和 25%、指定基线不可比返回失败。没指定基线时只检查当前数据。旧报告没有采样协议时只按原默认设置对比。机器负载不同的结果应单独保存。
+- 性能报告可在 Builder 里手动打开。观察器不会替你启动测试。
+
+## 桌面窗口
+
+```powershell
+./phosphor_player.exe --cart devkit/examples/orbit --profile --frames 211 --cell 12 --offline --mute --save-dir tests-out/perf/saves --report tests-out/perf/window.json
+```
+
+仅显式指定 `--profile` 时采样，需要窗口和 `--report`，帧数 32..100000。前 30 帧预热，最后一帧留给截图，示例得到 180 个样本。每次呈现推进一个逻辑步。
+
+| 字段 | 范围 |
+|---|---|
+| `window_ms.step` | 引擎单步与输入法状态同步 |
+| `window_ms.submit` | CPU 提交绘制到交换前，可能含驱动等待 |
+| `window_ms.swap` | 交换缓冲调用耗时，可能含垂直同步等待 |
+| `window_ms.frame` | 事件轮询前到交换返回后的整段墙钟时间 |
+
+分位数各自计算，不能直接相加。窗口计时没有强制 GPU 同步，也不表示屏幕实际显示的帧率。不同显示器刷新率会影响结果。
+
+## 进一步验证
+
+出厂卡带脚本覆盖固定路线，另需对具体作品验证大量同屏实体、切换场景、长时间运行和反复读档。移动端要在代表性真机上另测触控延迟、后台恢复、内存压力和持续温升。Web 和广告素材还要测下载、首帧可交互时间与 WebView 内存。跨平台不能沿用 Windows 的绝对值。

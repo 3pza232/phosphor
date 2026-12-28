@@ -46,7 +46,12 @@ def verify(root, gl):
     one = export_game(src, folder / "test game.exe", single=True, title="星轨 · Orbit",
                       cell=16, lang="zh", icon=icon, fullscreen=True)
     if gl:
-        win, image = play(PLAYER, root, "window", "--cart", src, gl=True)
+        win, image = play(PLAYER, root, "window", "--cart", src, "--profile", gl=True)
+        timings = win["window_ms"]
+        assert timings["samples"] == 29
+        for phase in ("step", "submit", "swap", "frame"):
+            t = timings[phase]
+            assert 0 <= t["p50"] <= t["p95"] <= t["p99"] <= t["max"]
         assert win["debug"] == base["debug"]
         assert not ImageChops.difference(image, expected).getbbox()
         state, embedded = play(one, root, "single-window", "--windowed", gl=True)

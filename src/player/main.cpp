@@ -26,7 +26,7 @@ struct Options {
     std::string title, notices;
     WindowOptions window;
     int cell = 12, frames = 0;
-    bool headless = false, mute = false, offline = false;
+    bool headless = false, mute = false, offline = false, profile = false;
 };
 
 Options parse(int argc, char** argv) {
@@ -67,6 +67,7 @@ Options parse(int argc, char** argv) {
         else if (arg == "--fullscreen") opts.window.fullscreen = true;
         else if (arg == "--windowed") opts.window.fullscreen = false;
         else if (arg == "--notices") opts.notices = path();
+        else if (arg == "--profile") opts.profile = true;
         else if (arg == "--headless") opts.headless = true;
         else if (arg == "--mute") opts.mute = true;
         else if (arg == "--offline") opts.offline = true;
@@ -76,6 +77,8 @@ Options parse(int argc, char** argv) {
     if (opts.language != "zh" && opts.language != "en") throw std::invalid_argument("expected zh or en");
     if (!opts.frames && !opts.screenshot.empty()) throw std::invalid_argument("--screenshot needs --frames");
     if (opts.headless && !opts.frames) throw std::invalid_argument("--headless needs --frames");
+    if (opts.profile && (opts.headless || opts.frames < 32 || opts.frames > 100000 || opts.report.empty()))
+        throw std::invalid_argument("--profile needs a window, --report and 32..100000 frames");
     return opts;
 }
 
@@ -92,7 +95,34 @@ void capture(Renderer& renderer, const std::string& path) {
     if (!write_png(image, path, error)) throw std::runtime_error(error);
 }
 
-void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts) {
+// 仅在显式请求时采样。计时止于 swap 返回，不强制同步 GPU。
+struct Profile {
+    using Clock = std::chrono::steady_clock;
+    std::vector<double> step, submit, swap, frame;
+    static double ms(Clock::time_point start, Clock::time_point end) {
+        return std::chrono::duration<double,std::milli>(end-start).count();
+    }
+
+    void write(std::ostream& out) {
+        auto stats = [&](std::vector<double>& v) {
+            std::sort(v.begin(),v.end());
+            auto p = [&](double t) { return v[size_t((v.size()-1)*t+.5)]; };
+            out << "{\"p50\":" << p(.5) << ",\"p95\":" << p(.95)
+                << ",\"p99\":" << p(.99) << ",\"max\":" << v.back() << '}';
+        };
+        out << ",\"window_ms\":{\"samples\":" << frame.size() << ",\"step\":";
+        stats(step);
+        out << ",\"submit\":";
+        stats(submit);
+        out << ",\"swap\":";
+        stats(swap);
+        out << ",\"frame\":";
+        stats(frame);
+        out << '}';
+    }
+};
+
+void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts, Profile& profile) {
     using Clock = std::chrono::steady_clock;
     const int width = kContentW * o.cell, height = kContentH * o.cell;
     bool esc = false, settings = false, shot = false, console = false, paused = false;
@@ -116,7 +146,13 @@ void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts
     const auto tick = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1. / kLogicFps));
     auto next = Clock::now();
     int64_t frames = 0;
+    if (o.profile) {
+        for (auto* v : {&profile.step, &profile.submit, &profile.swap, &profile.frame})
+            v->reserve(o.frames);
+    }
     while (!window.should_close()) {
+        const bool sample = o.profile && frames >= 30 && frames+1 < o.frames;
+        const auto begin = sample ? Clock::now() : Clock::time_point{};
         capture_esc = !paused && game.captures_escape();
         window.poll_events();
         if (window.should_close()) break;
@@ -143,6 +179,7 @@ void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts
         window.sync_pointer(!paused, fw, fh, left, top, unit*16./kContentW, kContentW, kContentH);
         renderer.set_framebuffer_size(fw,fh);
         renderer.set_output_area({left,fh-top-unit*9,unit*16,unit*9});
+        const auto sim = sample ? Clock::now() : Clock::time_point{};
         if (!paused) {
             // 固定步长，慢帧最多补 4 步。离线验收每次呈现只推进 1 步。
             if (!o.frames) std::this_thread::sleep_until(next);
@@ -157,6 +194,7 @@ void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts
             std::this_thread::sleep_for(std::chrono::milliseconds(16));
         }
         window.set_ime_enabled(!paused && game.wants_ime());
+        const auto submit = sample ? Clock::now() : Clock::time_point{};
         renderer.present(game.frame_view());
         if (paused) renderer.draw_overlay(pause, 0, 0);
         if (shot) {
@@ -169,7 +207,15 @@ void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts
             if (!o.screenshot.empty()) capture(renderer, o.screenshot);
             return;
         }
+        const auto swap = sample ? Clock::now() : Clock::time_point{};
         window.swap_buffers();
+        if (sample) {
+            const auto end = Clock::now();
+            profile.step.push_back(Profile::ms(sim,submit));
+            profile.submit.push_back(Profile::ms(submit,swap));
+            profile.swap.push_back(Profile::ms(swap,end));
+            profile.frame.push_back(Profile::ms(begin,end));
+        }
     }
     if (o.frames) throw std::runtime_error("window closed before final frame");
 }
@@ -198,6 +244,7 @@ void run(Options o) {
     if (fonts.empty()) throw std::runtime_error("missing theme/font/default");
     Runtime game(o.saves, fonts, o.language, {!o.mute && !o.headless, !o.offline && !o.headless, o.cell});
     if (!game.load(o.cart)) throw std::runtime_error(game.error());
+    Profile profile;
     if (o.headless) {
         for (int i = 0; i < o.frames; ++i)
             if (!game.step()) throw std::runtime_error(game.error());
@@ -208,7 +255,7 @@ void run(Options o) {
             if (!write_png(*image, o.screenshot, error)) throw std::runtime_error(error);
         }
     } else {
-        play(game, o, fonts);
+        play(game, o, fonts, profile);
     }
     if (!o.report.empty()) {
         std::ofstream file(o.report, std::ios::binary);
@@ -218,7 +265,9 @@ void run(Options o) {
              << ",\"fullscreen\":" << (o.window.fullscreen ? "true" : "false")
              << ",\"audio\":"
              << (game.audio_available() ? "true" : "false") << ",\"debug\":"
-             << (debug.empty() ? "null" : debug) << "}";
+             << (debug.empty() ? "null" : debug);
+        if (o.profile) profile.write(file);
+        file << "}";
         file.close();
         if (!file) throw std::runtime_error("cannot write report");
     }
