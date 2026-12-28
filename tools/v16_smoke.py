@@ -13,6 +13,16 @@ SOURCE = r"""
 local G,C = phos.gfx,phos.color
 local phase, group = 0, nil
 local function contracts()
+  local w=phos.collision.world({cell=4})
+  local a=w:add({x=-20,w=1,h=1,bounce=1})
+  local b=w:add({w=.25,h=20,mass=0})
+  w:impulse(a,500,0)
+  local hits,left=w:step(.1)
+  assert(#hits==1 and left==0 and hits[1].a==a and hits[1].b==b)
+  assert(hits[1].nx==1 and hits[1].t<.04 and w:body(a).vx==-500)
+  w:rotate(b,.5)
+  assert(w:body(b).angle==.5 and w:remove(b) and not w:remove(b))
+  assert(not pcall(w.body,w,b) and not pcall(w.add,w,{w=-1,h=2}))
   local clips={idle=G.animation({{frame=1,time=1}}),run=G.animation({{frame=2,time=.15,event="step"}},false)}
   local anim=G.animator(clips,"idle")
   assert(not anim:play("idle") and anim:play("run",.2,"smooth"))

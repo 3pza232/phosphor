@@ -2,6 +2,7 @@
 
 #include "core/cabinet.hpp"
 #include "core/sprites.hpp"
+#include "core/physics.hpp"
 #include "core/world_fx.hpp"
 
 #include <climits>
@@ -207,4 +208,46 @@ TEST(particle_pool_is_bounded_reproducible_and_time_based) {
     CHECK_EQ(a.count(), 0);
     burst.life = 0;
     CHECK(rejects([&] { a.emit(0, 0, 1, burst); }));
+}
+
+TEST(continuous_collision_hits_thin_wall_and_uses_remaining_time) {
+    physics::World world(0, 2);
+    int a = world.add({-500,0,2,2,0,10000,0,1,1});
+    int b = world.add({0,0,.1,50,0,0,0,0});
+    const auto hits = world.step(.1);
+    CHECK_EQ(hits.size(), 1u);
+    CHECK_EQ(hits[0].b, b);
+    CHECK(std::abs(hits[0].t-.049895) < 1e-8);
+    CHECK(std::abs(world.body(a).x+502.1) < 1e-5);
+    CHECK_EQ(world.body(a).vx,-10000);
+    CHECK_EQ(world.remaining(),0);
+}
+
+TEST(rotated_box_deflects_and_grid_deduplicates_contacts) {
+    physics::World world;
+    int a = world.add({-10,0,1,1,0,20,0,1,1});
+    int wall = world.add({0,0,1,30,0,0,0,0});
+    world.rotate(wall, std::acos(-1.)/4);
+    CHECK_EQ(world.step(1).size(),1u);
+    CHECK(std::abs(world.body(a).vx) < 1e-7);
+    CHECK(std::abs(world.body(a).vy+20) < 1e-7);
+    CHECK(world.remove(wall));
+    CHECK(!world.remove(wall));
+}
+
+TEST(contact_exchanges_momentum_and_supports_gravity) {
+    physics::World w(10);
+    int a = w.add({0,0,1,1,0,0,0,2,1});
+    int b = w.add({5,0,1,1,0,0,0,2});
+    w.impulse(a,12,0);
+    CHECK_EQ(w.step(1).size(),1u);
+    CHECK_EQ(w.body(a).vx,0);
+    CHECK_EQ(w.body(b).vx,6);
+    CHECK_EQ(w.body(b).vy,10);
+    physics::World floor(50);
+    int block = floor.add({0,0,2,2});
+    floor.add({0,2,4,2,0,0,0,0});
+    for (int i = 0; i < 120; ++i) floor.step(1./60);
+    CHECK(std::abs(floor.body(block).y) < 1e-6);
+    CHECK_EQ(floor.body(block).vy,0);
 }

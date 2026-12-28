@@ -254,6 +254,14 @@ end
 
 `phos.math.ease(curve, t)` 将进度限制在 0..1，曲线支持 `linear`（默认）、`smooth`、`in_quad`、`out_quad`、`in_out_cubic`。
 
+### API 16 旋转盒与连续碰撞
+
+`local w = phos.collision.world({gravity=400, cell=32})` 建立独立二维世界。gravity 是向下加速度，默认 0，cell 是空间网格边长，默认 32。
+`local ball = w:add({x=5,y=10,w=4,h=4,vx=800,angle=.2,mass=1,bounce=.8})` 返回整数编号。x、y 是中心点。宽高必填，质量默认 1，0 为固定物体，恢复系数取双方较大值（0..1），其余默认 0。
+`w:body(id)` 返回快照。`w:impulse(id, jx, jy)` 施加冲量，`w:rotate(id, radians)` 设置绝对角度，`w:remove(id)` 移除并返回是否存在。
+
+`local hits, left = w:step(dt)` 先施加本步重力，再连续检测平移，按碰撞时间推进和反弹。每项有 `a,b,nx,ny,t`，法线从 a 指向 b，t 是本步内秒数。同一步可能多次接触。最多 256 个盒，每步 0..1 秒、64 次接触，达到上限时停止移动并返回未推进时间。建议固定小步长，过载时缩小步长或减少堆叠。步内朝向固定，不模拟角动量与摩擦。
+
 ### API 15 精灵变换
 
 `canvas:blit(source,x,y,opts)` 和 `atlas:draw(dst,frame,x,y,opts)` 共用变换选项。

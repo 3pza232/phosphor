@@ -482,6 +482,37 @@ function phos.math.project(x, y, z, focal, cx, cy) end
 ---@class phos.collision
 phos.collision = {}
 
+---@class phos.Body
+---@field w number
+---@field h number
+---@field x? number 中心坐标
+---@field y? number
+---@field angle? number 弧度
+---@field vx? number
+---@field vy? number
+---@field mass? number 默认 1，0 固定
+---@field bounce? number 0..1
+
+---@class phos.Contact
+---@field a integer
+---@field b integer
+---@field nx number
+---@field ny number
+---@field t number
+
+---@class phos.World
+---@field add fun(self: phos.World, box: phos.Body): integer
+---@field remove fun(self: phos.World, id: integer): boolean
+---@field body fun(self: phos.World, id: integer): phos.Body 只读快照
+---@field impulse fun(self: phos.World, id: integer, x: number, y: number)
+---@field rotate fun(self: phos.World, id: integer, angle: number)
+---@field step fun(self: phos.World, dt: number): phos.Contact[], number 接触列表与预算耗尽时未推进的秒数
+
+---API 16。旋转矩形，步内按固定朝向连续检测平移。
+---@param options? {gravity?: number, cell?: number}
+---@return phos.World
+function phos.collision.world(options) end
+
 ---@param rows string[] 等宽 ASCII 行
 ---@param solid? string 墙字符，默认 #
 ---@return phos.Grid
