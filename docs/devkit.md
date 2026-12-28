@@ -17,48 +17,71 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 截图与日志放在 `build/tests-out/cart-verify/<id>/`。按键和 `debug.mode` 断言按玩法选填。
 保存源码后重新构建可同步到卡带架。发行包用户可直接使用下面的命令。
 
-## 图形工作台
+## 独立项目与 MCP
 
-### Builder 观察模式
-
-直接双击源码仓库里的 `build/phosphor-builder.exe`。它是可选工具，可以全程关闭。Agent 继续使用原有源码、命令行与测试入口，无需上报进度或等待 Builder。
-
-需要重新打包时，先按上文完成常规构建，再安装带 Tk 的 Python 3.10+、Pillow 和 PyInstaller，执行 `python tools/package_builder.py`。这个步骤独立于日常构建，不会把 Builder 加入游戏或主机发行包。Builder 自带打包时的主机命令行、播放器和字体。要裁剪 Web 和 Android 中文字体，请在打包前安装 fontTools。引擎升级后重新打包即可更新预览运行时。实时旁观则使用现有窗口的版本。
+在 Windows 上准备 Git 和 Python 3.10+。共享 SDK 位于 PHOSPHOR 源码根目录。从根目录执行以下命令就能开发外部项目，无需构建或启动 Shell。
 
 ```powershell
-./build/phosphor-builder.exe
-./build/phosphor-builder.exe --cart package/devkit/examples/bankshot --preview
-./build/phosphor-builder.exe --edit
+cmake --preset dev
+cmake --build build --target phosphor-sdk
+python tools/project_sdk.py --project "$HOME" new --id mygame
+Set-Location "$HOME/mygame"
+python dev/phos.py info
+python dev/phos.py check
+python dev/phos.py preview --frames 90 --keys right a
+python dev/phos.py play
+python dev/phos.py pack
 ```
 
-| 操作 | 看到的内容 |
+- `new` 的 `--project` 指向已有的**父目录**，创建一个未占用的子目录。新项目默认初始化 Git，用 `PHOSPHOR <editor@phosphor.invalid>` 做一次本地模板提交，不设置全局身份或远端。其余命令的 `--project` 指向含 `manifest.lua` 的项目根目录。
+- Agent 从项目内的 `AGENTS.md` 开始。`dev/phos.py` 将命令转给本机 SDK，`info` 显示共享 Lua 注解路径。新建项目自动写入未跟踪的 `dev/sdk.local`。换电脑后可用环境变量 `PHOSPHOR_SDK` 指向新机器上的 SDK 根目录，优先于该文件。项目无需复制播放器、字体或 Python 环境。
+- `preview` 从第一帧起依次按下和松开各键，每键占两帧，返回状态 JSON 和末帧截图路径。预览、独立试玩与打包各用 `.phosphor/` 下的独立输出目录。该目录可在退出运行器后清理。旧项目可直接从 SDK 根运行 `python tools/project_sdk.py --project <项目目录> check` 等命令。建议在旧项目的 Git 忽略规则中加入 `/.phosphor/`。
+- 普通命令只需 Python 标准库。启用 MCP 时，在共享 Python 环境一次性安装 `python -m pip install "mcp>=1.27,<2"`。在 Editor 的「开发记录」点击「复制 MCP 配置」，按客户端要求添加 stdio 服务，或让客户端在项目根目录运行 `python dev/phos.py mcp`。如有多个 Python 环境，将配置中的 `python` 改为安装了 MCP 的解释器绝对路径。每个进程绑定一个项目，换项目时切换配置并重启服务。
+
+| MCP 工具 | 结果 |
 |---|---|
-| 试玩或 F6 | 独立窗口离线试玩选中卡带的最新 Git 提交。关闭试玩窗口后自动清理临时副本和存档 |
-| 导出游戏或 Ctrl+E | 打开时固定所选卡带的提交号。保存到仓库外或 `build/tests-out/` 下，避免覆盖开发文件 |
-| 编辑模式 | 在新窗口打开当前卡带源码，可试玩和导出尚未提交的改动 |
-| F11 或双击预览 | 收起或恢复两侧栏，Esc 退出放大模式 |
-| 文件动态 | 可筛选当前卡带。启动时显示近期已有文件。之后显示本次会话观察到的新增、修改与删除，可跟随最近变更的卡带 |
-| 旁观游戏窗口 | 通过 Windows DWM 缩略图查看本仓库已打开的主机或独立播放器窗口。只显示一个匹配窗口，界面标明进程号，与左侧选中项目无关 |
-| 预览最新提交或 F5 | 使用本地 Git 读取选中项目的 HEAD，在临时目录离线、静音运行 60 帧。显示截图和提交号，退出后清理副本与存档 |
-| 点击文件动态 | 读取所选路径在最新提交中的内容，Lua 文件带语法高亮。已有更新时可能与当时的内容不同 |
-| 资源占用 | 基于观察器已有的文件大小统计脚本、图片、音频和数据。按大小列出已监测的工作区文件，包含未提交改动。原始字节数与压缩包体积、运行时内存不同 |
-| 性能报告 | 手动打开已经完成的[卡带预算或独立窗口报告](engine/performance.md)，显示 P95 最高的四项，不会启动基准测试 |
-| 暂停观察 | 停止定时扫描并断开窗口缩略图，继续时恢复观察 |
+| `check_cart` | 校验错误与警告 |
+| `api_reference` | 按关键词查找 Lua 接口注解 |
+| `preview_cart` | 按帧数、按键和语言离线运行，返回状态和 PNG |
+| `pack_cart` | 在项目输出目录生成独立的 `.phos` |
 
-**工作树保护。** 默认每两秒在低优先级工作线程枚举 `package/carts` 和 `package/devkit/examples` 下的文件元数据。连续两次稳定才显示变化，快速连续写入可能合并。观察器不打开开发中的源文件内容，不写工作树和 Git 索引，不启动构建，不监听控制端口，不向游戏发送输入。无需接入 Agent 会话。事件覆盖所有写入者，无法区分人工与 Agent，也不展示对话或内部推理。
+源码修改与 Git 提交由 Agent 的常规开发工具负责。MCP 不提供任意命令执行或项目删除接口。可在 SDK 根运行 `python tools/project_smoke.py --mcp` 验证真实 stdio 会话。
 
-**预览边界。** 无头运行没有桌面窗口可旁观，窗口最小化后缩略图可能停在上一帧。观察模式只显示未提交文件的变更记录。预览、试玩与导出需要本地 Git 和已提交的卡带，仅运行你信任的项目。预览使用独立进程和临时存档，会占用少量 CPU、内存和磁盘。需要独占机器测性能时请退出观察器。
+## PHOSPHOR Editor
 
-### 编辑模式
+在仓库的 `build/` 中启动 `phosphor-editor.exe`。首次使用时项目库为空。要从源码运行或重新打包，先构建上述 SDK，再用带 Tk 的 Python 执行以下命令。
 
-点击右上角「编辑模式」或用 `--edit` 直接进入可写工作台。请避免与 Agent 同时修改同一张卡带。
+```powershell
+python -m pip install Pillow Send2Trash fonttools pyinstaller
+python tools/package_editor.py
+./build/phosphor-editor.exe --project package/devkit/examples/bankshot --preview
+```
 
-安装带 Tk 的 Python 3.10+ 与 Pillow，从仓库根执行 `python tools/studio.py`。也可用 `--cart package/carts/bumble` 定位项目。
-工作台直接读写 `package/carts` 及 `package/devkit/examples`（标为「示例」的项目）。刷新可重新扫描外部修改。
-F5 使用独立播放器试玩源码，存档隔离在 `build/tests-out/studio/saves`。导出页与命令行共用同一个导出器。
+也可直接运行 `python tools/editor.py`。Editor 打包时内置 CLI、独立播放器及字体的快照，更新引擎后需重新打包。请保留源码仓库和共享 SDK，新建项目、MCP 及各平台导出会使用它们。Editor 单独构建，不随主机 ZIP 分发。
+
+**项目总览**只列出用户新建和导入的目录，列表保存在 `%LOCALAPPDATA%/PHOSPHOR/projects.sqlite`。右侧显示 Git 变化和本次会话的文件动态。单击项目进入工作区。右键「从总览移除」保留磁盘文件。「删除项目」要求输入项目名，整个目录及 Git 历史将送到系统回收站。SDK 仓库内的示例等受保护目录只允许移除。
+
+**工作区**左侧文件树标出 Git 变更。点击文件查看工作区内容。右上角「当前工作区」和「Git 已提交」决定检查、预览、试玩与导出的输入，默认包含尚未提交的改动。只有后者要求可读取本地 HEAD。
+
+| 操作 | 行为 |
+|---|---|
+| F5 预览 | 临时副本离线静音运行 60 帧，显示截图及来源 |
+| F6 试玩 | 独立播放器与临时存档，关窗后清理 |
+| Ctrl+E 导出游戏 | 打开窗口时固定一份副本，保存到项目目录外 |
+| F11 展开 | 放大工作区，再按一次恢复 |
+| 旁观窗口 | 通过 Windows DWM 查看已打开的本仓库 Shell 或 Player 窗口，按进程号确认来源 |
+| 媒体 | 选择 PNG、JPEG 查看图像。设置能整除图像的帧宽和帧高，按行播放或逐帧检查。PCM WAV 可看波形、播放和停止 |
+| 资源占用与性能报告 | 查看工作区文件大小，手动打开已有的 P95 测量报告 |
+| 开发记录 | 查看 Git 状态、文件变化和 SDK 检查、预览、启动、打包的结果。双击高亮的预览记录查看当时的截图与按键，无需再次运行 |
+
+观察器每两秒在后台读取登记目录的元数据，两次稳定后记录变更。纯暂存或提交的状态可能延后约 12 秒刷新。SDK 的操作记录来自 `.phosphor/events.jsonl`。记录无法区分人工和 Agent 的写入，也无法看到任意终端命令或对话。观察器不写项目或 Git 索引，不自动构建、运行游戏或发送输入。可随时暂停观察或关闭 Editor。
+
+只在信任的项目上执行试玩和导出。临时副本限制为 128 MiB，单文件不超过 64 MiB。实际预览会消耗 CPU 和内存，做性能对比时请关闭额外任务。
+
+### 地图编辑
 
 地图页支持等宽 ASCII 地图，左键拖动画笔，右键擦除。Ctrl+Z 撤销，Ctrl+Y 重做，Ctrl+S 保存。
-切换项目时打开根目录第一张 `.map`。也可在资源页双击 `.map` 或 `.txt`。选用 `#` 作为墙，`.` 作为空格时，卡带可这样读图。
+点击文件树的 `.map` 打开地图。保存前会检查外部改动，遇到冲突先检查磁盘内容。选用 `#` 作为墙，`.` 作为空格时，卡带可这样读图。
 
 ```lua
 local rows = assert(phos.assets.rows("level.map"))
@@ -67,7 +90,7 @@ local walls = phos.collision.grid(rows, "#")
 
 ### 折光航道（API 16）
 
-从仓库根执行 `python tools/studio.py --cart package/devkit/examples/bankshot`。在地图页打开 `level.map`，按 F5 试玩。也能从运行目录用 `./phosphor-shell.exe --cart devkit/examples/bankshot` 启动。
+从仓库根执行 `python tools/editor.py --project package/devkit/examples/bankshot`。在文件树打开 `level.map`，按 F6 试玩。也能从运行目录用 `./phosphor-shell.exe --cart devkit/examples/bankshot` 启动。
 
 左右选择镜面，A 转向，B 发射。未命中时按 B 保留镜面再调整，成功后按 B 重置。初始关的解法是转动第 1 和第 3 面镜子。
 地图固定为 20×9，`@` 向右发射，`*` 是接收器，`/` 和 `\` 是镜子，`#` 吸收光束。
@@ -75,7 +98,7 @@ local walls = phos.collision.grid(rows, "#")
 
 ## 导出独立游戏
 
-在 Builder 左侧选卡，点击「导出游戏」。默认使用 Git 提交，需要打包当前源码时先打开「编辑模式」。两种模式共用同一张表单。Windows 可选单个 EXE 或游戏 ZIP。「Web 网页」的「导出格式」可选普通单 HTML、Google Ads ZIP 或 AppLovin HTML。「Android」生成双架构调试 APK。Web 和 Android 需先准备各自的运行库，见[构建与验收](engine/export-targets.md)。
+在 Editor 中打开项目，选择「当前工作区」或「Git 已提交」，点击「导出游戏」。Windows 可选单个 EXE 或游戏 ZIP。「Web 网页」的「导出格式」可选普通单 HTML、Google Ads ZIP 或 AppLovin HTML。「Android」生成双架构调试 APK。Web 和 Android 需先准备各自的运行库，见[构建与验收](engine/export-targets.md)。
 
 ### Windows x64
 

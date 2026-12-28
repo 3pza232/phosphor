@@ -6,6 +6,12 @@
 外观包位于 `package/theme/`，入口见 [内容包指南](docs/content-packs.md#cabinet像素机壳)。
 像素机壳与游戏网格独立，截图用 `state.query.viewport` 和 `phos.screen_crop` 定位屏幕。
 
+## 独立游戏项目
+
+开发独立游戏时可在仓库根执行 `cmake --preset dev` 和 `cmake --build build --target phosphor-sdk`。
+用 `python tools/project_sdk.py --project <已有父目录> new --id mygame` 新建，进入项目后按其 `AGENTS.md` 使用 `python dev/phos.py`。
+共享工具和 MCP 无需 Shell 或 Editor，见[独立项目指南](docs/devkit.md#独立项目与-mcp)。仓库出厂卡带仍按下节操作。
+
 ## 新建与运行
 
 日常开发、运行和验收使用唯一的 `build/`。从仓库根执行

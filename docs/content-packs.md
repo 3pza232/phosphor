@@ -27,12 +27,9 @@
 除 `palette` 和 `cabinet` 由主题引用外，每个类型下都可放
 任意多个包，并在设置里随时切换。
 
-`theme/icon/` 下有**两张图标**，用途不同（都是单个文件，不是可选内容包）：
+Shell 在启动时读取 `theme/icon/phosphor-shell.png` 作为窗口图标。Windows 文件图标来自链接时嵌入的 `phosphor-shell.ico`。替换 PNG 后即可重新打开窗口查看，更新 EXE 图标则需重新构建。
 
-- `phos_icon.jpg`：**窗口图标**，主机开窗时读取；读不到就退回系统默认图标并留日志。
-  随发行包到输出目录，**可随时替换**
-- `phos_icon.ico`：**可执行文件图标** —— Explorer / 任务栏给 `phosphor-shell.exe` 显示的那枚。
-  它在打包时已嵌进 `phosphor-shell.exe`，运行时改不动（要换它得回到开发仓库重新构建）
+独立播放器和游戏导出的默认图标为 `phos_icon.jpg` 与 `phos_icon.ico`。Editor 的图标位于源码仓库 `tools/art/phosphor-editor.png` 和同名 ICO。开发者可运行 `python tools/make_icon.py` 重新生成三套 ICO。
 
 ## 二、包的物理结构
 

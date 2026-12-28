@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
 """从原始 JPG 与两个应用 PNG 生成 Windows 多尺寸 .ico。
 
-为什么是**开发期**脚本、而不是构建期生成：工程构建不依赖 Python（见 architecture.md），
-而 exe 的图标是**链接期资源**（嵌进可执行文件，不像窗口图标那样运行时能换），所以
-`.ico` 只在开发期生成一次、随源码提交。换了 `phos_icon.jpg` 想同步 exe 图标时再跑一次：
-
-    python tools/make_icon.py
-
-尺寸覆盖 Explorer / 任务栏 / Alt-Tab 各场景。窗口图标（`glfwSetWindowIcon`）读的是
-那份 jpg，运行时即可替换；两者是**两件事**，见 docs/content-packs.md。
+用 Pillow 运行 python tools/make_icon.py，生成随源码提交的链接资源。
+Shell 窗口从 PNG 加载图标，播放器默认使用 JPG，Editor 使用独立 ICO。
 """
 
 from __future__ import annotations

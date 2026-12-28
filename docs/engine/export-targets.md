@@ -1,12 +1,12 @@
 # Web、试玩广告与 Android 导出
 
-Builder 首页选卡后按 Ctrl+E，导出窗口会显示本次使用的 Git 提交。打包当前源码请先点「编辑模式」。命令行直接读取 `--cart` 指定的源码或卡带包。桌面游戏见 [Windows EXE 与 ZIP](../devkit.md#导出独立游戏)。
+在 Editor 工作区选「当前工作区」或「Git 已提交」，按 Ctrl+E。导出窗口打开时会固定该副本。命令行直接读取 `--cart` 指定的源码或卡带包。桌面游戏见 [Windows EXE 与 ZIP](../devkit.md#导出独立游戏)。
 
 Web 和 Android 是可选的实验目标。引擎升级后重新构建对应运行库，再导出卡带。以下命令从仓库根目录执行，默认输出位于 `build/tests-out/exports/`。
 
 ## 导出离线网页
 
-先完成仓库根目录的 `cmake --preset dev` 和 `cmake --build --preset dev`，准备好主机、独立播放器、Python 与 Pillow。在已激活 Emscripten SDK 的终端中执行下列命令。本次使用 Emscripten 4.0.23、CMake 与 Ninja，交叉编译单独放在 `build/web/`，不要在浏览器工具链中重配桌面目标。
+先完成仓库根目录的 `cmake --preset dev` 和 `cmake --build --preset dev`，准备好 CLI、独立播放器、Python 与 Pillow。在已激活 Emscripten SDK 的终端中执行下列命令。本次使用 Emscripten 4.0.23、CMake 与 Ninja，交叉编译单独放在 `build/web/`，不要在浏览器工具链中重配桌面目标。
 
 ```powershell
 emcmake cmake -S . -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -18,10 +18,14 @@ python tools/export_web.py --cart package/devkit/examples/bankshot
 用浏览器直接打开 `build/tests-out/exports/bankshot-web.html`。无需服务器，也可以将其作为独立页面部署。`--cart` 接受卡带目录、出厂卡带 ID 或 `.phos`。`--out` 指定卡带目录以外的 HTML，已有文件需要 `--force`。`--lang en` 选择英文，`--title` 覆盖网页标题。
 
 - **工作台**　在「导出游戏」中选择「Web 网页」及「普通网页 · 单 HTML」。工作台和命令行共用 `build/web/phosphor_web.js`、`.wasm` 与 `tools/web_player.html`。引擎变更后重新构建 Web 目标。
-- **字体**　安装 fontTools 后按卡带中 Lua、地图、文本、JSON、CSV 的字符集裁剪中文字体。动态生成的字符可能缺失，可勾选完整中文字体或加 `--full-font`。没有 fontTools 或待扫描文本超过 16 MiB 时自动保留完整字体。打包 Builder 前安装 fontTools 才会随工具带上裁剪功能。
+- **字体**　安装 fontTools 后按卡带中 Lua、地图、文本、JSON、CSV 的字符集裁剪中文字体。动态生成的字符可能缺失，可勾选完整中文字体或加 `--full-font`。没有 fontTools 或待扫描文本超过 16 MiB 时自动保留完整字体。打包 Editor 前安装 fontTools 才会随工具带上裁剪功能。
 - **运行**　`src/web/entry.cpp` 通过 [Runtime](../../src/engine/runtime.hpp) 运行同一张 Lua 卡带。HTML 内嵌运行库、字体、许可和卡带，需要支持 WebAssembly、DecompressionStream 和 Canvas 2D 的浏览器。C++ 帧缓冲和浏览器像素视图可复用，Wasm 内存变化时重建视图。每秒 60 个逻辑步，一次最多补 4 步。按 80×45 网格映射指针，画面固定为 640×360。模拟方向键、A/B/X/Y、Enter 和 Shift，触屏可使用屏幕按钮。默认静音，点「静音」开启声音。失焦、后台和手动暂停时停止推进并释放按键。
 - **存档**　浏览器允许时，每两秒及切换页面时将已修改的存档写到本地存储，按卡带 ID 和槽位区分。同源同 ID 可能共用存档。禁用存储、空间不足或本地文件策略受限时，只保证会话内可用。关闭进程可能丢失最近的更新。
 - **局限**　不包含主机外壳、控制通道、桌面联机和输入法。触屏按钮不会自动覆盖所有键盘操作。贴图组在每次 `poll()` 时最多解码一张新图，大图仍可能阻塞该帧。完整游戏需在目标设备上逐张验收。
+
+### 横竖屏与触控
+
+Web 和两种试玩格式共用一套布局。游戏保持 16∶9，按安全区内可用宽高等比缩放。手柄在竖屏时放在下方，横屏时分到两侧。旋转、可视区域改变或 MRAID 容器调整尺寸时重排画面和触控键，释放尚未结束的按压，继续使用原游戏实例。测试时覆盖启动页、游戏中、暂停和下载入口，检查横屏转竖屏再转回后状态和输入是否正常。
 
 ## 试玩广告
 
@@ -51,7 +55,7 @@ python tools/web_smoke.py --channel chrome
 python tools/web_smoke.py --channel msedge
 ```
 
-使用本机已安装的浏览器。测试离线打开《折光航道》，用键盘和模拟触屏验证暂停、失败、三次反射、通关、旋转屏幕和重开。《蜂球》覆盖鼠标瞄准、滚轮调力、首关清台和贴图复用。临时打包的 API 16 卡带还会验证贴图组去重、取消、失败释放及刷新后读档。页面根据安全区内可用空间排列手柄，竖屏放在下方，横屏分到两侧。切换方向会释放触控按键，保留游戏进度和暂停状态。广告测试在离线浏览器中验证首击前和游玩中的横竖屏切换、按键边界、画布比例、触控、包体限制和外部请求，并通过模拟 MRAID 检查就绪、可见性和下载按钮。输出位于 `build/tests-out/web/`。
+使用本机已安装的浏览器。测试离线打开《折光航道》，用键盘和模拟触屏验证暂停、失败、三次反射、通关、旋转屏幕和重开。《蜂球》覆盖鼠标瞄准、滚轮调力、首关清台和贴图复用。临时打包的 API 16 卡带还会验证贴图组去重、取消、失败释放及刷新后读档。广告测试在离线浏览器中验证首击前和游玩中的横竖屏切换、按键边界、画布比例、触控、包体限制和外部请求，并通过模拟 MRAID 检查就绪、可见性和下载按钮。输出位于 `build/tests-out/web/`。
 
 `window.phosphor.observe()` 读取游戏自报状态。`window.phosphor.stats()` 返回最近最多 240 次呈现的耗时、暂停、音频设备和存储状态。报告统计逻辑推进、CPU 光栅化与 `putImageData` 调用，不含浏览器合成、实际显示等待和输入延迟。桌面浏览器触屏模拟无法反映真机性能。
 
@@ -74,7 +78,7 @@ python tools/export_android.py --cart package/devkit/examples/bankshot
 python tools/android_smoke.py
 ```
 
-Builder 选「Android」也会生成包含两种架构的 APK。支持 `--title`、`--lang en`、`--icon`、`--full-font`、`--out` 和 `--force`。留空标题时取卡带标题。导出器检查卡带，用桌面播放器离线试跑 3 帧，打包后验证签名和对齐。
+Editor 选「Android」也会生成包含两种架构的 APK。支持 `--title`、`--lang en`、`--icon`、`--full-font`、`--out` 和 `--force`。留空标题时取卡带标题。导出器检查卡带，用桌面播放器离线试跑 3 帧，打包后验证签名和对齐。
 
 - **运行**　Android 8.0 及以上，目标 API 35。自有 [GameActivity](../../src/android/GameActivity.java) 通过 [JNI](../../src/android/entry.cpp) 调用 `phos::engine`，将 640×360 图像交给 Android 显示。可用触控按键或直接触摸画面。旋转屏幕保留当前局面，切到后台暂停，系统回收进程后只有已保存的数据可以恢复。没有桌面外壳、控制通道和联机功能。
 - **签名**　仅供本地试玩，默认使用 `build/android/debug.jks`。清理构建目录会丢失本地证书，之后可能无法覆盖安装旧包。不要将调试密钥用于发布。未接入正式签名和 AAB。

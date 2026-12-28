@@ -39,13 +39,14 @@ CI 和 release_check 使用无头门禁。本地可在 build/ 执行 `python ../
 把 `build/` 里的运行包收成一个可直接分发的 zip（只读收集，不改 `build/`；输出在 `dist/`）：
 
     python tools/package_release.py                           # dist/phosphor-<version>-win64.zip
-    python tools/package_release.py --out dist/x.zip --force  # 换输出路径 / 覆盖同名 zip
+    python tools/package_release.py --rehearse               # 仅更新 build/tests-out/release/ 中的演练 ZIP
 
 - 收：`phosphor-shell.exe`、构建目录根的 `*.dll`（如有）、`carts/ theme/ devkit/ mods/ docs/`。
 - 不收：`tests/`、`saves/`、`config.json`、`recent.txt`、日志/临时物、`*.a`、CMake 产物、仓库构建脚本。控制客户端 `tools/phos.py` 以 `devkit/phos.py` 交付。白名单收集天然排除，写完 zip 还会再核对一遍。
 - zip 根含 `README.txt`（玩法与包内容）与 `MANIFEST.txt`（逐文件字节数 + SHA-256）；脚本打印 zip 总大小与 SHA-256。
 - 版本默认读 `src/core/version.hpp`，并跑 `phosphor-shell.exe --version` 对表；不一致直接失败（避免发出旧构建）。
-- 同名 zip 已存在时拒绝覆盖，`--force` 才覆盖。
+- 默认不覆盖同名 ZIP。临时包在目标所在卷生成，检查文件列表、CRC、字节数和逐文件 SHA-256 全部通过后才发布。显式指定 `--force` 可替换同名包。校验失败保留旧包。
+- `dist/` 仅保留当前主机发行 ZIP。Editor、CLI 和独立播放器不随主机打包，卡带目录排除 Git、Agent 指引、MCP 配置、`dev/` 与 `.phosphor/` 等开发文件。旧版包中的程序名以该包说明为准。
 
 发布时把脚本打印的 zip SHA-256 贴进 Release 说明，供下载者核对。
 
@@ -57,7 +58,7 @@ CI 和 release_check 使用无头门禁。本地可在 build/ 执行 `python ../
 3. 坏内容包：`--check-packs` 列出 error；删除/改坏 skin/sound 后启动有明确日志与回退，不崩。
 4. 存档：v2 读写、槽位、旧 v1 档自动升级 + `.v1`、坏档只读、跨卡带拒绝。
 5. 联机：`net_smoke.py` 两进程 + 发现；卡带 LAN 大厅手动一局。
-6. 性能：`perf_budget.py` 全部卡带 p95 update 在提示线内；高密度塔防/弹幕手动观感。
+6. 性能：`perf_budget.py` 全部卡带 total P95 在提示线内；高密度塔防/弹幕手动观感。
 7. 音质：高音量暂停/恢复/stop、master 突变、ducking、音乐状态查询无爆音/卡顿。
 
 ## 当前已知限制（发布说明需保留）

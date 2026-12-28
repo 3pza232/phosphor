@@ -1,29 +1,29 @@
 # PHOSPHOR
 
-PHOSPHOR 是一套用 Lua 制作、调试和分发游戏的工具。你可以在复古游戏机里换卡游玩，也可以把一张卡带导出为独立游戏，或把 C++ 运行库嵌入自己的程序。
-
-一张卡带包含 `manifest.lua`、游戏脚本和资源。它可以在 80×45 字符网格上绘制，也可以混用 RGBA 画布、精灵、文字、粒子和三维投影。主机管理外观、卡带架、输入和存档，卡带负责玩法与画面。
+PHOSPHOR 用 Lua 制作和分发游戏。**Shell** 提供换卡、机壳和系统菜单，**Engine** 提供可嵌入的 C++ 运行库，**卡带**保存玩法和资源，**Editor** 管理项目、预览、试玩与导出。Agent 可以直接使用共享 SDK，开发时可关闭两个图形程序。
 
 ## 玩游戏
 
-解压完整的 Windows 发行包，运行 `phosphor-shell.exe`。用方向键选卡，Enter 启动，Esc 暂停或返回。卡带放在 `carts/`，存档在 `saves/`。[操作与存档](docs/playing.md) · [更换机壳和主题](docs/content-packs.md)
+当前源码构建后运行 `build/phosphor-shell.exe`。已下载的旧版 ZIP 请按包内 `README.txt` 启动。用方向键选卡，Enter 启动，Esc 暂停或返回。卡带放在 `carts/`，存档在 `saves/`。[操作与存档](docs/playing.md) · [更换机壳和主题](docs/content-packs.md)
 
 ## 开发游戏
 
-从仓库根目录构建 Windows 开发版，直接试玩[折光航道](package/devkit/examples/bankshot/)。
+在 Windows 仓库根目录构建一次共享 SDK。准备 Git、Python 3.10+ 和一个已有的项目父目录，以下示例用当前用户目录。
 
 ```powershell
 cmake --preset dev
-cmake --build --preset dev
-./build/phosphor-shell.exe --cart package/devkit/examples/bankshot
+cmake --build build --target phosphor-sdk
+python tools/project_sdk.py --project "$HOME" new --id mygame
+Set-Location "$HOME/mygame"
+python dev/phos.py preview --frames 90 --keys right a
 ```
 
-新项目用 `./build/phosphor-shell.exe --new package/carts/mygame` 创建。编辑 `package/carts/` 下的源码，构建会同步到 `build/`。从[潮汐邮差](package/carts/tidepost/)了解回合制规则，从[终末灾兽](package/carts/leviathan/)了解透视绘制。
+也可以在 [Editor](docs/devkit.md#phosphor-editor) 中选择目录新建或导入项目。要同时构建 Shell 和测试程序，请在仓库根目录运行 `cmake --build --preset dev`。
 
 | 想做什么 | 入口 |
 |---|---|
 | 编写 Lua 卡带 | [开发指南](docs/devkit.md) · [卡带格式](docs/cart-format.md) · [API 参考](docs/api-reference.md) |
-| 观察开发过程 | [PHOSPHOR Builder](docs/devkit.md#builder-观察模式) 首页可旁观开发、试玩与导出 Git 提交。右上角「编辑模式」使用当前源码 |
+| 与 Agent 协作 | [独立项目与 MCP](docs/devkit.md#独立项目与-mcp) · [Editor 项目库、文件树与媒体预览](docs/devkit.md#phosphor-editor) |
 | 调试与自动验收 | 主机里按反引号实时调参。Agent 可通过[控制通道](docs/agent-interface.md)输入按键、按帧推进和读取玩法状态 |
 | 分享游戏 | [Windows EXE、ZIP 或卡带包](docs/devkit.md#导出独立游戏) · [离线网页、试玩广告和 Android 调试 APK](docs/engine/export-targets.md) |
 | 接入自己的程序 | [嵌入 `phos::engine`](docs/engine/embedding.md) · [模块划分](docs/engine/architecture.md) |
