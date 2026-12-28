@@ -14,10 +14,11 @@ from phos import DEFAULT_CONFIG, Host, screen_crop
 OUT = Path("tests-out/engine").resolve()
 MAIN = r"""
 local G,C,S = phos.gfx,phos.color,phos.save
-local dst
+local dst,saved
+local images={}
 function init()
   local n = 9007199254740993
-  local saved = S.read("numbers")
+  saved = S.read("numbers")
   if saved then
     assert(saved[1]==n and saved[2]==math.maxinteger and saved[3]==math.mininteger)
   else
@@ -28,8 +29,14 @@ function init()
     assert(t[1]==n and t[2]==math.maxinteger and t[3]==math.mininteger and t[4]==0.25)
   end
   assert(S.measure(n)==16)
-  local images={}
-  for i=1,129 do images[i]=G.image(i..".png") end
+end
+
+-- 冷启动时一次打开 129 个独立文件容易触发单次调用的 100 ms 看门狗。
+-- 按帧分摊磁盘读取，保留全部引用，继续验证超过 128 张时的缓存与释放。
+function update()
+  if dst then return end
+  for i=#images+1,math.min(#images+8,129) do images[i]=G.image(i..".png") end
+  if #images<129 then return end
   local a=G.atlas("129.png",2,2)
   local b=G.atlas(images[129],2,2)
   assert(G.resources().decodes==129 and G.resources().hits==1)
@@ -99,8 +106,7 @@ function init()
   phos.layer.create("test")
   phos.observe({ok=function()return true end, saved=function()return saved~=nil end})
 end
-function update() end
-function draw() dst:present("test") end
+function draw() if dst then dst:present("test") end end
 """
 
 WINDOW = """
@@ -181,7 +187,8 @@ def exercise(root, gl):
         subprocess.run(["./phosphor.exe", "--pack", path, "--out", packed], check=True)
         targets.append(packed)
     for target in targets:
-        with Host(cart=target.as_posix(), headless=not gl, log_path=str(OUT / "test.log")) as h:
+        with Host(cart=target.as_posix(), headless=not gl, extra=["--log", str(OUT / "host.log")],
+                  log_path=str(OUT / "test.log")) as h:
             h.step(30)
             assert h.state()["debug"]["ok"]
             h.send("cart.reload")
