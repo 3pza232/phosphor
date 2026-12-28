@@ -22,6 +22,11 @@ if(PHOSPHOR_SANITY AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-D_GLIBCXX_ASSERTIONS -fstack-protector-all)
 endif()
 
+if(EMSCRIPTEN)
+    add_compile_options(-Oz -fexceptions)
+    add_compile_definitions(PHOS_OFFLINE=1 PHOS_COOPERATIVE_LOAD=1)
+endif()
+
 set(EXTERN ${CMAKE_CURRENT_SOURCE_DIR}/extern)
 
 # --- Lua 5.4：静态库（排除解释器与编译器入口） ---
@@ -60,6 +65,10 @@ target_link_libraries(phos_ui PUBLIC phos_core)
 # 可嵌入的 Lua 卡带运行库，含 CPU 呈现。与桌面共用同一组编译单元。
 set(PHOS_ENGINE_SOURCES ${PHOS_SOURCES})
 list(FILTER PHOS_ENGINE_SOURCES INCLUDE REGEX "/src/(api/|cart/|engine/|net/|platform/socket[.]cpp|render/(font|screen_image)[.]cpp)")
+if(EMSCRIPTEN)
+    list(FILTER PHOS_ENGINE_SOURCES EXCLUDE REGEX "/src/(net/|platform/socket[.]cpp)")
+endif()
+list(FILTER PHOS_SOURCES EXCLUDE REGEX "/src/web/")
 list(REMOVE_ITEM PHOS_SOURCES ${PHOS_ENGINE_SOURCES})
 add_library(phos_engine STATIC ${PHOS_ENGINE_SOURCES})
 add_library(phos::engine ALIAS phos_engine)
@@ -72,6 +81,17 @@ endif()
 
 # 父工程 add_subdirectory 时无需桌面依赖，也不向父工程同步内容包。
 if(NOT PROJECT_IS_TOP_LEVEL)
+    return()
+endif()
+
+# Web 只链接独立运行库。不编译桌面窗口、系统外壳和本地通信服务。
+if(EMSCRIPTEN)
+    add_executable(phosphor_web src/web/entry.cpp)
+    target_link_libraries(phosphor_web PRIVATE phos_engine)
+    target_link_options(phosphor_web PRIVATE
+        -Oz -fexceptions --no-entry -sMODULARIZE=1 -sEXPORT_NAME=PhosEngine
+        -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4194304
+        -sEXPORTED_RUNTIME_METHODS=FS,ccall,UTF8ToString,HEAPU8)
     return()
 endif()
 

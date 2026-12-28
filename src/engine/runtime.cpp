@@ -22,7 +22,9 @@ struct Runtime::State {
     ui::Toasts toasts;
     bool capture = false, scene_audio_paused = false;
     std::unique_ptr<Audio> audio;
+#ifndef PHOS_OFFLINE
     std::unique_ptr<Net> network;
+#endif
     HostContext host;
     std::string error;
     std::unique_ptr<HostCartBinding> binding;
@@ -47,10 +49,12 @@ Runtime::Runtime(std::string save_dir, std::vector<std::string> fonts, std::stri
         if (s.audio->init(error)) h.audio = s.audio.get();
         else log::warn(error);
     }
+#ifndef PHOS_OFFLINE
     if (services.network) {
         s.network = std::make_unique<Net>();
         h.net = s.network.get();
     }
+#endif
     for (const auto& path : fonts)
         if (!s.fonts.add(path, error)) log::warn(error);
     if (!s.fonts.empty()) h.pixel_font = [&s]() -> GlyphProvider& { return s.fonts; };
@@ -61,7 +65,9 @@ Runtime::~Runtime() = default;
 void Runtime::unload() {
     auto& s = *state_;
     if (s.binding) {
+#ifndef PHOS_OFFLINE
         if (s.network) s.network->stop();
+#endif
         if (s.host.audio) {
             s.audio->set_host_paused(false);
             s.audio->set_paused(false);
@@ -101,7 +107,9 @@ bool Runtime::step() {
     auto& h = s.host;
     auto& cart = *s.binding->cart();
     constexpr float dt = 1.f / kLogicFps;
+#ifndef PHOS_OFFLINE
     if (s.network) s.network->tick();
+#endif
     if (h.audio && s.scene_audio_paused != cart.scenes().wants_audio_pause()) {
         s.scene_audio_paused = cart.scenes().wants_audio_pause();
         h.audio->set_paused(s.scene_audio_paused);

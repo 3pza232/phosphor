@@ -8,6 +8,7 @@
 #include <chrono>
 #include <future>
 #include <map>
+#include <optional>
 
 namespace phos {
 namespace {
@@ -16,6 +17,19 @@ struct Batch {
     std::atomic<bool> cancel{false};
     std::atomic<int> done{0};
     std::map<std::string, std::unique_ptr<Raster>> pending;
+
+    void decode_next(const CartFiles& files) {
+        auto& [path, image] = *next_;
+        image = api::RasterStore::read_png(files, path);
+        if (!image) throw std::runtime_error("cannot load PNG " + path);
+        pixels_ += image->image().data.size();
+        if (pixels_ > api::RasterStore::limit) throw std::runtime_error("group exceeds pixel budget");
+        ++done;
+        ++next_;
+    }
+
+    decltype(pending)::iterator next_;
+    size_t pixels_ = 0;
 };
 
 // 一个脚本同时只允许一批后台解码。工作线程只接触独立的包引用和暂存像素。
@@ -35,17 +49,14 @@ public:
             } else batch_->pending.emplace(path, nullptr);
         }
         if (batch_->pending.empty()) return;
-        task_ = std::async(std::launch::async, [files, batch = batch_] {
-            size_t pixels = 0;
-            for (auto& [path, image] : batch->pending) {
-                if (batch->cancel) break;
-                image = api::RasterStore::read_png(files, path);
-                if (!image) throw std::runtime_error("cannot load PNG " + path);
-                pixels += image->image().data.size();
-                if (pixels > api::RasterStore::limit) throw std::runtime_error("group exceeds pixel budget");
-                ++batch->done;
-            }
+        batch_->next_ = batch_->pending.begin();
+#ifndef PHOS_COOPERATIVE_LOAD
+        task_ = std::async(std::launch::async, [batch = batch_, files] {
+            while (batch->next_ != batch->pending.end() && !batch->cancel) batch->decode_next(files);
         });
+#else
+        files_ = files;
+#endif
     }
 
     ~ImageGroup() { release(); }
@@ -53,27 +64,49 @@ public:
     void release() {
         if (!batch_) return;
         batch_->cancel = true;
+#ifndef PHOS_COOPERATIVE_LOAD
         if (task_.valid()) task_.wait();
+#else
+        files_.reset();
+#endif
         images_.clear();
         batch_.reset();
     }
 
-    bool loading() const { return task_.valid() && batch_ != nullptr; }
+    bool loading() const {
+#ifdef PHOS_COOPERATIVE_LOAD
+        return files_.has_value();
+#else
+        return task_.valid() && batch_ != nullptr;
+#endif
+    }
 
     auto poll() {
         if (!batch_) throw std::runtime_error("released image group");
-        if (loading() && task_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        if (loading()) {
             try {
+#ifdef PHOS_COOPERATIVE_LOAD
+                // 浏览器单线程环境每次轮询最多解码一张，期间仍可释放或取消。
+                batch_->decode_next(*files_);
+                if (batch_->next_ != batch_->pending.end()) return result();
+                files_.reset();
+#else
+                if (task_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                    return result();
                 task_.get();
+#endif
                 for (auto& [path, image] : batch_->pending)
                     images_[path] = store_->publish(path, std::move(image));
             } catch (const std::exception& e) {
+#ifdef PHOS_COOPERATIVE_LOAD
+                files_.reset();
+#endif
                 error_ = e.what();
                 images_.clear();
             }
             batch_->pending.clear();
         }
-        return std::make_tuple(!loading() && error_.empty(), batch_->done.load(), total_, error_);
+        return result();
     }
 
     api::Image image(const std::string& path) const {
@@ -87,7 +120,15 @@ private:
     std::shared_ptr<api::RasterStore> store_;
     std::shared_ptr<Batch> batch_;
     std::map<std::string, std::shared_ptr<const Raster>> images_;
+    std::tuple<bool,int,int,std::string> result() const {
+        return {!loading() && error_.empty(), batch_->done.load(), total_, error_};
+    }
+
+#ifdef PHOS_COOPERATIVE_LOAD
+    std::optional<CartFiles> files_;
+#else
     std::future<void> task_;
+#endif
     int total_ = 0;
     std::string error_;
 };

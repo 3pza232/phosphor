@@ -289,6 +289,7 @@ void register_net_api(sol::state& lua, HostContext& host) {
         return;
     }
 
+#ifndef PHOS_OFFLINE
     net["host"] = [engine](sol::optional<sol::table> opts) {
         std::string err;
         return engine->host(read_options(opts), err);
@@ -426,6 +427,7 @@ void register_net_api(sol::state& lua, HostContext& host) {
         sol::object open = (*opts)["open"];
         if (open.is<bool>()) engine->set_room_open(open.as<bool>());
     };
+#endif
 }
 
 } // namespace phos
