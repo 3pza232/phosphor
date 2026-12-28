@@ -8,11 +8,10 @@ import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PIL import Image
 from playwright.sync_api import sync_playwright
 
 from export_web import BUILD, ROOT, execute, export_web
-from v16_smoke import SOURCE
+from v16_smoke import SOURCE, images
 
 OUT = BUILD / "tests-out/web"
 BANKSHOT = ROOT / "package/devkit/examples/bankshot"
@@ -23,8 +22,7 @@ def probe(folder):
     cart.mkdir()
     (cart / "manifest.lua").write_text(
         'return {id="nextgen",name="API",entry="main.lua",phos_api=16,save=true}', encoding="utf8")
-    for name in ("a", "b"):
-        Image.new("RGBA", (8, 8), (40, 56, 73, 255)).save(cart / (name + ".png"))
+    images(cart)
     (cart / "main.lua").write_text(SOURCE + """
 local start=init
 function init()

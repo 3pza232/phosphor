@@ -99,6 +99,8 @@ void register_sprite_api(sol::state& lua, HostContext& host,
         result["misses"] = resources->misses;
         result["decodes"] = resources->decodes;
         result["peak_pixels"] = resources->peak;
+        result["pending_pixels"] = resources->pending_pixels.load();
+        result["peak_pending_pixels"] = resources->peak_pending_pixels.load();
         result["collections"] = resources->collections;
         result["failures"] = resources->failures;
         result["color_bytes"] = resources->pixels() * sizeof(Pixel);

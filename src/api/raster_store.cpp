@@ -66,7 +66,7 @@ std::shared_ptr<Raster> RasterStore::decode(HostContext& host, const std::string
     return track(std::move(decoded));
 }
 
-std::unique_ptr<Raster> RasterStore::read_png(const CartFiles& files, const std::string& path) {
+std::unique_ptr<Raster> RasterStore::read_png(const CartFiles& files, const std::string& path, size_t remaining) {
     const auto data = files.read(path);
     constexpr unsigned char signature[] = {137, 80, 78, 71, 13, 10, 26, 10};
     if (!data || data->size() < sizeof(signature)) return {};
@@ -76,6 +76,9 @@ std::unique_ptr<Raster> RasterStore::read_png(const CartFiles& files, const std:
     const int size = static_cast<int>(data->size());
     if (!stbi_info_from_memory(bytes, size, &w, &h, nullptr) ||
         w <= 0 || h <= 0 || w > Raster::kMaxWidth || h > Raster::kMaxHeight) return {};
+    // 先检查 PNG 头，最后一张超额的贴图不再分配光栅或解码缓冲。
+    if (static_cast<size_t>(w) * h > remaining)
+        throw std::runtime_error("group exceeds pixel budget: " + path);
     auto dst = std::make_unique<Raster>(w, h);
     std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> raw(
         stbi_load_from_memory(bytes, size, &w, &h, nullptr, STBI_rgb_alpha), stbi_image_free);

@@ -18,18 +18,20 @@ struct Batch {
     std::atomic<int> done{0};
     std::map<std::string, std::unique_ptr<Raster>> pending;
 
-    void decode_next(const CartFiles& files) {
+    void decode_next(const CartFiles& files, api::RasterStore& store) {
         auto& [path, image] = *next_;
-        image = api::RasterStore::read_png(files, path);
+        image = api::RasterStore::read_png(files, path, remaining);
         if (!image) throw std::runtime_error("cannot load PNG " + path);
-        pixels_ += image->image().data.size();
-        if (pixels_ > api::RasterStore::limit) throw std::runtime_error("group exceeds pixel budget");
+        const size_t pixels = image->image().data.size();
+        remaining -= pixels;
+        const size_t staged = store.pending_pixels.fetch_add(pixels) + pixels;
+        if (staged > store.peak_pending_pixels.load()) store.peak_pending_pixels = staged;
         ++done;
         ++next_;
     }
 
     decltype(pending)::iterator next_;
-    size_t pixels_ = 0;
+    size_t remaining = api::RasterStore::limit;
 };
 
 // 一个脚本同时只允许一批后台解码。工作线程只接触独立的包引用和暂存像素。
@@ -44,6 +46,8 @@ public:
             if (images_.count(path) || batch_->pending.count(path)) continue;
             ++total_;
             if (auto image = store_->lookup(path)) {
+                // 已命中的源仍由本组持有，整组不可能使用超过活跃配额的像素。
+                batch_->remaining -= image->image().data.size();
                 images_[path] = std::move(image);
                 ++batch_->done;
             } else batch_->pending.emplace(path, nullptr);
@@ -51,8 +55,8 @@ public:
         if (batch_->pending.empty()) return;
         batch_->next_ = batch_->pending.begin();
 #ifndef PHOS_COOPERATIVE_LOAD
-        task_ = std::async(std::launch::async, [batch = batch_, files] {
-            while (batch->next_ != batch->pending.end() && !batch->cancel) batch->decode_next(files);
+        task_ = std::async(std::launch::async, [batch = batch_, files, store = store_] {
+            while (batch->next_ != batch->pending.end() && !batch->cancel) batch->decode_next(files, *store);
         });
 #else
         files_ = files;
@@ -65,8 +69,12 @@ public:
         if (!batch_) return;
         batch_->cancel = true;
 #ifndef PHOS_COOPERATIVE_LOAD
-        if (task_.valid()) task_.wait();
+        if (task_.valid()) {
+            task_.wait();
+            store_->pending_pixels = 0;
+        }
 #else
+        if (files_) store_->pending_pixels = 0;
         files_.reset();
 #endif
         images_.clear();
@@ -87,7 +95,7 @@ public:
             try {
 #ifdef PHOS_COOPERATIVE_LOAD
                 // 浏览器单线程环境每次轮询最多解码一张，期间仍可释放或取消。
-                batch_->decode_next(*files_);
+                batch_->decode_next(*files_, *store_);
                 if (batch_->next_ != batch_->pending.end()) return result();
                 files_.reset();
 #else
@@ -105,6 +113,7 @@ public:
                 images_.clear();
             }
             batch_->pending.clear();
+            store_->pending_pixels = 0;
         }
         return result();
     }

@@ -108,6 +108,7 @@ function update()
     local image=group:image("a.png")
     local other=G.image("a.png")
     assert(G.resources().decodes==2 and image.width==8 and G.resources().pixels==128)
+    assert(G.resources().pending_pixels==0 and G.resources().peak_pending_pixels==128)
     group:release()
     assert(G.resources().pixels==64)
     other:release()
@@ -119,11 +120,28 @@ function update()
     assert(not ready and not pcall(group.image,group,"a.png"))
     group:release()
     assert(G.resources().pixels==0)
-    phase=2
+    assert(G.resources().pending_pixels==0)
+    if phase==1 then
+      phase=3
+      local keep=G.image("large0.png")
+      group=G.preload({"large0.png","large1.png","large2.png","large3.png","large4.png"})
+      keep:release()
+    else
+      assert(err:find("group exceeds pixel budget",1,true) and n==3 and total==5,err)
+      assert(G.resources().peak_pending_pixels==2*960*540)
+      phase=2
+    end
   end
 end
 function draw() end
 """
+
+
+def images(path):
+    for name in ("a", "b"):
+        Image.new("RGBA", (8, 8), (40, 56, 73, 255)).save(path / (name + ".png"))
+    for i in range(5):
+        Image.new("RGBA", (960, 540), (i, 90, 21, 255)).save(path / f"large{i}.png")
 
 
 def exercise(root):
@@ -132,8 +150,7 @@ def exercise(root):
     (path / "manifest.lua").write_text(
         'return {id="nextgen",name="API",entry="main.lua",phos_api=16}', encoding="utf8")
     (path / "main.lua").write_text(SOURCE, encoding="utf8")
-    for name in ("a", "b"):
-        Image.new("RGBA", (8, 8), (40, 56, 73, 255)).save(path / (name + ".png"))
+    images(path)
     packed = root / "nextgen.phos"
     subprocess.run(["./phosphor.exe", "--pack", path, "--out", packed], check=True)
     for item in (path, packed):
@@ -143,7 +160,7 @@ def exercise(root):
             for _ in range(100):
                 host.step(4)
                 state = host.state()
-                assert state.get("debug"), state.get("error")
+                assert state.get("debug"), state.get("last_error")
                 if state["debug"]["phase"] == 2:
                     break
             else:

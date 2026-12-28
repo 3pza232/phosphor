@@ -351,7 +351,7 @@ function phos.gfx.image(path) end
 ---@return phos.TextMetrics
 function phos.gfx.measure_text(str, style) end
 
----@return {pixels:integer, limit:integer, cached:integer, hits:integer, misses:integer, decodes:integer, peak_pixels:integer, collections:integer, failures:integer, color_bytes:integer, depth_bytes:integer, snapshot_bytes:integer}
+---@return {pixels:integer, limit:integer, cached:integer, hits:integer, misses:integer, decodes:integer, peak_pixels:integer, pending_pixels:integer, peak_pending_pixels:integer, collections:integer, failures:integer, color_bytes:integer, depth_bytes:integer, snapshot_bytes:integer}
 function phos.gfx.resources() end
 
 ---@param atlas phos.Atlas

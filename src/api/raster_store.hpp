@@ -2,6 +2,7 @@
 
 #include "core/raster.hpp"
 
+#include <atomic>
 #include <memory>
 #include <functional>
 #include <stdexcept>
@@ -39,7 +40,10 @@ public:
     std::shared_ptr<const Raster> sheet(HostContext& host, const std::string& path);
     std::shared_ptr<const Raster> lookup(const std::string& path);
     std::shared_ptr<const Raster> publish(const std::string& path, std::unique_ptr<Raster> decoded);
-    static std::unique_ptr<Raster> read_png(const CartFiles& files, const std::string& path);
+    static std::unique_ptr<Raster> read_png(const CartFiles& files, const std::string& path,
+                                            size_t remaining = limit);
+    // 同时只有一组在解码。工作线程只发布计数，主线程在接收/取消后清零暂存量。
+    std::atomic<size_t> pending_pixels{0}, peak_pending_pixels{0};
     size_t pixels() const { return *used_; }
     size_t hits() const { return hits_; }
     size_t cached();
