@@ -12,10 +12,14 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         src, build = root / "package", root / "build"
+        for name in release.REPO_FILES:
+            (root / name).touch()
         for name in release.CONTENT_DIRS:
             parent = root if name == "docs" else src
             (parent / name).mkdir(parents=True)
             (parent / name / "sample").write_bytes(b"original")
+        readme = src / "README.md"
+        readme.write_text("[manual](docs/sample)", encoding="utf8")
 
         def sync():
             subprocess.run(
@@ -52,6 +56,22 @@ def main():
             files = dict(release.collect(build)).values()
             assert "carts/obsolete" not in files
             assert "devkit/phos.py" in files
+            assert "README.md" in files
+            # 即使仓库存在同名文档，解压后的读者也无法打开被排除的路径。
+            internal = root / "docs/engine/private.md"
+            internal.parent.mkdir()
+            internal.touch()
+            for url in ("docs/engine/private.md", "docs/start.md#missing"):
+                (root / "docs/start.md").write_text("# Start\n", encoding="utf8")
+                readme.write_text(f"[bad]({url})", encoding="utf8")
+                sync()
+                try:
+                    release.collect(build)
+                except release.PackageError as exc:
+                    assert url in str(exc)
+                else:
+                    raise AssertionError(f"未拦截失效链接 {url}")
+            readme.write_text("[manual](docs/start.md#start)", encoding="utf8")
             cart = src / "carts/demo"
             (cart / "resources").mkdir(parents=True)
             for name in ("manifest.lua", "main.lua", "resources/board.png"):

@@ -335,7 +335,7 @@ function phos.gfx.atlas(source, width, height) end
 ---@field image fun(self: phos.ImageGroup, path: string): phos.Image
 ---@field release fun(self: phos.ImageGroup)
 
----API 16。后台加载场景贴图，每个脚本同时最多一组待完成。
+---API 16。每个脚本同时最多一组待完成。桌面与 Android 后台解码，Web 每次 poll 最多同步解码一张。
 ---@param paths string[]
 ---@return phos.ImageGroup
 function phos.gfx.preload(paths) end

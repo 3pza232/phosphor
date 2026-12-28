@@ -34,12 +34,14 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from check_docs import check_links
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 
 #: 收集白名单：根文件 + 内容树 + 仓库根的法律/说明文件
 ROOT_FILES = ("phosphor-shell.exe",)
-REPO_FILES = ("LICENSE", "CHANGELOG.md", "README.md")
+REPO_FILES = ("LICENSE", "CHANGELOG.md")
 CONTENT_DIRS = ("carts", "theme", "devkit", "mods", "docs")
 DLL_GLOB = "*.dll"
 CART_PRIVATE = {"dev", ".git", ".gitignore", ".gitattributes", ".phosphor", ".mcp.json",
@@ -117,8 +119,14 @@ def collect(build: Path) -> list[tuple[Path, str]]:
         items.append((dll, dll.name))
     for name in REPO_FILES:
         source = REPO / name
-        if source.is_file():
-            items.append((source, name))
+        if not source.is_file():
+            raise PackageError(f"缺少发行文件 {name}")
+        items.append((source, name))
+    # 仓库 README 含开发工具与内部文档链接，离线运行包有自己的入口。
+    readme = REPO / "package/README.md"
+    if not readme.is_file():
+        raise PackageError("缺少 package/README.md")
+    items.append((readme, "README.md"))
     for name in CONTENT_DIRS:
         root = build / name
         if not root.is_dir():
@@ -149,6 +157,9 @@ def collect(build: Path) -> list[tuple[Path, str]]:
     if not client.is_file() or sha256_of(client) != sha256_of(HERE / "phos.py"):
         raise PackageError("devkit/phos.py 缺失或与控制客户端不同，请重新构建。")
     items.append((client, "devkit/phos.py"))
+    errors = check_links({name: path for path, name in items})
+    if errors:
+        raise PackageError("发行文档链接失效\n" + "\n".join(errors))
     return sorted(items, key=lambda item: item[1])
 
 

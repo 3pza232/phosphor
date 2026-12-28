@@ -10,7 +10,7 @@
 - 构建产物存在（`phosphor-shell.exe`、`phosphor_tests.exe` 均在指定构建目录中）。
 - `--version` 可读，且当前版本出现在 `CHANGELOG.md`。
 - 工作树干净（`--allow-dirty` 可跳过）。
-- 无头门禁、`--check-api`、`--check-packs --root package`、文本基线、像素基线。
+- 发行清单和离线文档链接、无头门禁、`--check-api`、`--check-packs --root package`、文本基线、像素基线。
 - 性能预算只报告（机器负载会影响绝对值，不作为发布门槛）。
 
 ## 构建矩阵（人工/CI）
@@ -20,11 +20,12 @@
 | Release（发行） | `cmake --preset release && cmake --build --preset release` | 产物在 `build/`，供本地运行，只构建运行目标 |
 | Dev（测试） | `cmake --preset dev` | Release，含单测 |
 | Sanity（容器断言） | `cmake --preset sanity` | Release + PHOSPHOR_SANITY：容器边界断言/栈保护，慢 |
-| 干净重建 | 用 `cmake --preset dev -B .cache/build/clean` 在新目录构建 | 验证内容同步（carts/docs/theme/devkit/mods） |
+| 内容同步 | `python tools/package_smoke.py` | 在临时目录检查同步保护、打包过滤、断链与替换失败 |
 | Debug（断言） | `cmake --preset debug && cmake --build --preset debug` | `.cache/build/debug/`：NDEBUG 关掉、assert 生效，跑一遍单测/门禁 |
 
 发布目录必须包含：`phosphor-shell.exe`、`carts/ theme/ devkit/ mods/ docs/`、`lib*.dll`（如有）；打包见下节。
-仓库根的 `LICENSE` / `CHANGELOG.md` / `README.md` 由 `tools/package_release.py` 一并放进发行 zip。
+发行包根目录的 `README.md` 取自 `package/README.md`，只链接随包文件。许可证和更新记录取自仓库根的 `LICENSE`、`CHANGELOG.md`。
+打包和发布检查都会按交付清单核对本地行内链接与标题锚点。仓库门禁另查源码文档链接、API 世代和模块依赖表。
 CI 和 release_check 默认使用无头门禁。本地在仓库根运行 `python tools/release_check.py --gui` 可同时检查窗口与 Editor。结果和各阶段日志位于 `build/tests-out/release/`，提交号及工作树在检查前后都要一致。
 
 ## 版本与交付
@@ -63,7 +64,7 @@ CI 和 release_check 默认使用无头门禁。本地在仓库根运行 `python
 
 ## 当前已知限制（发布说明需保留）
 
-- 音频无 CI 设备/单测；流式采样、渲染三路径收口（FrameComposer）未完成。
-- 像素 golden 非门禁（跨机字体差异）；JSON 解析保留宽松容错。
+- 音频混音有单元测试，CI 不验证真实音频设备。流式采样及多条渲染路径的统一仍需推进。
+- 像素基线在 CI 只报告差异，在本地 `release_check.py` 中会阻止发布。JSON 解析保留宽松容错。
 - towerdef 4096 字节/值上限在极后期可能逼近；`mods/towerdef-build-pause` 仍为整文件 fork。
 - 设置模板/存档列表在极小屏或大量存档时需要滚动（后续）。

@@ -34,7 +34,7 @@ API 15 的精灵变换归 `core/raster`，文字度量和绘制归 `core/pixel_t
 ├───────────────────────────────────────────────────────────────────────┤
 │ api      Lua 桥：Host API（卡带与主机插件的唯一入口）                 │
 ├───────────────────────────────────────────────────────────────────────┤
-│ cart · pack · agent    同层；互不依赖（见第 4 条）                    │
+│ cart · pack · agent    同层，直接依赖见下表                           │
 ├───────────────────────────────────────────────────────────────────────┤
 │ ui       界面组件：布局 / 控件 / 焦点 / 主题（shell 与 api 共用）     │
 ├───────────────────────────────────────────────────────────────────────┤
@@ -93,7 +93,9 @@ API 15 的精灵变换归 `core/raster`，文字度量和绘制归 `core/pixel_t
 | engine | core、api、cart、net、render、ui |
 | player | core、engine、platform、render |
 | devkit | api、cart、core、pack、ui |
-| app、程序入口 | 全部 |
+| cli | agent、core、devkit、platform |
+| web、android | core、engine |
+| app、main.cpp | 全部 |
 
 Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 platform/window.cpp。
 卡带脚本装配和 Lua 注册仍存在 cart 与 api 的双向依赖，替换脚本运行时时需同时调整两者。
@@ -132,12 +134,12 @@ Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 plat
 | `pack/ContentLibrary` | 内容包"有什么、选中哪个"（皮肤/色板/开机动画/音效），含扫描、按 id 定位、由主题解析色板 | 纯数据 + 扫描；App 只负责把选中项**应用**出去（要动渲染/音频） |
 | `App::CartTiming` | 卡带逐帧耗时（update / draw / 峰值 / 图层合成） | 纯数据；换卡 / 拔卡一次 `reset()` |
 | `Display` | 屏幕、合成底图和顶层装饰 | 只保存字符网格 |
-| `App::AgentSession` | agent 控制通道的**会话语义**（单步推进 / 待回包的请求 / 注入按键的定时释放） | 纯数据；与通道的 I/O（`ControlChannel`）分开 |
+| `AgentSession` | agent 控制通道的**会话语义**（单步推进 / 待回包的请求 / 注入按键的定时释放） | 纯数据；与通道的 I/O（`ControlChannel`）分开 |
 | `SoundState` | 事件音优先级/播放、采样解码缓存、音量应用 | sound_index/config 持久化仍归 ContentLibrary/App；不依赖 HostContext |
 | `TapeGlue` | 磁带码视图与存档交互胶水：save_of/open/import/apply_save_dir | 界面状态机/绘制仍在 shell/tape_view；--save-dir 覆盖只赋值 |
 | `BootSequence` | 开机已过时间/目标时长/完成判定（start 内 0.5s 下限） | 脚本装载/回退、模式切换、Esc 跳过仍归 App |
 | `DisplayState` | 三块显示面（screen/base/chrome）与 CRT 当前参数；resize/reset_chrome/apply_crt 纯状态部分 | present/Renderer/窗口尺寸仍由 App 调用；不依赖 render 类型 |
-| `AgentController` | agent 命令语义与状态：21 分支分发、40+ 字段状态快照、单步/取消/frame.read 会话胶水、观察 JSON | 协议 I/O 在 `agent/ControlChannel`；App 只构造 AgentServices 回调并采集 AgentState；DebugConsole 生命周期仍归 App |
+| `AgentController` | agent 命令语义与状态：命令分发、状态快照、单步/取消/frame.read 会话胶水、观察 JSON | 协议 I/O 在 `agent/ControlChannel`；App 只构造 AgentServices 回调并采集 AgentState；DebugConsole 生命周期仍归 App |
 | `ShelfPlayback` | 卡带架脚本和独立时钟 | 独立的 HostContext 同步显示参数，脚本失败时局部复位 |
 | `FontState` | 字体方案状态与加载：方案表/名字列表/当前字体链/声明字号与 min-max；`scan/load_chain/effective_px/clamp_px` | 只注入字体目录与配置值，不碰 Renderer/Window；字号=窗口尺寸仍归 App |
 | `HostCartBinding` | 持有游戏卡带，开机脚本由 App 持有 | 替换和销毁时先调用 HostContext::reset_script，再清理通知与音频标志 |
@@ -365,8 +367,8 @@ miniaudio 封装：软件混音（波形 / 包络 / 扫频 / 噪声）、采样�
 ```
 phosphor/
 ├── CMakeLists.txt
-├── CMakePresets.json      # 构建 preset（dev / release，见 README 的构建一节）
-├── .github/               # CI：Windows(MinGW) + Linux 构建与全部门禁
+├── CMakePresets.json      # 构建预设，参见 release.md
+├── .github/               # CI 在 Windows MinGW64 上构建并运行无头回归
 ├── .gitignore             # 忽略构建产物与运行期生成物
 ├── docs/                  # 文档：根级 = 发行文档（玩家 / 卡带作者 / API 参考）；
 │                          #        engine/ = 引擎实现文档（你正在读的这些，不随发行包）
@@ -374,25 +376,26 @@ phosphor/
 ├── src/                   # 主机源码
 │   ├── main.cpp
 │   ├── app/               # 组装层：App 生命周期 / 主循环 / 各子系统接线（唯一知道全层）
-│   ├── agent/  api/  cart/  core/  devkit/  net/  pack/  platform/  render/  shell/  ui/
+│   ├── engine/  core/  api/  cart/  ui/  net/  platform/  render/
+│   ├── shell/  agent/  pack/  devkit/  cli/
+│   └── player/  web/  android/
 ├── package/               # 程序包内容源（构建时同步到运行目录）
-│   ├── carts/             # 12 张出厂卡带（ballbattle / beyond-horizon / bricks / chomp / crawl /
-│   │                      #   life / runner / snake / tetris / towerdef / worms / xiangqi）
+│   ├── carts/             # 每张出厂卡带一个目录，具体清单见各子目录的 manifest.lua
 │   ├── theme/             # 出厂内容包：skin / cabinet / boot / shelf / palette / sound / font，另有 icon 窗口图标
 │   ├── devkit/            # 模板卡带 / phos.lua 注解 / 说明
 │   └── mods/  saves/      # 覆盖层与存档目录（各带 README 引导）
-├── tools/                 # 主机侧验证与演示脚本（Python）
+├── tools/                 # Editor、SDK、MCP、导出工具与验证脚本（Python）
 └── build/                 # 构建输出（同时就是可直接运行的程序包目录）
 ```
 
 ## 三之二、构建目录（`build/`）里有什么
 
 `build/` 同时承担两个角色：CMake 的输出目录 + 可直接运行的**程序包目录**。
-看到"里面东西很杂"是正常的，分四类看就清楚了：
+按来源和是否可重建区分以下五类文件。
 
 | 类别 | 内容 | 能不能删 |
 |------|------|----------|
-| CMake 产物 | `CMakeCache.txt`、`CMakeFiles/`、`Makefile`、`cmake_install.cmake`、`compile_commands.json`、`lib*.a`、`phosphor-shell.exe` | 删了要重新构建 |
+| CMake 产物 | `CMakeCache.txt`、`CMakeFiles/`、`build.ninja`、`cmake_install.cmake`、`compile_commands.json`、`lib*.a`、`phosphor-shell.exe` | 删了要重新构建 |
 | 构建时同步 | `carts/`、`devkit/`、`theme/`、`mods/`、`saves/README.txt`、`docs/` —— 每次构建从 `package/` 与 `docs/` 同步而来（逐文件，规则见 `tools/sync_package.cmake`） | 可删，下次构建自动回来 |
 | 运行期生成 | `config.json`（机台设置）、`saves/*.sav`（你的存档） | **保留**（删除会丢失设置与纪录） |
 | 测试输出 | `tests-out/<专项>/` | 退出测试后可用 `tools/clean.py` 清除 |
@@ -406,7 +409,7 @@ phosphor/
 
 ## 四、程序包（分发形态）结构
 
-构建产物的目录形态。**除 exe 与 dll 外的一切都是用户可触碰的**：
+下图包含解压后的目录和首次使用时生成的文件。完整交付清单见 ZIP 根目录的 `MANIFEST.txt`。
 
 ```
 PHOSPHOR/
@@ -424,9 +427,9 @@ PHOSPHOR/
 ├── carts/                 # 卡带存放处（卡带架扫描这里）
 ├── devkit/                # 模板卡带 / phos.lua 注解（创作卡带用）
 ├── mods/                  # 覆盖层 Mod
-├── saves/                 # 存档
+├── saves/                 # 运行时生成，ZIP 不含个人存档
 ├── docs/                  # 使用文档（API 参考等）
-└── config.json            # 机台配置（激活的主题选择、屏幕参数等）
+└── config.json            # 运行时写入的机台配置
 ```
 
 外观包由 `src/pack/` 扫描；机壳、启动动画和卡带架分别由 `src/app/` 下的
@@ -436,8 +439,8 @@ PHOSPHOR/
 
 ## 五、构建约定
 
-- CMake ≥ 3.28，编译器无关；主力工具链为 **GCC 13+ (MinGW-w64)**，
-  代码禁止任何编译器私有扩展（如 `__declspec`），保持 GCC/Clang/MSVC 皆可构建
+- CMake ≥ 3.28。桌面目标使用 Windows MinGW-w64 和预编译 GLFW。CI 只验证该组合。
+  嵌入、Web 与 Android 的目标在桌面依赖装配前返回，各自的构建条件见目录首页
 - C++17 标准锁定（`CXX_STANDARD_REQUIRED`）
 - 开启 `CMAKE_EXPORT_COMPILE_COMMANDS`，供 clangd 提供 IDE 智能
 - 第三方依赖一律从 `extern/` 引用（GLFW 使用 `lib-mingw-w64` 预编译库），不使用系统级安装

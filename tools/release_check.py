@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from package_release import source_version
+from package_release import PackageError, collect, source_version
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -78,6 +78,13 @@ def main() -> int:
     before = revision()
     if not args.allow_dirty:
         step("工作树干净", bool(before) and clean(), before)
+
+    try:
+        entries = collect(build)
+    except (PackageError, OSError, ValueError) as exc:
+        step("发行清单与离线文档链接", False, str(exc))
+    else:
+        step("发行清单与离线文档链接", True, f"{len(entries)} 个文件")
 
     out = build / "tests-out/release"
     out.mkdir(parents=True, exist_ok=True)

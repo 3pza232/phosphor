@@ -15,9 +15,9 @@
 | 绘制模型（格 / 半格 / 叠加 / 底色） | [drawing.md](drawing.md) |
 | 图层系统（合成、排序、按层读） | [layers.md](layers.md) |
 | 联机实现（传输、发现、线程模型） | [networking.md](networking.md) |
-| 现状体检（优势、缺陷、文档漂移） | [audit.md](audit.md) |
-| 演进路线（阶段、UI 框架规格、验收） | [roadmap.md](roadmap.md) |
-| 阶段验收清单（命令与基线、剩余项） | [acceptance.md](acceptance.md) |
+| 历史体检记录 | [audit.md](audit.md) |
+| 历史演进路线（阶段、UI 框架规格、验收） | [roadmap.md](roadmap.md) |
+| 历史验收清单（M0–M5） | [acceptance.md](acceptance.md) |
 | 发布检查（自动/人工/构建矩阵/限制） | [release.md](release.md) |
 
 面向玩家 / 卡带作者 / 内容包作者的**发行文档**在上一层 [`../`](../README.md)——那一份才是
@@ -30,4 +30,4 @@
 | [`../`](../README.md) 的根级文档 | 玩家 / 卡带作者 / 内容包作者 / agent | **是**（构建同步到发行目录的 `docs/`） |
 | `engine/`（本目录） | 引擎开发者 | **否**（只在开发仓库里） |
 
-所以一份发行包是自洽的：只有"怎么用、怎么写"，没有半句引擎源码相关的东西。
+发行包根目录使用 `package/README.md`。开发指南同时收录源码仓库与独立 SDK 步骤，发行用户从「发行包开发」进入。

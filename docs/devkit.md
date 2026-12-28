@@ -119,7 +119,7 @@ python tools/package_editor.py
 
 观察器每两秒在后台读取登记目录的元数据，两次稳定后记录变更。纯暂存或提交的状态可能延后约 12 秒刷新。SDK 的操作记录来自 `.phosphor/events.jsonl`。记录无法区分人工和 Agent 的写入，也无法看到任意终端命令或对话。观察器不写项目或 Git 索引，不自动构建、运行游戏或发送输入。可随时暂停观察或关闭 Editor。
 
-只在信任的项目上执行试玩和导出。临时副本限制为 128 MiB，单文件不超过 64 MiB。实际预览会消耗 CPU 和内存，做性能对比时请关闭额外任务。
+只在信任的项目上执行试玩和导出。临时副本限制为 128 MiB，单文件不超过 64 MiB。工作区每个项目最多扫描 12000 个目录条目，Git 已提交副本最多收集 4096 个文件。实际预览会消耗 CPU 和内存，做性能对比时请关闭额外任务。
 
 ### 地图编辑
 
@@ -141,7 +141,7 @@ local walls = phos.collision.grid(rows, "#")
 
 ## 导出独立游戏
 
-在 Editor 中打开项目，选择「当前工作区」或「Git 已提交」，点击「导出游戏」。Windows 可选单个 EXE 或游戏 ZIP。「Web 网页」的「导出格式」可选普通单 HTML、Google Ads ZIP 或 AppLovin HTML。「Android」生成双架构调试 APK。Web 和 Android 需先准备各自的运行库，见[构建与验收](engine/export-targets.md)。
+在 Editor 中打开项目，选择「当前工作区」或「Git 已提交」，点击「导出游戏」。Windows 可选单个 EXE 或游戏 ZIP。「Web 网页」的「导出格式」可选普通单 HTML、Google Ads ZIP 或 AppLovin HTML。「Android」生成双架构调试 APK。Web 和 Android 需先准备各自的运行库，构建与验收步骤见源码仓库的 `docs/engine/export-targets.md`。
 
 ### Windows x64
 
@@ -504,7 +504,7 @@ API 11 的余晖中继站用 `./phosphor-shell.exe --cart devkit/examples/relay`
 
 之后 `phos.ui.` 一敲就有补全与参数提示。注解文件与
 [api-reference.md](api-reference.md) 是同一份规范的两个面向：前者给编辑器，后者给人，
-**改 API 时两者同步更新**（`--check-api` 可核对）。
+**改 API 时两者同步更新**。`--check-api` 只读取 Lua 注解，不读取本手册或 API 参考。
 
 ## 自动化与 agent
 
@@ -582,7 +582,7 @@ PNG 用于"给人看"与像素级回归。
 
 ## 保持注解不漂移
 
-`devkit/phos.lua` 与实装会各自过时，一条命令就能查出漂移：
+从主机运行目录执行以下命令，检查 `devkit/phos.lua` 的公开名称。
 
 ```bash
 phosphor-shell --check-api          # 比对 devkit/phos.lua（退出码 2 = 有出入）
@@ -597,7 +597,7 @@ phosphor-shell --check-api --json
 | 注解但未实装 | 文档注解了实现里没有的 API |
 | 注解了不存在的字段 | `---@field` 注解的字段实现里没有 |
 
-**改了 API 后运行 `--check-api`**，用于核对注解与实现是否漂移。
+字段核对限于与同名公开表配对的类。对象方法、参数、返回类型、默认值和调用行为需通过示例和专项测试另行验证。
 
 ## 常见问题排查
 
