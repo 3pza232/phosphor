@@ -40,6 +40,8 @@ def listing(parent, width, select):
 class ExportPanel:
     """编辑器和提交快照共用格式与参数表单，卡带来源由窗口决定。"""
     snapshot_runtime = None
+    WEB_FORMATS = {"普通网页 · 单 HTML": "web", "Google Ads · Playable ZIP": "google",
+                   "AppLovin · Playable HTML": "applovin"}
 
     def make_export(self, parent):
         self.title, self.icon = tk.StringVar(), tk.StringVar()
@@ -52,7 +54,7 @@ class ExportPanel:
         for i, (target, name, desc, symbol) in enumerate((
                 ("exe", "单个 EXE", "Windows  ·  x64", "\ue770"),
                 ("zip", "游戏 ZIP", "Windows  ·  x64", "\ue8b7"),
-                ("html", "Web 网页", "离线单 HTML", "\ue774"),
+                ("html", "Web 网页", "HTML  ·  试玩广告", "\ue774"),
                 ("apk", "Android", "调试 APK  ·  64 位", "\ue8ea"))):
             formats.columnconfigure(i, weight=1, uniform="formats")
             tile = tk.Frame(formats, padx=10, pady=12, highlightthickness=1, takefocus=1)
@@ -96,8 +98,18 @@ class ExportPanel:
         ttk.Checkbutton(form, text="全屏启动", variable=self.full).grid(row=5, column=1, sticky="w", pady=8)
         icon_fields = form.grid_slaves(row=3)
         windows = form.grid_slaves(row=4) + form.grid_slaves(row=5)
+        self.web_format = tk.StringVar(value=next(iter(self.WEB_FORMATS)))
+        self.store_url = tk.StringVar()
+        web_fields = (ttk.Label(form, text="导出格式", style="Dim.TLabel"),
+                      ttk.Combobox(form, textvariable=self.web_format, values=list(self.WEB_FORMATS),
+                                   state="readonly"))
+        store_fields = (ttk.Label(form, text="商店链接", style="Dim.TLabel"),
+                        ttk.Entry(form, textvariable=self.store_url))
+        for row, (caption, field) in enumerate((web_fields, store_fields), 3):
+            caption.grid(row=row, column=0, sticky="w", padx=(0,18))
+            field.grid(row=row, column=1, columnspan=2, sticky="ew", pady=6)
         web = ttk.Frame(form)
-        web.grid(row=4, column=1, columnspan=2, rowspan=2, sticky="ew", pady=12)
+        web.grid(row=5, column=1, columnspan=2, sticky="ew", pady=6)
         ttk.Checkbutton(web, text="保留完整中文字体，适合动态文本", variable=self.full_font).pack(anchor="w")
         hint = tk.StringVar()
         ttk.Label(web, textvariable=hint,
@@ -120,30 +132,45 @@ class ExportPanel:
                 widget.grid_remove() if target == "html" else widget.grid()
             for widget in windows:
                 widget.grid_remove() if portable else widget.grid()
-            hint.set("Android 8+   /   ARM64 与 x86_64   /   本地调试签名，限试玩" if target == "apk"
-                     else "640 × 360   /   键盘、鼠标与触屏   /   不支持联机")
+            kind = self.WEB_FORMATS[self.web_format.get()] if target == "html" else target
+            for widget in web_fields:
+                widget.grid() if target == "html" else widget.grid_remove()
+            for widget in store_fields:
+                widget.grid() if kind == "applovin" else widget.grid_remove()
+            hint.set({
+                "apk": "Android 8+   /   ARM64 与 x86_64   /   本地调试签名，限试玩",
+                "web": "640 × 360   /   键盘、鼠标与触屏   /   不支持联机",
+                "google": "ZIP ≤ 5 MB   /   点按开始   /   安装按钮由 Google Ads 提供",
+                "applovin": "HTML ≤ 5 MB   /   填写 Google Play 或 App Store 商品链接",
+            }.get(kind, ""))
             web.grid() if portable else web.grid_remove()
         self.target.trace_add("write", update)
+        self.web_format.trace_add("write", update)
         update()
 
     def export(self):
         if not self.ready():
             return
         target = self.target.get()
-        suffix = "." + target
-        tag = {"html":"-web", "apk":"-debug"}.get(target, "-win64")
+        kind = self.WEB_FORMATS[self.web_format.get()] if target == "html" else target
+        suffix = ".zip" if kind == "google" else "." + target
+        tag = "-" + kind if target == "html" else "-debug" if target == "apk" else "-win64"
         OUT.mkdir(parents=True, exist_ok=True)
         name = filedialog.asksaveasfilename(parent=self.root, initialdir=OUT, initialfile=self.project.name+tag+suffix,
                     defaultextension=suffix, filetypes=[("游戏", "*"+suffix)], confirmoverwrite=True)
         if name:
             path = self.project
             replace = Path(name).exists()
+            sizes = {}
             opts = dict(title=self.title.get().strip(), lang=self.lang.get())
             if target in ("html", "apk"):
                 exporter = export_android if target == "apk" else export_web
                 opts.update(full_font=self.full_font.get())
                 if target == "apk":
                     opts.update(icon=self.icon.get() or None)
+                else:
+                    opts.update(target=kind, sizes=sizes,
+                                store_url=self.store_url.get().strip() if kind == "applovin" else "")
             else:
                 exporter = export_game
                 opts.update(single=target=="exe", icon=self.icon.get() or None,
@@ -157,8 +184,16 @@ class ExportPanel:
                     self.message.set("观察模式请从源码目录外选择图标")
                     return
                 opts["runtime"] = self.snapshot_runtime
-            self.run("检查并导出 " + path.name, lambda: exporter(path, name, replace, **opts),
-                     lambda out: self.message.set(f"已导出    {out.stat().st_size/1024**2:.2f} MiB    {out}"))
+            def finished(out):
+                result = f"已导出    {out.stat().st_size/1024**2:.2f} MiB    "
+                if sizes:
+                    result += (f"{out.name}    /    HTML 内嵌卡带 {sizes['cart']/1024:.0f} KiB"
+                               f"   ·   字体 {(sizes['font']+sizes['cjk'])/1024:.0f} KiB"
+                               f"   ·   Wasm {sizes['wasm']/1024:.0f} KiB")
+                else:
+                    result += str(out)
+                self.message.set(result)
+            self.run("检查并导出 " + path.name, lambda: exporter(path, name, replace, **opts), finished)
 
     def run(self, label, task, done):
         if self.job:

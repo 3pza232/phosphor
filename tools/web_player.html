@@ -1,5 +1,7 @@
 <!doctype html>
 <html lang="zh">
+<head>
+<!--ORIENTATION-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PHOSPHOR</title>
@@ -46,10 +48,17 @@ nav{display:none;justify-content:space-between;margin-top:20px}
   nav button{pointer-events:auto;opacity:.82}.pad button{width:clamp(35px,4.5vw,55px)}
   .center{position:absolute;bottom:max(3px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex}
 }
+#begin{position:absolute;inset:0;width:100%;background:#060d1c52;display:grid;place-items:center}
+#begin span,#store{background:#6df1c3;color:#071421;padding:10px 16px;border-radius:8px}
+#begin span{font-size:18px;padding:14px 32px;box-shadow:0 4px #155949}
+#begin[hidden]{display:none}
+@media(max-width:520px){header button,#store{padding:0 8px;font-size:12px}}
 </style>
+</head>
+<body>
 <main>
-  <header><b>PHOSPHOR</b><strong></strong><button id="sound" hidden>♪</button><button id="pause" disabled>Ⅱ</button></header>
-  <section><canvas width="640" height="360"></canvas><output>PHOSPHOR ···</output></section>
+  <header><b>PHOSPHOR</b><strong></strong><button id="sound" hidden>♪</button><button id="pause" disabled>Ⅱ</button><button id="store" hidden></button></header>
+  <section><canvas width="640" height="360"></canvas><output>PHOSPHOR ···</output><button id="begin" hidden><span></span></button></section>
   <nav>
     <div class="pad"><button data-key="up">↑</button><button data-key="left">←</button><button data-key="right">→</button><button data-key="down">↓</button></div>
     <div class="center"><button data-key="select">SELECT</button><button data-key="start">START</button></div>
@@ -86,6 +95,7 @@ function fail(error) {
   console.error(error);
 }
 
+// BEGIN STORAGE
 // SaveStore 每次提交都以临时文件替换存档，inode 变化时才写入浏览器存储。
 function saves(fs) {
   const slots = new Map();
@@ -126,12 +136,54 @@ function saves(fs) {
   return () => persistent;
 }
 
+// END STORAGE
 async function play() {
+  const ad = payload.target !== 'web';
+  let viewable = true;
+  let visibilityChanged = () => {};
+  // BEGIN MRAID
+  const bridge = window.mraid;
+  if (bridge && bridge.getState() === 'loading') {
+    await new Promise(resolve => bridge.addEventListener('ready',resolve));
+  }
+  viewable = !bridge || bridge.isViewable();
+  if (bridge) {
+    bridge.addEventListener('viewableChange',value => {
+      viewable = value;
+      visibilityChanged();
+    });
+    bridge.addEventListener('stateChange',state => {
+      viewable = state !== 'hidden' && bridge.isViewable();
+      visibilityChanged();
+    });
+  }
+  // END MRAID
+  if (ad) {
+    const poster = new Image();
+    poster.src = 'data:image/png;base64,'+payload.poster;
+    await poster.decode();
+    context.drawImage(poster,0,0);
+    $('strong').textContent = payload.title || payload.id;
+  }
   const M = await PhosEngine({wasmBinary:await inflate('wasm')});
   M.FS.mkdir('/saves');
   for (const [path,key] of [['/game.phos','cart'],['/font.ttf','font'],['/font-cn.otf','cjk']])
     M.FS.writeFile(path,await inflate(key),{canOwn:true});
   const persistent = saves(M.FS);
+  if (ad) {
+    const begin = $('#begin');
+    $('#begin span').textContent = english ? '▶  Play' : '▶  点按试玩';
+    statusBox.hidden = true;
+    begin.hidden = false;
+    await new Promise(resolve => {
+      begin.onclick = () => {
+        if (!viewable || document.hidden) return;
+        begin.hidden = true;
+        begin.onclick = null;
+        resolve();
+      };
+    });
+  }
   const audio = !!(window.AudioContext || window.webkitAudioContext);
   if (!M.ccall('phos_load','number',['string','number'],[payload.lang,+audio]))
     throw Error(M.UTF8ToString(M._phos_error()));
@@ -166,7 +218,7 @@ async function play() {
   function sync() {
     if (failed) return;
     const wasSuspended = suspended;
-    suspended = paused || document.hidden || !document.hasFocus();
+    suspended = paused || document.hidden || !viewable || (!ad && !document.hasFocus());
     for (const id of held.keys()) release(id);
     M._phos_pause(+suspended);
     if (wasSuspended && !suspended) schedule();
@@ -175,6 +227,17 @@ async function play() {
     statusBox.textContent = english ? 'Paused' : '已暂停';
     pauseBtn.textContent = paused ? (english?'Resume':'继续') : (english?'Pause':'暂停');
   }
+  // BEGIN MRAID
+  visibilityChanged = sync;
+  if (bridge) {
+    const store = $('#store');
+    store.textContent = english ? 'Install' : '下载';
+    store.hidden = false;
+    store.onclick = () => {
+      if (viewable && !document.hidden && !failed) bridge.open(payload.store);
+    };
+  }
+  // END MRAID
   pauseBtn.disabled = false;
   pauseBtn.onclick = () => { paused = !paused; pauseBtn.blur(); sync(); };
   window.addEventListener('blur',sync);
@@ -248,4 +311,5 @@ async function play() {
 }
 play().catch(fail);
 </script>
+</body>
 </html>

@@ -105,7 +105,20 @@ def verify(tmp):
              patch("studio.export_web", return_value=out) as exporter:
             app.export()
             wait(app)
-            exporter.assert_called_once_with(path, str(web), False, title="Map Lab", lang="zh", full_font=True)
+            exporter.assert_called_once_with(path, str(web), False, title="Map Lab", lang="zh", full_font=True,
+                                             target="web", sizes={}, store_url="")
+        link = "https://apps.apple.com/us/app/test/id123456789"
+        app.store_url.set(link)
+        for label, kind in app.WEB_FORMATS.items():
+            app.web_format.set(label)
+            ext = ".zip" if kind == "google" else ".html"
+            with patch("tkinter.filedialog.asksaveasfilename", return_value=str(web.with_suffix(ext))) as dialog, \
+                 patch("studio.export_web", return_value=out) as exporter:
+                app.export()
+                wait(app)
+                assert dialog.call_args.kwargs["defaultextension"] == ext
+                assert exporter.call_args.kwargs["target"] == kind
+                assert exporter.call_args.kwargs["store_url"] == (link if kind == "applovin" else "")
         app.target.set("apk")
         apk = tmp / "map.apk"
         with patch("tkinter.filedialog.asksaveasfilename", return_value=str(apk)), \

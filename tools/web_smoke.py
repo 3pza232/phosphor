@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import zipfile
+from unittest.mock import patch
 import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -127,6 +129,75 @@ def bumble(page, file):
     assert page.evaluate("phosphor.observe().graphics.decodes") == decodes
 
 
+def playable(browser, folder):
+    # 商店地址只进入拦截了 open 的测试桥，不实际访问或上传。
+    url = "https://play.google.com/store/apps/details?id=org.phosphor.test"
+    for invalid in ("", "http://apps.apple.com/app/id123", "https://play.google.com/store"):
+        try:
+            export_web(BANKSHOT, folder / "invalid.html", target="applovin", store_url=invalid)
+            raise AssertionError("expected invalid link to fail")
+        except ValueError as err:
+            assert "商品链接" in str(err)
+    sizes = {}
+    applovin = export_web(BANKSHOT, folder / "trial.html", target="applovin", store_url=url, sizes=sizes)
+    assert sum(sizes[k] for k in ("wasm", "cart", "font", "cjk", "poster", "player")) == sizes["html"]
+    assert "localStorage" not in applovin.read_text(encoding="utf8")
+    google = export_web(BANKSHOT, OUT / "bankshot-google.zip", True, target="google")
+    assert google.stat().st_size < 5_000_000 and sizes["output"] < 5_000_000
+    with zipfile.ZipFile(google) as bundle:
+        assert bundle.namelist() == ["index.html"]
+        doc = bundle.read("index.html")
+        assert b"mraid" not in doc and b"localStorage" not in doc
+        assert b'<meta name="ad.orientation" content="portrait,landscape">' in doc
+        google_page = folder / "index.html"
+        google_page.write_bytes(doc)
+    with patch("export_web.AD_LIMIT", 10):
+        try:
+            export_web(BANKSHOT, applovin, True, target="applovin", store_url=url)
+            raise AssertionError("expected oversized playable to fail")
+        except ValueError as err:
+            assert "超过" in str(err)
+    assert applovin.stat().st_size == sizes["output"]
+    for platform, file in (("google", google_page), ("applovin", applovin)):
+        page = browser.new_page(offline=True, is_mobile=True, has_touch=True, viewport=dict(width=375,height=720))
+        issues = []
+        page.on("pageerror", lambda err: issues.append(str(err)))
+        page.on("request", lambda req: issues.append(req.url) if req.url != file.as_uri() else None)
+        if platform == "applovin":
+            page.add_init_script("""const events={};
+                window.clicks=[]; window.state='loading';
+                window.mraid={getState:()=>state, isViewable:()=>state==='default',
+                  open:url=>clicks.push(url), addEventListener:(k,cb)=>events[k]=cb};
+                window.ready=()=>{ state='default'; events.ready(); };
+                window.show=v=>events.viewableChange(v);""")
+        page.goto(file.as_uri())
+        if platform == "applovin":
+            assert not page.locator("#begin").is_visible()
+            page.evaluate("ready()")
+        page.locator("#begin").wait_for(timeout=8000)
+        assert not page.evaluate("!!window.phosphor") and not page.locator("#store").is_visible()
+        page.screenshot(path=OUT / (platform + "-intro.png"))
+        page.locator("#begin").tap()
+        page.wait_for_function("window.phosphor?.stats().frame>0", timeout=5000)
+        assert not page.evaluate("phosphor.stats().persistent")
+        page.locator('[data-key="right"]').tap()
+        page.wait_for_function("phosphor.observe().selected===2")
+        if platform == "applovin":
+            assert page.evaluate("clicks.length") == 0
+            frame = page.evaluate("() => {show(false);return phosphor.stats().frame}")
+            page.wait_for_timeout(150)
+            assert page.evaluate("phosphor.stats().frame") == frame
+            page.evaluate("show(true)")
+            page.wait_for_function("n => phosphor.stats().frame>n", arg=frame)
+            page.locator("#store").tap()
+            assert page.evaluate("clicks") == [url]
+        else:
+            assert not page.locator("#store").is_visible()
+        page.close()
+        assert not issues, issues
+    return dict(google_zip=google.stat().st_size, applovin_html=sizes["output"])
+
+
 def run(channel):
     OUT.mkdir(parents=True, exist_ok=True)
     file = export_web(BANKSHOT, OUT / "bankshot.html", True)
@@ -141,6 +212,7 @@ def run(channel):
             pass
         browser = p.chromium.launch(channel=channel)
         try:
+            report["playable"] = playable(browser, Path(scratch))
             for mobile in (False, True):
                 page = browser.new_page(viewport=dict(width=390, height=844) if mobile else dict(width=1120, height=780),
                                         is_mobile=mobile, has_touch=mobile, offline=True)
