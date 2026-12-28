@@ -41,7 +41,7 @@ from editor_ui import (
     plot_timings,
     theme,
 )
-from project_sdk import create_project, project_root, call
+from project_sdk import create_project, project_root, call, required_version
 
 OUT = BUILD / "tests-out"
 RUNTIME = Path(sys._MEIPASS) / "runtime" if getattr(sys, "frozen", False) else BUILD
@@ -303,11 +303,20 @@ class Editor:
         self.expand_btn.configure(text="\ue73f" if self.large else "\ue740")
 
     def copy_mcp(self):
+        try:
+            version = required_version(self.project)
+            sdk = Path(os.environ.get("PHOSPHOR_SDK") or ROOT)
+            if version and not os.environ.get("PHOSPHOR_SDK") and os.environ.get("PHOSPHOR_SDKS"):
+                sdk = Path(os.environ["PHOSPHOR_SDKS"]) / version
+            entry = (sdk / "tools/project_sdk.py").resolve(strict=True)
+        except (ValueError, OSError) as error:
+            self.status.set(f"请检查项目 SDK 配置    {error}")
+            return
         config = {
             "mcpServers": {
                 "phosphor": {
                     "command": "python",
-                    "args": [str(ROOT / "tools/project_sdk.py"), "--project", str(self.project), "mcp"],
+                    "args": [str(entry), "--project", str(self.project), "mcp"],
                 }
             }
         }

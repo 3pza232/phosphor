@@ -63,7 +63,7 @@ def contents(work):
 def verify_install(root, mcp):
     """从解压结果在另一个目录建项目，移走原 SDK 后用环境变量重新定位。"""
     env = dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
-    for key in ("PHOSPHOR_SDK", "PYTHONPATH", "PYTHONHOME"):
+    for key in ("PHOSPHOR_SDK", "PHOSPHOR_SDKS", "PYTHONPATH", "PYTHONHOME"):
         env.pop(key, None)
 
     def run(cwd, *args):
@@ -91,11 +91,18 @@ def verify_install(root, mcp):
     info = Path(run(project, entry, "info"))
     if info != sdk / "build/devkit/phos.lua" or not info.is_file():
         raise ValueError("未读取到解压后的 SDK 注解")
-    moved = root / "共享 SDK"
+    versions = root / "共享 SDK"
+    versions.mkdir()
+    moved = versions / source_version()
     sdk.rename(moved)
     env["PHOSPHOR_SDK"] = str(moved)
     if not json.loads(run(project, entry, "check"))["ok"]:
         raise ValueError("模板检查失败")
+    del env["PHOSPHOR_SDK"]
+    env["PHOSPHOR_SDKS"] = str(versions)
+    (project / "dev/sdk.version").write_text(source_version(), encoding="utf8")
+    if Path(run(project, entry, "info")) != moved / "build/devkit/phos.lua":
+        raise ValueError("项目未按指定版本选取 SDK")
     trace = json.loads(run(project, entry, "test"))
     if not trace["ok"] or not trace["checks"] or not Path(trace["steps"][0]["screenshot"]).is_file():
         raise ValueError("独立 SDK 验收失败")

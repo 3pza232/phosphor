@@ -49,6 +49,12 @@ python dev/phos.py pack
 
 源码修改与 Git 提交由 Agent 的常规开发工具负责。MCP 不提供任意命令执行或项目删除接口。可在源码仓库根运行 `python tools/project_smoke.py --mcp` 验证真实 stdio 会话。
 
+### 多版本共存
+
+每个项目可在 `dev/sdk.version` 中写入一行精确版本号，如 `1.9.0`，并随 Git 提交。未指定版本的项目保持原有行为。把多个 SDK 分别解压到 `D:/SDK/1.9.0` 等目录，将 `PHOSPHOR_SDKS` 设为 `D:/SDK`。新版项目启动器优先使用 `PHOSPHOR_SDK`，其次按 `PHOSPHOR_SDKS` 和指定版本选取，最后使用本机 `dev/sdk.local`。SDK 会在运行项目命令或启动 MCP 前检查 CLI 版本，发现不一致就停止并提示切换。
+
+旧启动器可直接通过 `PHOSPHOR_SDK` 选目录。Editor「复制 MCP 配置」优先采用上述环境变量，未指定时使用编辑器所在仓库。Editor 自己的 F5、F6 和导出仍使用编辑器随附的运行时。SDK 版本与卡带清单中的最低 `phos_api` 世代分别管理。
+
 ### 分段试玩与自动验收
 
 新项目自带 `dev/test.json`。旧项目可以自行添加计划。运行 `python dev/phos.py test --plan dev/test.json --seed 7`，或直接把步骤数组作为 MCP `test_cart` 的 `steps` 参数。下面的计划适用于默认模板。

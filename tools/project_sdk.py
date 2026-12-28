@@ -153,6 +153,18 @@ def record(action):
     return tracked
 
 
+def required_version(root):
+    pin = root / "dev/sdk.version"
+    if not pin.exists():
+        return None
+    if pin.resolve() != pin or not pin.is_file() or pin.stat().st_size > 64:
+        raise ValueError("无效的 dev/sdk.version")
+    version = pin.read_text(encoding="utf-8-sig").strip()
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("dev/sdk.version 需要三段版本号，例如 1.9.0")
+    return version
+
+
 class Project:
     """一次调用绑定一个项目，输出均放在隔离目录中。"""
 
@@ -160,6 +172,13 @@ class Project:
         self.root = project_root(root)
         self.cli = runtime / "phosphor-cli.exe"
         self.player = runtime / "phosphor_player.exe"
+        pin = required_version(self.root)
+        if pin:
+            actual = call([self.cli, "--version"], self.root).strip().removeprefix("PHOSPHOR CLI ")
+            if actual != pin:
+                raise ValueError(
+                    f"此项目要求 SDK {pin}，当前为 {actual}。请切换 PHOSPHOR_SDK 或 dev/sdk.local"
+                )
 
     def output(self):
         out = self.root / ".phosphor"

@@ -17,7 +17,9 @@ frames 是持续帧数，默认 1。expect 对照 phos.observe，支持点分隔
 运行结果和存档位于 .phosphor/。失败时检查各步骤 errors。重放时可使用 test --seed 7。
 
 移动项目或 SDK 后，可将环境变量 PHOSPHOR_SDK 设为解压目录的绝对路径。
-它优先于项目 dev/sdk.local。旧项目可直接执行 python tools/project_sdk.py --project <项目目录> check。
+有多个版本时，按版本号解压到同一父目录下（例如 D:/SDK/1.9.0），把 PHOSPHOR_SDKS 指向父目录。
+可选的 dev/sdk.version 只写三段版本号。项目启动器优先使用 PHOSPHOR_SDK，其次按版本选取，最后读取 dev/sdk.local。
+旧项目可直接执行 python tools/project_sdk.py --project <项目目录> check。
 
 使用 MCP 时为客户端所用的 Python 安装 python -m pip install "mcp>=1.27,<2"。
 让客户端以游戏项目目录为工作目录，使用 python dev/phos.py mcp 作为 stdio 服务命令。

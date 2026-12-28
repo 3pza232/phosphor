@@ -84,6 +84,7 @@ def visual(project, trace):
     assert base.read_bytes() == saved
     base.unlink()
     from project_scenario import checks_for
+
     checks, errors = checks_for(dict(debug={}, expect={}, step_ms=dict(p95=5), max_p95_ms=4))
     assert checks == 1 and errors[0]["actual"] == 5
 
@@ -126,6 +127,17 @@ def test(mcp):
             return json.loads(subprocess.check_output([sys.executable, "dev/phos.py", *args], cwd=project))
 
         assert launch("check")["ok"]
+        pin = project / "dev/sdk.version"
+        pin.write_text("0.0.0", encoding="utf8")
+        from project_sdk import Project
+
+        try:
+            Project(project)
+        except ValueError as error:
+            assert "0.0.0" in str(error)
+        else:
+            raise AssertionError("未拦截 SDK 不匹配")
+        pin.unlink()
         state = launch("preview", "--frames", "40", "--keys", "right")
         assert Path(state["screenshot"]).stat().st_size > 1024 and state["debug"]["pos"] == 5
         trace = launch("test", "--seed", "7")
