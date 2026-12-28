@@ -19,13 +19,15 @@ function P.init()
   h = phos.ui.region(0, 0, 80, 45, { layer = "paint" })
   c = phos.gfx.canvas(640, 360)
   P.c = c
-  P.cover = assert(phos.gfx.png("resources/ui/title.png"))
-  P.icons = assert(phos.gfx.png("resources/sprites/bugs.png"))
-  P.field = assert(phos.gfx.png("resources/sprites/field.png"))
-  P.tables = {}
-  for i = 1, 6 do
-    P.tables[i] = assert(phos.gfx.png("resources/boards/table" .. i .. ".png"))
-  end
+  P.cover = phos.gfx.image("resources/ui/title.png")
+  P.icons = phos.gfx.image("resources/sprites/bugs.png")
+  P.field = phos.gfx.image("resources/sprites/field.png")
+end
+function P.loadBoard(zone)
+  if P.zone == zone then return end
+  local board = phos.gfx.image("resources/boards/table" .. zone .. ".png")
+  if P.board then P.board:release() end
+  P.zone, P.board = zone, board
 end
 function P.icon(i, x, y, s)
   s = s or 1

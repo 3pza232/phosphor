@@ -109,7 +109,7 @@ return function(g)
   local left, risk = R.count(b)
   local level = L[b.n]
   c:clear(P.ink)
-  c:blit(P.tables[z], 8, 32)
+  c:blit(P.board, 8, 32)
   txt(2, 1, string.format("%02d  %s", b.n, D.regions[z]), P.gold)
   txt(18, 1, level.name)
   txt(

@@ -58,6 +58,7 @@ local function aim()
 end
 local function start(b)
   g.b = b or R.new(g.p.n, g.p)
+  V.loadBoard(D.zone(g.b.n))
   g.effects, g.trail, g.shot = {}, {}, nil
   g.level = g.b.n
   aim()

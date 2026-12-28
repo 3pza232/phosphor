@@ -1,6 +1,7 @@
 """Exercise the shipped control client against an installed and packed Bumble."""
 import math
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -24,6 +25,8 @@ def campaign(host, label):
 
     host.step(35)
     assert state()["mode"] == "title"
+    title = state()["graphics"]
+    assert title["cached"] == 3 and title["pixels"] < title["limit"] // 3
     shot("title")
     host.mouse(70, 40)
     host.key("mouse1")
@@ -39,6 +42,8 @@ def campaign(host, label):
     host.mouse(24, 33.5, wheel=-1)
     host.step(2)
     board = state()["board"]
+    playing = state()["graphics"]
+    assert playing["cached"] == 4 and playing["pixels"] < playing["limit"] // 2
     assert board["power"] == 2 and math.isclose(board["angle"], math.pi / 4, abs_tol=1e-5), board
     host.mouse(42, 23.5, wheel=1)
     host.step(2)
@@ -49,6 +54,7 @@ def campaign(host, label):
     shot("win")
     host.key("a")
     assert state()["board"]["n"] == 2 and not state()["failed"]
+    assert state()["graphics"]["decodes"] == playing["decodes"]
     host.send("cart.reload")
     host.step(35)
     host.key("a")
@@ -58,6 +64,40 @@ def campaign(host, label):
     assert state()["mode"] == "pause"
     host.key("b")
     assert state()["mode"] == "aim"
+
+
+def board_probe(temp):
+    """Exercise all six tables and revisit the first without advancing the real save."""
+    cart = temp / "boards"
+    cart.mkdir()
+    shutil.copyfile("carts/bumble/paint.lua", cart / "paint.lua")
+    shutil.copytree("carts/bumble/resources", cart / "resources")
+    (cart / "manifest.lua").write_text(
+        'return {id="boards",name="Boards",entry="main.lua",phos_api=15}', encoding="utf8")
+    (cart / "main.lua").write_text("""
+local P = require("paint")
+local zone = 1
+function init()
+  P.init()
+  P.loadBoard(zone)
+  phos.observe({graphics=phos.gfx.resources})
+end
+function update()
+  if phos.input.pressed("a") then
+    zone = zone % 6 + 1
+    P.loadBoard(zone)
+  end
+end
+function draw() P.c:blit(P.board, 8, 32) end
+""", encoding="utf8")
+    with Host(cart=str(cart), log_path=str(OUT / "boards.log")) as host:
+        host.step(30)
+        first = host.state()["debug"]["graphics"]
+        for i in range(1, 7):
+            host.key("a")
+            usage = host.state()["debug"]["graphics"]
+            assert usage["cached"] == 4 and usage["pixels"] == first["pixels"], usage
+            assert usage["decodes"] == first["decodes"] + i and not usage["failures"]
 
 
 def api_probe(temp):
@@ -112,6 +152,7 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=OUT) as tmp:
         temp = Path(tmp)
         api_probe(temp)
+        board_probe(temp)
         packed = temp / "bumble.phos"
         subprocess.run(["./phosphor.exe", "--pack", "carts/bumble", "--out", packed], check=True)
         with zipfile.ZipFile(packed) as archive:

@@ -2,7 +2,7 @@ local D, P, L = require("data"), require("paint"), require("gardens")
 local arena = require("arena")
 local Relay = require("relay")
 local S = require("stamps")
-local V = { init = P.init, hit = P.hit, resetAreas = P.resetAreas }
+local V = { init = P.init, loadBoard = P.loadBoard, hit = P.hit, resetAreas = P.resetAreas }
 function V.pointer(mouse)
   if P.c.mouse then return P.c:mouse() end
   -- 兼容发行版 API 13。
