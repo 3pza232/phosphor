@@ -84,7 +84,7 @@ def verify(tmp):
         app.title.set("Map Lab")
         app.cell.set("14")
         app.icon.set(str(path / "sample.png"))
-        app.single.set(False)
+        app.target.set("zip")
         out = tmp / "map.zip"
         with patch("tkinter.filedialog.asksaveasfilename", return_value=str(out)):
             app.export()
@@ -98,6 +98,15 @@ def verify(tmp):
         subprocess.run([game / "demomap.exe", "--headless", "--frames", "2",
                         "--save-dir", tmp / "saves", "--report", report], check=True, timeout=20)
         assert 'Map Lab' in report.read_text(encoding="utf8")
+        app.target.set("html")
+        app.full_font.set(True)
+        web = tmp / "map.html"
+        with patch("tkinter.filedialog.asksaveasfilename", return_value=str(web)), \
+             patch("studio.export_web", return_value=out) as exporter:
+            app.export()
+            wait(app)
+            exporter.assert_called_once_with(path, str(web), False, title="Map Lab", lang="zh", full_font=True)
+        assert not errors, errors
         app.close()
     print("Studio project / preview / paint / save / check / export OK")
 

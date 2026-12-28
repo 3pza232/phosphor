@@ -1,0 +1,173 @@
+"""用已安装的 Chromium 浏览器离线验收单 HTML。需 playwright、fonttools 和 Web 运行库。"""
+
+import argparse
+import json
+import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PIL import Image
+from playwright.sync_api import sync_playwright
+
+from export_web import BUILD, ROOT, execute, export_web
+from v16_smoke import SOURCE
+
+OUT = BUILD / "tests-out/web"
+BANKSHOT = ROOT / "package/devkit/examples/bankshot"
+
+
+def probe(folder):
+    cart = folder / "nextgen"
+    cart.mkdir()
+    (cart / "manifest.lua").write_text(
+        'return {id="nextgen",name="API",entry="main.lua",phos_api=16,save=true}', encoding="utf8")
+    for name in ("a", "b"):
+        Image.new("RGBA", (8, 8), (40, 56, 73, 255)).save(cart / (name + ".png"))
+    (cart / "main.lua").write_text(SOURCE + """
+local start=init
+function init()
+  start()
+  local count=(phos.save.read("visits") or 0)+1
+  assert(phos.save.write("visits",count))
+  phos.observe({visits=function() return count end, phase=function() return phase end})
+end
+""", encoding="utf8")
+    packed = folder / "nextgen.phos"
+    execute(BUILD / "phosphor.exe", "--pack", cart, "--out", packed)
+    return export_web(packed, folder / "probe.html", title="</script><script>throw 123</script>")
+
+
+def load(page, file):
+    page.goto(file.as_uri())
+    page.wait_for_function("document.body.dataset.failed || window.phosphor?.stats().frame > 0", timeout=10000)
+    assert not page.locator("output").is_visible(), page.locator("output").text_content()
+
+
+def bankshot(page, file, mobile):
+    load(page, file)
+
+    def mode(name):
+        page.wait_for_function("name => phosphor.observe().mode===name", arg=name, timeout=8000)
+
+    def key(name):
+        frame = page.evaluate("phosphor.stats().frame")
+        if mobile:
+            page.locator(f'button[data-key="{name}"]').tap()
+        else:
+            page.keyboard.press("ArrowRight" if name == "right" else name)
+        page.wait_for_function("n => phosphor.stats().frame>n+1", arg=frame)
+
+    mode("aim")
+    if mobile:
+        assert page.locator("nav").is_visible()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.locator("#pause").click()
+    paused = page.evaluate("phosphor.stats().frame")
+    page.wait_for_timeout(125)
+    assert page.evaluate("phosphor.stats().frame") == paused
+    page.locator("#pause").click()
+    key("b")
+    mode("miss")
+    key("b")
+    mode("aim")
+    for name in ("a", "right", "right", "a", "b"):
+        key(name)
+    mode("win")
+    state = page.evaluate("phosphor.observe()")
+    assert state["turns"] == 3 and state["beacon"] == "lit", state
+    tag = "touch" if mobile else "keyboard"
+    page.screenshot(path=OUT / (tag + ".png"))
+    if mobile:
+        page.set_viewport_size(dict(width=844, height=390))
+        screen = page.locator("canvas").bounding_box()
+        assert page.locator(".center").bounding_box()["y"] >= screen["y"] + screen["height"]
+        page.screenshot(path=OUT / "landscape.png")
+    key("b")
+    mode("aim")
+    assert page.evaluate("phosphor.observe().selected") == 1
+    stats = page.evaluate("phosphor.stats()")
+    samples = sorted(stats.pop("ms"))
+    return dict(stats, samples=len(samples), p95_ms=round(samples[math.ceil(.95 * len(samples)) - 1], 2),
+                max_ms=round(samples[-1], 2))
+
+
+def bumble(page, file):
+    """覆盖真实 PNG、相对画布的指针坐标、滚轮、开火和资源复用。"""
+    load(page, file)
+    rect = page.locator("canvas").bounding_box()
+
+    def point(x, y):
+        page.mouse.move(rect["x"] + rect["width"] * x / 80, rect["y"] + rect["height"] * y / 45)
+
+    def expect(expr):
+        page.wait_for_function("() => { const s=phosphor.observe(); return " + expr + " }", timeout=5000)
+
+    expect("s.mode==='title' && s.graphics.cached===3")
+    point(10, 23)
+    page.mouse.down()
+    page.mouse.up()
+    expect("s.mode==='slots'")
+    for mode in ("map", "aim"):
+        page.keyboard.press("a")
+        expect(f"s.mode==='{mode}'")
+    point(24, 33.5)
+    page.mouse.wheel(0, 100)
+    expect("s.board.power===2 && s.graphics.cached===4")
+    point(42, 23.5)
+    page.mouse.wheel(0, -100)
+    expect("s.board.power===3")
+    decodes = page.evaluate("phosphor.observe().graphics.decodes")
+    page.mouse.down()
+    page.mouse.up()
+    expect("s.mode==='win' && s.profile.cleared===1")
+    # 蜂球结算的前 0.26 秒屏蔽输入，等结算动画经过至少 18 个逻辑步。
+    page.wait_for_function("n => phosphor.stats().frame>=n+18", arg=page.evaluate("phosphor.stats().frame"))
+    page.keyboard.press("a")
+    expect("s.board.n===2")
+    assert page.evaluate("phosphor.observe().graphics.decodes") == decodes
+
+
+def run(channel):
+    OUT.mkdir(parents=True, exist_ok=True)
+    file = export_web(BANKSHOT, OUT / "bankshot.html", True)
+    report = {"bytes": file.stat().st_size, "channel": channel}
+    with TemporaryDirectory(dir=OUT) as scratch, sync_playwright() as p:
+        other = probe(Path(scratch))
+        art = export_web("bumble", Path(scratch) / "bumble.html", lang="en")
+        try:
+            export_web(BANKSHOT, other)
+            raise AssertionError("export overwrote an existing file")
+        except FileExistsError:
+            pass
+        browser = p.chromium.launch(channel=channel)
+        try:
+            for mobile in (False, True):
+                page = browser.new_page(viewport=dict(width=390, height=844) if mobile else dict(width=1120, height=780),
+                                        is_mobile=mobile, has_touch=mobile, offline=True)
+                issues = []
+                page.on("pageerror", lambda error: issues.append(str(error)))
+                page.on("request", lambda req: issues.append(req.url) if not req.url.startswith("file:") else None)
+                report["touch" if mobile else "keyboard"] = bankshot(page, file, mobile)
+                if not mobile:
+                    bumble(page, art)
+                    for visits in (1, 2):
+                        load(page, other)
+                        page.wait_for_function("phosphor.observe().phase===2", timeout=5000)
+                        assert page.evaluate("phosphor.observe().visits") == visits
+                    # 隐私模式中没有持久存储，仍应可以启动、写入本局进度。
+                    page.add_init_script("Object.defineProperty(window,'localStorage',{get(){throw Error('disabled')}})")
+                    load(page, other)
+                    assert page.evaluate("!phosphor.stats().persistent && phosphor.observe().visits===1")
+                page.close()
+                assert not issues, issues
+        finally:
+            browser.close()
+    data = json.dumps(report, indent=2)
+    print(data)
+    (OUT / "results.json").write_text(data, encoding="utf8")
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--channel", default="chrome")
+    run(cli.parse_args().channel)

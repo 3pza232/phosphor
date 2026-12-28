@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PHOSPHOR</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 33%,#172539,#090c14 75%);color:#f4f6fc;font:14px system-ui,sans-serif;
+  display:grid;place-items:center;min-height:100vh;min-height:100dvh;user-select:none;
+  padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right))
+          max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+main{width:min(100%,1100px,calc((100dvh - 120px)*16/9));min-width:0}
+header:before{content:"";width:24px;height:24px;flex:none;background:#6df1c3;
+  clip-path:polygon(0 12%,12% 12%,12% 0,88% 0,88% 12%,100% 12%,100% 88%,88% 88%,88% 100%,76% 100%,76% 80%,24% 80%,24% 100%,12% 100%,12% 88%,0 88%,0 24%,24% 24%,24% 52%,76% 52%,76% 24%,0 24%)}
+header,footer,nav{display:flex;align-items:center;gap:8px}
+header{margin-bottom:12px}
+b{color:#6df1c3;font-size:12px;letter-spacing:2px}
+strong{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+section{position:relative;background:#111823;border-radius:5px;overflow:hidden;outline:1px solid #2b364a}
+canvas{display:block;width:100%;image-rendering:pixelated;touch-action:none}
+output{position:absolute;inset:0;background:#0f1424db;display:grid;place-items:center;
+  padding:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+[hidden]{display:none}
+footer{margin-top:14px;justify-content:space-between;color:#9ba8c3}
+button{background:#222938;color:inherit;border:none;border-radius:7px;min-height:35px;padding:0 14px;
+  font:600 13px system-ui;touch-action:none;cursor:pointer}
+button:active,.on{background:#6df1c3!important;color:#0b1821!important}
+nav{display:none;justify-content:space-between;margin-top:20px}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.pad button{padding:0;width:clamp(36px,11vw,58px);aspect-ratio:1;font-size:18px;border-radius:14px}
+.pad button:first-child{grid-column:2}
+.pad button:nth-child(2){grid-column:1}
+.pad button:last-child{grid-column:2}
+.pad:last-child button{border-radius:50%;background:#283454;color:#96c8ff}
+.pad:last-child button:nth-child(3){color:#6df1c3;background:#143d38}
+.center{display:grid;gap:12px}
+.center button{font-size:10px;padding:0 6px}
+@media(pointer:coarse),(max-width:660px){
+  main{width:100%}
+  nav{display:flex;margin-top:clamp(22px,7dvh,70px)}footer{display:none}header b{display:none}
+  button{min-height:40px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:520px){
+  main{width:min(100%,calc((100dvh - 120px)*16/9),100vw - 270px);margin-bottom:42px}
+  nav{position:fixed;inset:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));pointer-events:none;margin:0}
+  nav button{pointer-events:auto;opacity:.82}.pad button{width:clamp(35px,4.5vw,55px)}
+  .center{position:absolute;bottom:max(3px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex}
+}
+</style>
+<main>
+  <header><b>PHOSPHOR</b><strong></strong><button id="sound" hidden>♪</button><button id="pause" disabled>Ⅱ</button></header>
+  <section><canvas width="640" height="360"></canvas><output>PHOSPHOR ···</output></section>
+  <nav>
+    <div class="pad"><button data-key="up">↑</button><button data-key="left">←</button><button data-key="right">→</button><button data-key="down">↓</button></div>
+    <div class="center"><button data-key="select">SELECT</button><button data-key="start">START</button></div>
+    <div class="pad"><button data-key="y">Y</button><button data-key="x">X</button><button data-key="a">A</button><button data-key="b">B</button></div>
+  </nav>
+  <footer><span>↑ ↓ ← →　 A B X Y</span><span>START　↵　　SELECT　Shift</span></footer>
+</main>
+<script>
+/*ENGINE*/
+</script>
+<script>
+const licenses = /*LICENSE*/;
+const payload = /*GAME*/;
+const $ = s => document.querySelector(s);
+const canvas = $('canvas'), statusBox = $('output'), pauseBtn = $('#pause'), sound = $('#sound');
+const context = canvas.getContext('2d', {alpha:false});
+const english = payload.lang === 'en';
+document.documentElement.lang = payload.lang;
+
+async function inflate(key) {
+  const bytes = atob(payload[key]);
+  payload[key] = null;
+  const raw = new Uint8Array(bytes.length);
+  for (let i=0;i<raw.length;i++) raw[i] = bytes.charCodeAt(i);
+  const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function fail(error) {
+  statusBox.textContent = String(error);
+  statusBox.hidden = false;
+  document.body.dataset.failed = 'true';
+  pauseBtn.disabled = true;
+  console.error(error);
+}
+
+// SaveStore 每次提交都以临时文件替换存档，inode 变化时才写入浏览器存储。
+function saves(fs) {
+  const slots = new Map();
+  let persistent = true;
+  function offline() {
+    persistent = false;
+    console.warn('Storage unavailable. Saves are limited to this session.');
+  }
+  try {
+    for (let n=0;n<=9;n++) {
+      const name = payload.id + (n ? '.s'+n : '') + '.sav';
+      const key = 'phosphor:v1:'+name, path = '/saves/'+name;
+      const data = localStorage.getItem(key);
+      if (data) fs.writeFile(path,Uint8Array.from(atob(data), c => c.charCodeAt(0)));
+      slots.set(name,{key,path, ino:data ? fs.stat(path).ino : 0});
+    }
+  } catch { offline(); }
+  function flush() {
+    if (!persistent) return;
+    try {
+      for (const name of fs.readdir('/saves')) {
+        const slot = slots.get(name);
+        if (!slot) continue;
+        const ino = fs.stat(slot.path).ino;
+        if (slot.ino === ino) continue;
+        const bytes = fs.readFile(slot.path);
+        let raw = '';
+        for (let i=0;i<bytes.length;i+=8192)
+          raw += String.fromCharCode(...bytes.subarray(i,i+8192));
+        localStorage.setItem(slot.key,btoa(raw));
+        slot.ino = ino;
+      }
+    } catch { offline(); }
+  }
+  window.addEventListener('pagehide',flush);
+  document.addEventListener('visibilitychange',flush);
+  setInterval(flush,2000);
+  return () => persistent;
+}
+
+async function play() {
+  const M = await PhosEngine({wasmBinary:await inflate('wasm')});
+  M.FS.mkdir('/saves');
+  for (const [path,key] of [['/game.phos','cart'],['/font.ttf','font'],['/font-cn.otf','cjk']])
+    M.FS.writeFile(path,await inflate(key),{canOwn:true});
+  const persistent = saves(M.FS);
+  const audio = !!(window.AudioContext || window.webkitAudioContext);
+  if (!M.ccall('phos_load','number',['string','number'],[payload.lang,+audio]))
+    throw Error(M.UTF8ToString(M._phos_error()));
+  document.title = $('strong').textContent = payload.title || M.UTF8ToString(M._phos_title()) || payload.id;
+  canvas.setAttribute('aria-label',document.title);
+  sound.hidden = !M._phos_audio();
+  let muted = true;
+  function volume() {
+    M._phos_mute(+muted);
+    sound.textContent = muted ? (english?'Sound off':'静音') : (english?'Sound on':'有声');
+  }
+  volume();
+  sound.onclick = () => { muted = !muted; volume(); sound.blur(); };
+
+  let paused = false, suspended = false, last = 0, debt = 0, frame = 0;
+  const held = new Map();
+  let pending = false;
+  function key(name,down) {
+    M.ccall('phos_key',null,['string','number'],[name,+down]);
+    $('[data-key="'+name+'"]')?.classList.toggle('on',down);
+  }
+  function release(id) {
+    const name = held.get(id);
+    if (held.delete(id) && !Array.from(held.values()).includes(name)) key(name,false);
+  }
+  function press(id,name) {
+    if (suspended || held.has(id) || !name) return;
+    if (!Array.from(held.values()).includes(name)) key(name,true);
+    held.set(id,name);
+  }
+  let failed = false;
+  function sync() {
+    if (failed) return;
+    const wasSuspended = suspended;
+    suspended = paused || document.hidden || !document.hasFocus();
+    for (const id of held.keys()) release(id);
+    M._phos_pause(+suspended);
+    if (wasSuspended && !suspended) schedule();
+    last = debt = 0;
+    statusBox.hidden = !suspended;
+    statusBox.textContent = english ? 'Paused' : '已暂停';
+    pauseBtn.textContent = paused ? (english?'Resume':'继续') : (english?'Pause':'暂停');
+  }
+  pauseBtn.disabled = false;
+  pauseBtn.onclick = () => { paused = !paused; pauseBtn.blur(); sync(); };
+  window.addEventListener('blur',sync);
+  window.addEventListener('focus',sync);
+  document.addEventListener('visibilitychange',sync);
+  sync();
+
+  const keys = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',
+    Enter:'start',NumpadEnter:'start',ShiftLeft:'select',ShiftRight:'select',Space:'space',
+    Escape:'escape',Backspace:'backspace',Comma:'comma',Period:'period',Slash:'slash',
+    Minus:'minus',Equal:'equal',Semicolon:'semicolon',Quote:'apostrophe',BracketLeft:'lbrace',
+    BracketRight:'rbrace',Backslash:'backslash',Backquote:'grave',Delete:'delete'};
+  window.onkeydown = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target.matches('button') && ['Enter','Space'].includes(e.code))) return;
+    const name = keys[e.code] || (/^(Key[A-Z]|Digit\d)$/.test(e.code) ? e.code.slice(-1).toLowerCase() : '');
+    if (name) { e.preventDefault(); if (!e.repeat) press(e.code,name); }
+  };
+  window.onkeyup = e => release(e.code);
+  function pointer(e) {
+    if (suspended) return;
+    const r = canvas.getBoundingClientRect(), x = 80/r.width, y = 45/r.height;
+    M._phos_pointer((e.clientX-r.left)*x,(e.clientY-r.top)*y,e.movementX*x,e.movementY*y,-Math.sign(e.deltaY || 0));
+  }
+  canvas.onpointermove = canvas.onpointerleave = pointer;
+  canvas.onwheel = e => { e.preventDefault(); pointer(e); };
+  for (const el of document.querySelectorAll('canvas,[data-key]')) {
+    el.oncontextmenu = e => e.preventDefault();
+    el.onpointerdown = e => {
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      if (el === canvas) pointer(e);
+      press(e.pointerId,el.dataset.key || ['mouse1','mouse3','mouse2'][e.button]);
+    };
+    el.onpointerup = el.onpointercancel = el.onlostpointercapture = e => release(e.pointerId);
+  }
+
+  const timings = new Float32Array(240);
+  function schedule() {
+    if (!pending && !suspended) {
+      pending = true;
+      requestAnimationFrame(tick);
+    }
+  }
+  function tick(time) {
+    pending = false;
+    if (!suspended) {
+      debt = Math.min(4, debt + (last ? (time-last)*.06 : 1));
+      last = time;
+      const steps = Math.floor(debt);
+      if (steps) {
+        debt -= steps;
+        const start = performance.now();
+        const ptr = M._phos_frame(steps);
+        if (!ptr) { failed = suspended = true; M._phos_pause(1); fail(M.UTF8ToString(M._phos_error()) || 'Render failed'); return; }
+        const pixels = new Uint8ClampedArray(M.HEAPU8.buffer,ptr,640*360*4);
+        context.putImageData(new ImageData(pixels,640,360),0,0);
+        timings[frame++ % timings.length] = performance.now()-start;
+      }
+    }
+    schedule();
+  }
+  window.phosphor = {
+    observe: () => JSON.parse(M.UTF8ToString(M._phos_observe()) || '{}'),
+    stats: () => ({frame, suspended, audio:!!M._phos_audio(), persistent:persistent(), ms:Array.from(timings.slice(0,frame))})
+  };
+  schedule();
+}
+play().catch(fail);
+</script>
+</html>

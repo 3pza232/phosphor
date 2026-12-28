@@ -10,7 +10,9 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
+from builder_ui import BG, SURFACE, PANEL, INK, DIM, MINT, Action, Rows, Tabs, brand, label, theme
 from export_game import BUILD, ROOT, OUT, execute, export_game
+from export_web import export_web
 from studio_map import MapEditor
 
 CARTS = ROOT / "package/carts"
@@ -18,7 +20,6 @@ EXAMPLES = ROOT / "package/devkit/examples"
 CLI = BUILD / "phosphor.exe"
 PLAYER = BUILD / "phosphor_player.exe"
 WORK = BUILD / "tests-out/studio"
-from builder_ui import BG, SURFACE, PANEL, INK, DIM, MINT, Action, Rows, Tabs, brand, theme
 
 
 def listing(parent, width, select):
@@ -255,52 +256,102 @@ class Studio:
     def make_export(self, parent):
         self.title, self.icon = tk.StringVar(), tk.StringVar()
         self.cell, self.lang = tk.StringVar(value="12"), tk.StringVar(value="zh")
-        self.single, self.full = tk.BooleanVar(value=True), tk.BooleanVar()
-        ttk.Label(parent, text="Windows   /   x64", style="Title.TLabel").grid(row=0, column=0, columnspan=3,
-                                                                               sticky="w", pady=(0, 12))
-        parent.columnconfigure(1, weight=1)
-        for row, (name, var) in enumerate((("窗口标题", self.title), ("游戏图标", self.icon),
-                                          ("每格像素", self.cell), ("默认语言", self.lang)), 1):
-            ttk.Label(parent, text=name, style="Dim.TLabel").grid(row=row, column=0, sticky="w", padx=(0, 18))
-            if row < 3:
-                field = ttk.Entry(parent, textvariable=var)
+        self.full, self.full_font = tk.BooleanVar(), tk.BooleanVar()
+        self.target = tk.StringVar(value="exe")
+        formats = tk.Frame(parent, bg=BG)
+        formats.pack(fill="x")
+        cards = {}
+        for i, (target, name, desc, symbol) in enumerate((
+                ("exe", "单个 EXE", "Windows  ·  x64", "\ue770"),
+                ("zip", "游戏 ZIP", "Windows  ·  解压运行", "\ue8b7"),
+                ("html", "Web 网页", "离线  ·  单个 HTML", "\ue774"))):
+            formats.columnconfigure(i, weight=1, uniform="formats")
+            tile = tk.Frame(formats, padx=15, pady=12, highlightthickness=1, takefocus=1)
+            tile.grid(row=0, column=i, sticky="ew", padx=(0, 10 if i < 2 else 0))
+            icon = label(tile, symbol, face="Segoe MDL2 Assets", size=22)
+            icon.pack(side="left", padx=(0, 12))
+            label(tile, name, bold=True, size=15, fg=INK).pack(anchor="w")
+            label(tile, desc, size=12, fg=DIM).pack(anchor="w", pady=(3,0))
+            cards[target] = tile, icon
+            for widget in (tile, *tile.winfo_children()):
+                widget.configure(cursor="hand2")
+                for event in ("<Button-1>", "<Return>", "<space>"):
+                    widget.bind(event, lambda e, key=target: self.target.set(key))
+        form = ttk.Frame(parent)
+        form.pack(fill="x", pady=(16,0))
+        form.columnconfigure(1, weight=1)
+        for row, (name, var) in enumerate((("游戏标题", self.title), ("默认语言", self.lang),
+                                          ("游戏图标", self.icon), ("每格像素", self.cell)), 1):
+            ttk.Label(form, text=name, style="Dim.TLabel").grid(row=row, column=0, sticky="w", padx=(0,18))
+            if row in (1, 3):
+                field = ttk.Entry(form, textvariable=var)
             else:
-                values = list(range(4, 33)) if row == 3 else ["zh", "en"]
-                field = ttk.Combobox(parent, textvariable=var, values=values, state="readonly")
+                values = list(range(4, 33)) if row == 4 else ["zh", "en"]
+                field = ttk.Combobox(form, textvariable=var, values=values, state="readonly")
             field.grid(row=row, column=1, sticky="ew", pady=6)
-        ttk.Label(parent, text="留空沿用卡带", style="Dim.TLabel").grid(row=1, column=2, padx=12)
+        ttk.Label(form, text="留空沿用卡带", style="Dim.TLabel").grid(row=1, column=2, padx=12)
+
         def browse():
             name = filedialog.askopenfilename(initialdir=self.project, filetypes=[("图标", "*.png *.jpg *.ico")])
             if name:
                 self.icon.set(name)
-        ttk.Button(parent, text="选择图标", command=browse).grid(row=2, column=2, padx=12)
+
+        ttk.Button(form, text="选择图标", command=browse).grid(row=3, column=2, padx=12)
         size = tk.StringVar()
         def resize(*_):
             n = int(self.cell.get())
             size.set(f"{n*80} × {n*45}")
         self.cell.trace_add("write", resize)
         resize()
-        ttk.Label(parent, textvariable=size, style="Dim.TLabel").grid(row=3, column=2)
-        ttk.Checkbutton(parent, text="全屏启动", variable=self.full).grid(row=5, column=1, sticky="w", pady=8)
-        ttk.Checkbutton(parent, text="单文件 EXE    ·    取消后导出 ZIP", variable=self.single).grid(
-            row=6, column=1, sticky="w")
-        ttk.Button(parent, text="选择位置并导出", command=self.export, style="Go.TButton").grid(
-            row=7, column=1, sticky="ew", pady=18)
+        ttk.Label(form, textvariable=size, style="Dim.TLabel").grid(row=4, column=2)
+        ttk.Checkbutton(form, text="全屏启动", variable=self.full).grid(row=5, column=1, sticky="w", pady=8)
+        windows = [widget for row in (3,4,5) for widget in form.grid_slaves(row=row)]
+        web = ttk.Frame(form)
+        web.grid(row=3, column=1, columnspan=2, rowspan=3, sticky="ew", pady=12)
+        ttk.Checkbutton(web, text="保留完整中文字体，适合动态文本", variable=self.full_font).pack(anchor="w")
+        ttk.Label(web, text="640 × 360   /   键盘、鼠标与触屏   /   不支持联机",
+                  style="Dim.TLabel").pack(anchor="w", pady=(12,0))
+        ttk.Button(form, text="选择位置并导出", command=self.export, style="Go.TButton").grid(
+            row=6, column=1, sticky="ew", pady=14)
+
+        def update(*_):
+            target = self.target.get()
+            for key, (tile, icon) in cards.items():
+                selected = key == target
+                color = "#18352f" if selected else PANEL
+                edge = MINT if selected else SURFACE
+                tile.configure(bg=color, highlightbackground=edge, highlightcolor=INK)
+                for child in tile.winfo_children():
+                    child.configure(bg=color)
+                icon.configure(fg=MINT if selected else DIM)
+            for widget in windows:
+                widget.grid_remove() if target == "html" else widget.grid()
+            web.grid() if target == "html" else web.grid_remove()
+        self.target.trace_add("write", update)
+        update()
 
     def export(self):
         if not self.ready():
             return
-        suffix = ".exe" if self.single.get() else ".zip"
+        target = self.target.get()
+        suffix = "." + target
+        tag = "-web" if target == "html" else "-win64"
         OUT.mkdir(parents=True, exist_ok=True)
-        name = filedialog.asksaveasfilename(initialdir=OUT, initialfile=self.project.name+"-win64"+suffix,
+        name = filedialog.asksaveasfilename(initialdir=OUT, initialfile=self.project.name+tag+suffix,
                     defaultextension=suffix, filetypes=[("游戏", "*"+suffix)], confirmoverwrite=True)
         if name:
             path = self.project
             replace = Path(name).exists()
-            opts = dict(single=self.single.get(), title=self.title.get().strip(), icon=self.icon.get() or None,
-                        cell=int(self.cell.get()), lang=self.lang.get(), fullscreen=self.full.get())
-            self.run("检查并导出 " + path.name, lambda: export_game(path, name, replace, **opts),
-                     lambda out: self.message.set("已导出    " + str(out)))
+            opts = dict(title=self.title.get().strip(), lang=self.lang.get())
+            if target == "html":
+                exporter = export_web
+                opts.update(full_font=self.full_font.get())
+            else:
+                exporter = export_game
+                opts.update(single=target=="exe", icon=self.icon.get() or None,
+                            cell=int(self.cell.get()), fullscreen=self.full.get())
+            self.run("检查并导出 " + path.name, lambda: exporter(path, name, replace, **opts),
+                     lambda out: self.message.set(f"已导出    {out.stat().st_size/1024**2:.2f} MiB    {out}"))
 
     def close(self):
         if self.job:

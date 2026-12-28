@@ -1,5 +1,6 @@
 """在源码仓库的 build/ 创建独立的 Windows 工作台，不加入主机发行包。"""
 
+from importlib.util import find_spec
 import os
 from pathlib import Path
 import shutil
@@ -26,6 +27,9 @@ def package():
         dest.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(BUILD / rel, dest)
     output = BUILD / (name + ".exe")
+    extra = []
+    if find_spec("fontTools"):
+        extra.extend(["--collect-submodules", "fontTools.ttLib.tables"])
     with TemporaryDirectory(dir=work) as dist:
         subprocess.run([
             sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--onefile",
@@ -33,7 +37,7 @@ def package():
             "--add-data", f"{isolated};runtime",
             "--specpath", work, "--workpath", work, "--distpath", dist,
             "--exclude-module", "numpy", "--exclude-module", "matplotlib",
-            ROOT / "tools/builder.py",
+            *extra, ROOT / "tools/builder.py",
         ], cwd=ROOT, check=True)
         os.replace(Path(dist) / output.name, output)
     print(output)
