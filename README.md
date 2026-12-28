@@ -4,11 +4,11 @@ PHOSPHOR 用 Lua 制作和分发游戏。**Shell** 提供换卡、机壳和系�
 
 ## 玩游戏
 
-当前源码构建后运行 `build/phosphor-shell.exe`。已下载的旧版 ZIP 请按包内 `README.txt` 启动。用方向键选卡，Enter 启动，Esc 暂停或返回。卡带放在 `carts/`，存档在 `saves/`。[操作与存档](docs/playing.md) · [更换机壳和主题](docs/content-packs.md)
+解压 Windows 发行包，运行 `phosphor-shell.exe`。从源码构建后运行 `build/phosphor-shell.exe`。用方向键选卡，Enter 启动，Esc 暂停或返回。卡带放在 `carts/`，存档在 `saves/`。[操作与存档](docs/playing.md) · [更换机壳和主题](docs/content-packs.md)
 
 ## 开发游戏
 
-在 Windows 仓库根目录构建一次共享 SDK。准备 Git、Python 3.10+ 和一个已有的项目父目录，以下示例用当前用户目录。
+主机 ZIP 用户可直接从[发行包开发](docs/devkit.md#发行包开发)开始。以下命令供源码仓库或独立 SDK 用户使用。准备 Git、Python 3.10+ 和一个已有的项目父目录，以下示例用当前用户目录。
 
 ```powershell
 cmake --preset dev
