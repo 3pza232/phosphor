@@ -2,6 +2,7 @@ PHOSPHOR SDK  ·  Windows x64
 
 准备 Python 3.10+ 和 Git。完整解压到一个共享目录。在该目录运行 PowerShell。
 
+    ./build/phosphor-cli.exe doctor
     python tools/project_sdk.py --project "$HOME" new --id mygame
     Set-Location "$HOME/mygame"
     python dev/phos.py info
@@ -10,6 +11,7 @@ PHOSPHOR SDK  ·  Windows x64
     python dev/phos.py play
     python dev/phos.py pack
 
+doctor 只检查播放器、注解、模板脚本与字体是否可读且非空。迁移 SDK 后可加 --json 核对路径。
 已存在的项目请跳过 new。新项目的 AGENTS.md 提供开发入口。游戏项目无需复制 SDK。
 用 dev/test.json 定义分段输入和断言。keys 是该步保持按住的键，省略时松开全部键。
 frames 是持续帧数，默认 1。expect 对照 phos.observe，支持点分隔路径及从 0 开始的数组下标。

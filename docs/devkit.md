@@ -24,6 +24,7 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 ```powershell
 cmake --preset dev
 cmake --build build --target phosphor-sdk
+./build/phosphor-cli.exe doctor
 python tools/project_sdk.py --project "$HOME" new --id mygame
 Set-Location "$HOME/mygame"
 python dev/phos.py info
@@ -34,6 +35,7 @@ python dev/phos.py play
 python dev/phos.py pack
 ```
 
+- `doctor` 从 CLI 所在目录检查播放器、Lua 注解、模板脚本和默认字体能否读到首字节。它不启动播放器，也不验证文件完整性、Python、Git 或 MCP。全部通过返回 0，有异常返回 2。加 `--json` 可读取版本、API 世代、CLI 所在目录 `root` 和各项路径与状态。
 - `new` 的 `--project` 指向已有的**父目录**，创建一个未占用的子目录。新项目默认初始化 Git，用 `PHOSPHOR <editor@phosphor.invalid>` 做一次本地模板提交，不设置全局身份或远端。其余命令的 `--project` 指向含 `manifest.lua` 的项目根目录。
 - Agent 从项目内的 `AGENTS.md` 开始。`dev/phos.py` 将命令转给本机 SDK，`info` 显示共享 Lua 注解路径。新建项目自动写入未跟踪的 `dev/sdk.local`。换电脑后可用环境变量 `PHOSPHOR_SDK` 指向新机器上的 SDK 根目录，优先于该文件。项目无需复制播放器、字体或 Python 环境。
 - `preview` 从第一帧起依次按下和松开各键，每键占两帧，返回状态 JSON 和末帧截图路径。预览、独立试玩与打包各用 `.phosphor/` 下的独立输出目录。该目录可在退出运行器后清理。旧项目可直接从 SDK 根运行 `python tools/project_sdk.py --project <项目目录> check` 等命令。建议在旧项目的 Git 忽略规则中加入 `/.phosphor/`。
