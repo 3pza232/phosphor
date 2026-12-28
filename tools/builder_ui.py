@@ -1,12 +1,13 @@
 """PHOSPHOR 桌面组件。所有装饰只在窗口尺寸、焦点或数据改变时重绘。"""
 
-import random
 import tkinter as tk
 from tkinter import ttk
 
-BG, PANEL, SURFACE = "#0e1017", "#151822", "#222735"
-INK, DIM, MINT = "#f1f4fa", "#99a4ba", "#6bf1bf"
-EDGE, SOFT, DEEP = "#282d3b", "#bdc7d9", "#0a0d14"
+from builder_art import LED, PAPER, SIGNAL, STEEL, VOID, box, plate
+
+BG, PANEL, SURFACE = "#10191f", "#19232b", "#2a3742"
+INK, DIM, MINT = "#f8ecd3", "#a6b4ba", LED
+EDGE, SOFT, DEEP = "#35454f", "#d2dada", VOID
 ACCENTS = (MINT, "#ad97ff", "#73baff", "#f8b875", "#ed90b3", "#91d5ef")
 UI, MONO = "Microsoft YaHei UI", "Cascadia Mono"
 
@@ -25,8 +26,8 @@ def theme(root):
     style.configure("TButton", background=SURFACE, padding=(13, 9), relief="flat",
                     focuscolor=SURFACE, anchor="center")
     style.map("TButton", background=[("pressed", "#1e3439"), ("active", "#32394c")])
-    style.configure("Go.TButton", background=MINT, foreground=DEEP, focuscolor=MINT, font=(UI, -14, "bold"))
-    style.map("Go.TButton", background=[("pressed", "#49c89f"), ("active", "#9efbd8")])
+    style.configure("Go.TButton", background=SIGNAL, foreground=DEEP, focuscolor=SIGNAL, font=(UI, -14, "bold"))
+    style.map("Go.TButton", background=[("pressed", "#dc7940"), ("active", "#ffbc7a")])
     style.layout("TNotebook", [("Notebook.client", {"sticky": "nswe"})])
     style.configure("TNotebook", borderwidth=0, background=BG, lightcolor=BG, darkcolor=BG)
     style.layout("TNotebook.Tab", [])
@@ -54,30 +55,13 @@ def label(parent, text="", *, size=13, fg=SOFT, bg=PANEL, bold=False, face=UI, *
                     bd=0, padx=0, pady=0, anchor="w", **options)
 
 
-def rounded(c, x, y, w, h, r, color):
-    x1, y1 = x+w, y+h
-    c.create_polygon(x+r,y, x1-r,y, x1,y, x1,y+r, x1,y1-r, x1,y1, x1-r,y1,
-                     x+r,y1, x,y1, x,y1-r, x,y+r, x,y, smooth=True, splinesteps=10,
-                     fill=color, outline="")
-
-
-def cartridge(c, x, y, color, size=2):
-    for j, row in enumerate((" ####### ","#########","##.....##","##.....##","#########",
-                             "#########","#.#####.#","#.......#"," #.#.#.# ")):
-        for i, ch in enumerate(row):
-            if ch == "#":
-                c.create_rectangle(x+i*size,y+j*size,x+(i+1)*size,y+(j+1)*size,fill=color,width=0)
-
-
-def brand(parent, bg=PANEL):
-    box = tk.Frame(parent, bg=bg)
-    c = tk.Canvas(box, width=34,height=34, bg=bg,highlightthickness=0)
-    c.pack(side="left", padx=(0,10))
-    rounded(c,0,0,34,34,8,MINT)
-    cartridge(c,8,8,DEEP)
-    label(box,"PHOSPHOR",face="Segoe UI",fg=INK,size=18,bold=True,bg=bg).pack(side="left")
-    label(box,"Builder",face="Segoe UI",fg=DIM,size=17,bg=bg).pack(side="left",padx=(7,0))
-    return box
+def cartridge(c,x,y,color):
+    for j,row in enumerate(("  #######  "," ######### ","####...####","##+++++++##","##+*+++++##",
+                            "##+++++++##","###########","#-#######-#","##.......##","##.*.*.*.##")):
+        for i,pixel in enumerate(row):
+            if pixel!=" ":
+                tone={"#":"#789198", ".":VOID, "+":color, "*":PAPER, "-":STEEL}[pixel]
+                box(c,x+2*i,y+2*j,2,2,tone)
 
 
 class Action(tk.Canvas):
@@ -107,10 +91,12 @@ class Action(tk.Canvas):
     def paint(self):
         self.delete("all")
         w,h = int(self["width"]),int(self["height"])
-        fill=("#96ffda" if self.hover else MINT) if self.primary else ("#30374a" if self.hover else SURFACE)
-        fg=DEEP if self.primary else INK
-        rounded(self,0,0,w,h,8, MINT if self.focus_get()==self else fill)
-        rounded(self,1,1,w-2,h-2,7,fill)
+        fill=("#ffb96f" if self.hover else SIGNAL) if self.primary else ("#485d67" if self.hover else "#33424d")
+        fg=VOID if self.primary else INK
+        hi,lo=("#ffe09a","#a74820") if self.primary else ("#657982","#1a242b")
+        plate(self,0,0,w,h,lo,MINT if self.focus_get()==self else VOID,VOID)
+        plate(self,2,2,w-4,h-6,fill,hi,lo)
+        box(self,2,h-4,w-4,2,lo)
         if self.symbol:
             self.create_text(21,h/2, text=self.symbol, fill=fg, font=("Segoe MDL2 Assets",-15))
         self.create_text(w/2+(10 if self.symbol else 0),h/2-1,text=self.title,fill=fg,font=(UI,-13,"bold"))
@@ -183,7 +169,7 @@ class Rows(tk.Canvas):
             y=(idx-self.top)*self.pitch
             active=idx==self.selected
             if active or idx==self.hover:
-                rounded(self,7,y+1,w-14,self.pitch-3,7,"#203c39" if active else SURFACE)
+                plate(self,7,y+1,w-14,self.pitch-3,"#29413f" if active else SURFACE,"#43635d" if active else STEEL,VOID)
             if self.history:
                 stamp,event=self.rows[idx]
                 kind=event.action
@@ -191,7 +177,8 @@ class Rows(tk.Canvas):
                 suffix=event.name.suffix.lower()
                 tag,ink={".lua":("λ","#a59aff"),".png":("▧","#62d4d8"),".map":("▦","#ffc57e"),
                           ".wav":("♪","#ef94b1")}.get(suffix,("≡",SOFT))
-                rounded(self,16,y+16,32,32,7,"#282b41")
+                plate(self,16,y+16,32,32,"#202d38",VOID,STEEL)
+                box(self,20,y+20,8,2,ink)
                 self.create_text(32,y+31,text=tag,font=("Segoe UI",-18,"bold"),fill=ink)
                 title=event.name.name
                 limit=max(12,(w-110)//8)
@@ -205,9 +192,9 @@ class Rows(tk.Canvas):
             else:
                 path,example=self.rows[idx]
                 color=ACCENTS[sum(map(ord,path.name))%len(ACCENTS)]
-                cartridge(self,20,y+10,MINT if active else color)
+                cartridge(self,18,y+9,MINT if active else color)
                 self.create_text(51,y+19,anchor="w",text=path.name[:20],fill=MINT if active else SOFT,
-                                 font=("Segoe UI",-14,"bold" if active else "normal"))
+                                 font=("Consolas",-15,"bold" if active else "normal"))
                 if example:
                     self.create_text(w-16,y+19,anchor="e",text="示例",fill=DIM,font=(UI,-11))
                 if active:
@@ -216,58 +203,6 @@ class Rows(tk.Canvas):
             size=h*self.count/len(self.rows)
             pos=h*self.top/len(self.rows)
             self.create_rectangle(w-4,pos,w-1,pos+size,fill="#42495e",width=0)
-
-
-def idle_art(c,w,h):
-    """按整像素绘制待机机身和微型风景，不读取项目资源。"""
-    rng=random.Random(28)
-    for i in range(min(120,w*h//2300)):
-        x,y=rng.randrange(w),rng.randrange(h)
-        tint=("#31435e","#2d354b","#273149","#4c6f86")[i%4]
-        c.create_rectangle(x,y,x+2,y+2,width=0,fill=tint)
-        if i%11==0:
-            c.create_line(x-3,y+1,x+5,y+1,fill=tint)
-            c.create_line(x+1,y-3,x+1,y+5,fill=tint)
-    s=max(1,min(4,(h-128)//36,w//90))
-    ox,oy=w//2-35*s,h//2-18*s-35
-    def box(x,y,a,b,color):
-        c.create_rectangle(ox+x*s,oy+y*s,ox+(x+a)*s,oy+(y+b)*s,width=0,fill=color)
-    for x,y in [(5,0),(66,34),(-5,23),(75,8)]:
-        box(x,y-1,1,3,"#579899")
-        box(x-1,y,3,1,"#579899")
-    for y,color in [(3,"#224a55"),(1,"#45a595"),(0,"#69e4ba")]:
-        for x,off in [(0,4),(1,2),(2,1),(4,0)]:
-            box(x,off+y,70-2*x,32-2*off,color)
-    box(4,0,62,1,"#c1ffdc")
-    box(14,2,42,28,"#296267")
-    box(15,2,40,27,"#142a3b")
-    for i,col in enumerate(("#22244a","#383375","#594e99","#965d9b","#f19289","#ffc08d")):
-        box(17,4+i*3,36,3,col)
-    for x,y in [(20,7),(28,6),(35,9),(48,5),(46,10)]:
-        box(x,y,1,1,"#e4feff")
-    for i,d in enumerate([2,1,0,0,0,0,1,2]):
-        box(37+d,10+i,8-2*d,1,"#ffe8a4")
-    for x in range(36):
-        high=max(1,10-abs(x-6),8-abs(x-30),5-abs(x-16))
-        box(x+17,21-high,1,high,"#433d75")
-        box(x+17,21-high,1,1,"#8976b8")
-        high=max(1,7-abs(x-2),6-abs(x-33),3-abs(x-10))
-        box(x+17,22-high,1,high,"#162844")
-    box(17,22,36,5,"#1f586a")
-    for x,y,n in [(18,23,8),(37,22,9),(40,24,4),(32,25,6),(23,26,7),(46,26,4)]:
-        box(x,y,n,1,"#6dced2")
-    for x,y,a,b in [(3,14,9,3),(6,11,3,9)]:
-        box(x,y,a,b,"#122c38")
-    box(6,14,3,3,"#244458")
-    for x,y,col in [(58,15,"#ffae83"),(63,11,"#ff797e")]:
-        box(x,y,4,5,"#255565")
-        box(x,y,4,4,col)
-        box(x+1,y,2,1,"#ffdfbf")
-    for x in (5,7,9,60,62,64):
-        box(x,24,1,3,"#39877e")
-    cy=oy+36*s
-    c.create_text(w/2,cy+24,text="选择卡带，开始试玩",fill=INK,font=(UI,-19,"bold"))
-    c.create_text(w/2,cy+55,text="右上角可试玩、导出，编辑模式使用当前源码",fill=DIM,font=(UI,-13))
 
 
 class Tabs(ttk.Notebook):
@@ -284,7 +219,7 @@ class Tabs(ttk.Notebook):
         idx = len(self.buttons)
         super().add(child,text=text)
         tab = tk.Frame(self.nav,bg=BG,cursor="hand2",takefocus=1)
-        tab.pack(side="left",padx=(0,22))
+        tab.pack(side="left",padx=(0,12))
         marker = tk.Frame(tab,bg=BG,height=2)
         marker.pack(side="bottom",fill="x",pady=(9,0))
         icon = label(tab,self.symbols[idx],fg=DIM,bg=BG,size=15,face="Segoe MDL2 Assets")
@@ -323,6 +258,82 @@ def plot_timings(c, rows):
         y=45+i*22
         c.create_text(16,y,text=name[:17],anchor="w",font=("Segoe UI",-13),fill=SOFT)
         span=w-225
-        rounded(c,151,y-4,span,8,4,SURFACE)
-        rounded(c,151,y-4,max(7,span*value/limit),8,4,(MINT,"#68cdbd","#6cbadd","#9499e4")[i])
+        box(c,151,y-4,span,8,SURFACE)
+        box(c,151,y-4,max(7,span*value/limit),8,(SIGNAL,MINT,"#6cbadd","#9499e4")[i])
+        for x in range(161,151+span,12):
+            box(c,x,y-4,2,8,PANEL)
         c.create_text(w-16,y,text=f"{value:.2f}",anchor="e",font=("Consolas",-13),fill=INK)
+
+
+def file_size(n):
+    if n < 1024:
+        return f"{n} B"
+    if n < 1024**2:
+        return f"{n/1024:.1f} KiB"
+    return f"{n/1024**2:.2f} MiB"
+
+
+class AssetView(ttk.Frame):
+    """按观察器已有的文件元数据统计体积，不在界面线程打开文件。"""
+    groups = (("脚本", (".lua",), LED), ("图片", (".png",".jpg",".jpeg"), SIGNAL),
+              ("音频", (".wav",".ogg"), "#9db1fa"), ("数据", (), "#dabae7"))
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.graph = tk.Canvas(self,width=1,height=105,bg=PANEL,highlightthickness=0)
+        self.graph.pack(fill="x",pady=(0,10))
+        self.graph.bind("<Configure>",lambda _:self.draw())
+        self.rows = ttk.Treeview(self, columns=("path","type","size","share"), show="headings")
+        for key,title,width in zip(self.rows["columns"],("工作区文件","类型","文件大小","占比"),(218,60,102,66)):
+            self.rows.heading(key,text=title)
+            self.rows.column(key,width=width,minwidth=50,stretch=key=="path",
+                             anchor="w" if key=="path" else "center")
+        scroll = ttk.Scrollbar(self,command=self.rows.yview)
+        self.rows.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right",fill="y")
+        self.rows.pack(fill="both",expand=True)
+        self.pending = {}
+        self.total = self.count = 0
+        self.sizes = [0]*len(self.groups)
+        self.bind("<Map>",lambda _:self.refresh())
+
+    def update_files(self,entries):
+        self.pending = entries
+        if self.winfo_ismapped():
+            self.refresh()
+
+    def refresh(self):
+        if self.pending is None:
+            return
+        entries,self.pending = self.pending,None
+        self.count = len(entries)
+        self.total = sum(n for _,n in entries.values())
+        self.sizes = [0]*len(self.groups)
+        self.rows.delete(*self.rows.get_children())
+        for path,(_,n) in sorted(entries.items(),key=lambda item:(-item[1][1],item[0])):
+            index=next(i for i,(_,ext,_) in enumerate(self.groups) if not ext or path.suffix.lower() in ext)
+            self.sizes[index]+=n
+            self.rows.insert("","end",values=(path.as_posix(),self.groups[index][0],
+                                             file_size(n),f"{n/max(1,self.total):.1%}"))
+        self.draw()
+
+    def draw(self):
+        c=self.graph
+        c.delete("all")
+        w=c.winfo_width()-32
+        if w<80:
+            return
+        c.create_text(16,21,text=f"{file_size(self.total)}    /    {self.count} 个文件",
+                      anchor="w",fill=INK,font=(UI,-15,"bold"))
+        c.create_text(w+16,21,text="监测范围内的原始文件",anchor="e",fill=DIM,font=(UI,-12))
+        box(c,16,42,w,14,DEEP)
+        pos=0
+        for i,((name,_,ink),n) in enumerate(zip(self.groups,self.sizes)):
+            x=16+i*w//4
+            span=w*n/max(1,self.total)
+            if n:
+                box(c,16+round(pos),42,round(pos+span)-round(pos),14,ink)
+            pos+=span
+            box(c,x,69,7,7,ink)
+            c.create_text(x+12,72,text=name,anchor="w",fill=SOFT,font=(UI,-12))
+            c.create_text(x+12,89,text=file_size(n),anchor="w",fill=ink,font=("Consolas",-13))

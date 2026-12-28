@@ -19,7 +19,8 @@ from PIL import Image, ImageTk
 from builder_watch import Change, Watch, catalog, committed, load_image, play, preview, snapshot
 from builder_mirror import Mirror
 from studio import BUILD, CARTS, EXAMPLES, ROOT, ExportPanel, Studio
-from builder_ui import BG, DEEP, DIM, EDGE, INK, MINT, PANEL, SOFT, SURFACE, UI, Action, Rows, Tabs, brand, idle_art, label, plot_timings, rounded, theme
+from builder_art import DARK, LIGHT, SIGNAL, STEEL, bezel, brand, idle_art, plate, vent
+from builder_ui import BG, DEEP, DIM, EDGE, INK, MINT, PANEL, SOFT, SURFACE, UI, Action, AssetView, Rows, Tabs, label, plot_timings, theme
 
 OUT = BUILD / "tests-out"
 RUNTIME = (Path(sys._MEIPASS) / "runtime" if getattr(sys, "frozen", False)
@@ -54,6 +55,7 @@ class SnapshotExport(ExportPanel):
                      f"+{max(0,parent.winfo_rooty()+(parent.winfo_height()-540)//2)}")
         header = tk.Frame(win, bg=PANEL, padx=22, pady=16)
         header.pack(fill="x")
+        label(header, "▍", fg=SIGNAL,size=18).pack(side="left")
         label(header, "导出游戏", size=18, fg=INK, bold=True).pack(side="left")
         label(header, project.name, size=16, fg=MINT, bold=True).pack(side="left", padx=15)
         label(header, f"已提交版本    /    Git  {revision}", size=13).pack(side="right")
@@ -114,14 +116,16 @@ class Builder:
 
         header = tk.Frame(root, bg=PANEL, padx=22, pady=13)
         header.pack(fill="x")
-        brand(header).pack(side="left")
+        brand(header, PANEL).pack(side="left")
         self.pause_btn = Action(header,"暂停观察",self.toggle,110,"\ue769",bg=PANEL,height=34)
         self.pause_btn.pack(side="right")
         Action(header, "编辑模式", self.open_editor, 112, "\ue70f", bg=PANEL, height=34).pack(
             side="right", padx=(0,8))
+        vent(header)
         self.light = label(header,textvariable=self.live,fg=MINT)
         self.light.pack(side="right", padx=20)
-        tk.Frame(root,bg=EDGE,height=1).pack(fill="x")
+        for color in (STEEL,DEEP):
+            tk.Frame(root,bg=color,height=2).pack(fill="x")
 
         footer = tk.Frame(root, bg=PANEL, padx=18, pady=7)
         footer.pack(side="bottom", fill="x")
@@ -133,8 +137,9 @@ class Builder:
         left.pack_propagate(False)
         title = tk.Frame(left,bg=PANEL)
         title.pack(fill="x",padx=18,pady=(20,13))
+        label(title,"▍",fg=SIGNAL,size=16).pack(side="left")
         label(title,"卡带库",fg=INK,size=16,bold=True).pack(side="left")
-        self.count = label(title,face="Consolas",fg=DIM)
+        self.count = label(title,face="Consolas",fg=SIGNAL,size=16)
         self.count.pack(side="right")
         search = tk.Frame(left,bg=SURFACE,padx=10,pady=7)
         search.pack(fill="x",padx=13,pady=(0,13))
@@ -167,6 +172,7 @@ class Builder:
         right.pack_propagate(False)
         feed = tk.Frame(right,bg=PANEL)
         feed.pack(fill="x",padx=18,pady=(19,10))
+        label(feed,"▍",fg=SIGNAL,size=16).pack(side="left")
         label(feed,"文件动态",size=16,fg=INK,bold=True).pack(side="left")
         self.scope = tk.BooleanVar()
         self.scope_btn = label(feed,"全部卡带  ↓",fg=MINT,size=12,cursor="hand2",takefocus=1)
@@ -186,16 +192,18 @@ class Builder:
         self.export_btn.pack(side="right")
         self.play_btn = Action(bar,"试玩",self.play_game,98,"\ue768")
         self.play_btn.pack(side="right",padx=8)
-        label(bar,textvariable=self.caption,fg=INK,face="Segoe UI",size=25,bold=True,bg=BG).pack(anchor="w")
+        label(bar,textvariable=self.caption,fg=INK,face="Consolas",size=26,bold=True,bg=BG).pack(anchor="w")
         label(bar,textvariable=self.subtitle,fg=DIM,size=12,bg=BG).pack(anchor="w",pady=(3,0))
 
-        self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9")
+        self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9\ue8b7")
         self.tabs.pack(fill="both",expand=True)
         stage = tk.Frame(self.tabs,bg=EDGE,padx=1,pady=1)
         code = tk.Frame(self.tabs,bg=PANEL)
         perf = ttk.Frame(self.tabs)
         for frame, title in ((stage, "成果预览"), (code, "文件内容"), (perf, "性能报告")):
             self.tabs.add(frame, text=title)
+        self.assets = AssetView(self.tabs)
+        self.tabs.add(self.assets, text="资源占用")
         info = tk.Frame(stage,bg=PANEL,padx=12,pady=9)
         info.pack(side="bottom",fill="x")
         self.expand_btn = label(info,"\ue740",size=16,fg=SOFT,face="Segoe MDL2 Assets",cursor="hand2")
@@ -205,8 +213,8 @@ class Builder:
         self.mirror_btn = Action(info,"旁观窗口",self.toggle_mirror,100,"\ue7f4",bg=PANEL,height=29)
         self.mirror_btn.pack(side="left",padx=8)
         label(info,textvariable=self.origin,fg=DIM,size=12).pack(side="left",fill="x",expand=True)
-        self.screen = tk.Canvas(stage,width=1,height=1,bg=DEEP,highlightthickness=0)
-        self.screen.pack(fill="both", expand=True)
+        self.screen = tk.Canvas(bezel(stage),width=1,height=1,bg=DEEP,highlightthickness=0)
+        self.screen.pack(fill="both", expand=True, padx=18, pady=15)
         self.screen.bind("<Configure>", lambda e:self.draw())
         self.screen.bind("<Unmap>", lambda e:self.mirror.close())
         self.screen.bind("<Map>", lambda e:self.draw())
@@ -235,9 +243,9 @@ class Builder:
         c = self.switch
         c.delete("all")
         on = self.follow.get()
-        rounded(c,0,1,34,18,9,MINT if on else "#394255")
+        plate(c,0,1,34,18,MINT if on else DARK,DEEP,STEEL)
         x = 24 if on else 10
-        c.create_oval(x-7,3,x+7,17,width=0,fill=DEEP if on else SOFT)
+        plate(c,x-7,3,14,14,DARK if on else SOFT,LIGHT,DEEP)
 
     def list_history(self):
         local = self.scope.get()
@@ -373,8 +381,9 @@ class Builder:
         if events:
             self.status.set(f"{now()}    已确认 {len(events)} 个文件变化")
         self.live.set("●   观察中     " + now())
-        if self.project:
+        if self.project and events and target == self.project:
             self.subtitle.set(self.describe())
+            self.assets.update_files(self.entries())
         if self.mirroring:
             self.draw()
         if first and self.preview_initial:
@@ -409,6 +418,7 @@ class Builder:
         self.project = project
         self.highlight()
         self.caption.set(project.name)
+        self.assets.update_files(self.entries())
         self.subtitle.set(self.describe())
         if self.scope.get():
             self.list_history()
@@ -574,6 +584,7 @@ class Builder:
         c = self.screen
         w, h = c.winfo_width(), c.winfo_height()
         c.delete("all")
+        c.scene = self.photo = None
         if self.mirroring and c.winfo_ismapped() and not self.paused:
             if self.mirror.connect(c):
                 self.mirror.position(c)
@@ -585,7 +596,7 @@ class Builder:
         self.origin.set(getattr(self, "label", ""))
         if self.image is None:
             if min(w,h)>1:
-                idle_art(c,w,h)
+                idle_art(c,w,h,UI,self.project is not None)
             return
         ratio = min(w/self.image.width, h/self.image.height)
         size = tuple(max(1, round(n*ratio)) for n in self.image.size)

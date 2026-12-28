@@ -74,6 +74,13 @@ def observe(carts, examples, base, project):
         assert not view.events
         scan()
         assert len(view.events) == 1 and view.events[0][1].action == "修改"
+        view.tabs.select(3)
+        root.update()
+        sizes = sorted((stamp[1] for stamp in view.entries().values()), reverse=True)
+        assert view.assets.total == sum(view.assets.sizes) == sum(sizes)
+        ids = view.assets.rows.get_children()
+        assert len(ids) == len(sizes) and view.assets.graph.find_all()
+        assert view.assets.rows.item(ids[0],"values")[0] == "main.lua"
         view.history.selection_set(0)
         view.inspect(None)
         settle()

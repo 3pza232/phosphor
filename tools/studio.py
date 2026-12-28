@@ -10,7 +10,8 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
-from builder_ui import BG, SURFACE, PANEL, INK, DIM, MINT, Action, Rows, Tabs, brand, label, theme
+from builder_art import brand, format_icon
+from builder_ui import BG, SURFACE, PANEL, INK, DIM, MINT, Action, Rows, Tabs, label, theme
 from export_game import BUILD, ROOT, OUT, execute, export_game
 from export_web import export_web
 from export_android import export_android
@@ -51,19 +52,19 @@ class ExportPanel:
         formats = tk.Frame(parent, bg=BG)
         formats.pack(fill="x")
         cards = {}
-        for i, (target, name, desc, symbol) in enumerate((
-                ("exe", "单个 EXE", "Windows  ·  x64", "\ue770"),
-                ("zip", "游戏 ZIP", "Windows  ·  x64", "\ue8b7"),
-                ("html", "Web 网页", "HTML  ·  试玩广告", "\ue774"),
-                ("apk", "Android", "调试 APK  ·  64 位", "\ue8ea"))):
+        for i, (target, name, desc) in enumerate((
+                ("exe", "单个 EXE", "Windows  ·  x64"),
+                ("zip", "游戏 ZIP", "Windows  ·  x64"),
+                ("html", "Web 网页", "HTML  ·  试玩广告"),
+                ("apk", "Android", "调试 APK  ·  64 位"))):
             formats.columnconfigure(i, weight=1, uniform="formats")
             tile = tk.Frame(formats, padx=10, pady=12, highlightthickness=1, takefocus=1)
             tile.grid(row=0, column=i, sticky="ew", padx=(0, 10 if i < 3 else 0))
-            icon = label(tile, symbol, face="Segoe MDL2 Assets", size=22)
+            icon = format_icon(tile, target)
             icon.pack(side="left", padx=(0, 8))
             label(tile, name, bold=True, size=15, fg=INK).pack(anchor="w")
             label(tile, desc, size=12, fg=DIM).pack(anchor="w", pady=(3,0))
-            cards[target] = tile, icon
+            cards[target] = tile
             for widget in (tile, *tile.winfo_children()):
                 widget.configure(cursor="hand2")
                 for event in ("<Button-1>", "<Return>", "<space>"):
@@ -119,14 +120,13 @@ class ExportPanel:
 
         def update(*_):
             target = self.target.get()
-            for key, (tile, icon) in cards.items():
+            for key, tile in cards.items():
                 selected = key == target
                 color = "#18352f" if selected else PANEL
                 edge = MINT if selected else SURFACE
                 tile.configure(bg=color, highlightbackground=edge, highlightcolor=INK)
                 for child in tile.winfo_children():
                     child.configure(bg=color)
-                icon.configure(fg=MINT if selected else DIM)
             portable = target in ("html", "apk")
             for widget in icon_fields:
                 widget.grid_remove() if target == "html" else widget.grid()
