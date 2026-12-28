@@ -1,5 +1,6 @@
 #include "core/defaults.hpp"
 #include "player/bundle.hpp"
+#include "player/scenario.hpp"
 #include "core/font_files.hpp"
 #include "core/json_lite.hpp"
 #include "engine/runtime.hpp"
@@ -25,6 +26,8 @@ struct Options {
     std::string cart = "game.phos", saves = "saves", language = "zh", screenshot, report;
     std::string title, notices;
     std::vector<std::string> keys;
+    std::vector<player::Segment> steps;
+    unsigned seed = 1;
     WindowOptions window;
     int cell = 12, frames = 0;
     bool headless = false, mute = false, offline = false, profile = false;
@@ -62,6 +65,13 @@ Options parse(int argc, char** argv) {
         else if (arg == "--screenshot") opts.screenshot = path();
         else if (arg == "--report") opts.report = path();
         else if (arg == "--key") opts.keys.push_back(value());
+        else if (arg == "--seed") opts.seed = number(0, 2147483647);
+        else if (arg == "--step") opts.steps.push_back(player::parse_segment(value()));
+        else if (arg == "--capture") {
+            if (opts.steps.empty() || opts.steps.back().capture)
+                throw std::invalid_argument("--capture needs a preceding --step");
+            opts.steps.back().capture = true;
+        }
         else if (arg == "--frames") opts.frames = number(1, 10000000);
         else if (arg == "--cell") opts.cell = number(4, 32);
         else if (arg == "--lang") opts.language = value();
@@ -78,6 +88,17 @@ Options parse(int argc, char** argv) {
     if (opts.cell < 4 || opts.cell > 32) throw std::invalid_argument("invalid cell size");
     if (opts.language != "zh" && opts.language != "en") throw std::invalid_argument("expected zh or en");
     if (!opts.frames && !opts.screenshot.empty()) throw std::invalid_argument("--screenshot needs --frames");
+    if (!opts.steps.empty()) {
+        if (!opts.headless || opts.report.empty() || !opts.keys.empty() || opts.frames || opts.steps.size() > 64)
+            throw std::invalid_argument("use 1..64 steps with --headless --report, without --frames or --key");
+        int captures = 0;
+        for (const auto& segment : opts.steps) {
+            opts.frames += segment.frames;
+            if (segment.capture) ++captures;
+        }
+        if (opts.frames > 3600 || captures > 12)
+            throw std::invalid_argument("scenario exceeds 3600 frames or 12 captures");
+    }
     if (opts.headless && !opts.frames) throw std::invalid_argument("--headless needs --frames");
     if (!opts.keys.empty() && (!opts.headless || int(opts.keys.size()) * 2 > opts.frames))
         throw std::invalid_argument("--key requires headless playback and two frames per key");
@@ -247,32 +268,42 @@ void run(Options o) {
     }
     if (fonts.empty()) throw std::runtime_error("missing theme/font/default");
     Runtime game(o.saves, fonts, o.language, {!o.mute && !o.headless, !o.offline && !o.headless, o.cell});
-    if (!game.load(o.cart)) throw std::runtime_error(game.error());
+    if (!game.load(o.cart, o.seed)) throw std::runtime_error(game.error());
     Profile profile;
+    std::vector<std::string> states;
     if (o.headless) {
-        for (int i = 0; i < o.frames; ++i) {
-            const size_t index = static_cast<size_t>(i / 2);
-            if (index < o.keys.size()) game.input().set_key(o.keys[index], i % 2 == 0);
-            if (!game.step()) throw std::runtime_error(game.error());
+        if (!o.steps.empty()) {
+            states = player::run_scenario(game, o.steps, o.cell, o.report);
+        } else {
+            for (int i = 0; i < o.frames; ++i) {
+                const size_t index = static_cast<size_t>(i / 2);
+                if (index < o.keys.size()) game.input().set_key(o.keys[index], i % 2 == 0);
+                if (!game.step()) throw std::runtime_error(game.error());
+            }
         }
-        if (!o.screenshot.empty()) {
-            const auto image = game.render(o.cell);
-            if (!image) throw std::runtime_error(game.error());
-            std::string error;
-            if (!write_png(*image, o.screenshot, error)) throw std::runtime_error(error);
-        }
+        if (!o.screenshot.empty()) player::save_frame(game, o.cell, o.screenshot);
     } else {
         play(game, o, fonts, profile);
     }
     if (!o.report.empty()) {
         std::ofstream file(o.report, std::ios::binary);
-        const auto debug = game.observe();
+        const auto debug = states.empty() ? game.observe() : states.back();
         file << "{\"title\":" << json::quote(o.title.empty() ? game.title() : o.title)
              << ",\"cell\":" << o.cell << ",\"language\":" << json::quote(o.language)
              << ",\"fullscreen\":" << (o.window.fullscreen ? "true" : "false")
              << ",\"audio\":"
              << (game.audio_available() ? "true" : "false") << ",\"debug\":"
              << (debug.empty() ? "null" : debug);
+        if (!states.empty()) {
+            file << ",\"seed\":" << o.seed << ",\"steps\":[";
+            int frame = 0;
+            for (size_t i = 0; i < states.size(); ++i) {
+                frame += o.steps[i].frames;
+                if (i) file << ',';
+                file << "{\"frame\":" << frame << ",\"debug\":" << states[i] << '}';
+            }
+            file << ']';
+        }
         if (o.profile) profile.write(file);
         file << "}";
         file.close();

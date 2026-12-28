@@ -35,6 +35,42 @@ def play(exe, cwd, label, *args, gl=False):
         return state, img.convert("RGB")
 
 
+def scenario(root):
+    probe = root / "inputs.phos"
+    with zipfile.ZipFile(probe, "w") as archive:
+        archive.writestr("manifest.lua", 'return {id="inputs",name="Test",phos_api=16,entry="main.lua"}')
+        archive.writestr("main.lua", """
+local presses, releases, held, combo = 0, 0, 0, 0
+function init()
+  phos.observe({counts=function() return {presses, releases, held, combo} end})
+end
+function update()
+  if phos.input.pressed("a") then presses = presses + 1 end
+  if phos.input.released("a") then releases = releases + 1 end
+  if phos.input.down("a") then
+    held = held + 1
+    if phos.input.down("right") then combo = combo + 1 end
+  end
+end
+function draw() end
+""")
+    report = root / "trace.json"
+    cmd = [PLAYER, "--cart", probe, "--headless", "--report", report, "--save-dir", root / "saves"]
+    for bad in (["--step", "0"], ["--step", "2:a+a"], ["--step", "1:+"],
+                ["--step", "3600", "--step", "1"], ["--capture"], ["--step", "1", "--key", "a"],
+                ["--step", "1", "--frames", "3"], ["--step", "1", "--capture"] * 13):
+        assert subprocess.run(cmd + bad, cwd=root, capture_output=True, timeout=5).returncode == 1
+        assert not report.exists()
+    subprocess.run(cmd + ["--step", "3:a", "--step", "2:a+right", "--capture", "--step", "1",
+                          "--step", "1:a", "--seed", "17"], cwd=root, check=True, timeout=15)
+    data = json.loads(report.read_text(encoding="utf8"))
+    assert data["seed"] == 17 and data["debug"] == data["steps"][-1]["debug"]
+    assert [s["frame"] for s in data["steps"]] == [3, 5, 6, 7]
+    assert [s["debug"]["counts"] for s in data["steps"]] == [
+        [1, 0, 3, 0], [1, 0, 5, 2], [1, 1, 5, 2], [2, 1, 6, 2]]
+    assert list(root.glob("trace.json.*.png")) == [root / "trace.json.5.png"]
+
+
 def verify(root, gl):
     src = BUILD / "devkit/examples/orbit"
     base, expected = play(PLAYER, root, "reference", "--cart", src)
@@ -60,6 +96,7 @@ def verify(root, gl):
         print("player GL OK, audio device", win["audio"])
         return
 
+    scenario(root)
     report = root / "launch.json"
     notice = root / "notice.txt"
     subprocess.run([one, "--notices", notice], cwd=root, check=True, timeout=10)
