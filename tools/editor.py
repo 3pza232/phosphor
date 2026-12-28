@@ -122,7 +122,7 @@ class Editor:
         self.busy = self.paused = self.closed = False
         self.image = self.photo = self.timer = None
         self.events = []
-        self.status = tk.StringVar(value="自动观察只读   ·   项目与 Agent 独立运行")
+        self.status = tk.StringVar(value="自动观察只读")
         self.caption = tk.StringVar()
         self.subtitle = tk.StringVar()
         self.origin = tk.StringVar()
@@ -317,7 +317,7 @@ class Editor:
         right.pack(side="right", fill="y")
         right.pack_propagate(False)
         label(right, "文件动态", size=16, fg=INK, bold=True).pack(anchor="w", padx=18, pady=(20, 6))
-        label(right, "全部项目   /   Git 变更与本次会话", size=12, fg=DIM).pack(
+        label(right, "全部项目   /   双击定位文件", size=12, fg=DIM).pack(
             anchor="w", padx=18, pady=(0, 12)
         )
         self.history = Rows(right, self.jump)
@@ -346,7 +346,7 @@ class Editor:
             self.listing.column(key, width=width, minwidth=60, stretch=key == "path", anchor="w")
         self.listing.tag_configure("odd", background="#1e2732")
         self.listing.tag_configure("missing", foreground="#e6a68c")
-        self.listing.bind("<ButtonRelease-1>", self.open_row)
+        self.listing.bind("<Double-1>", self.open_row)
         self.listing.bind("<Return>", lambda _: self.open_selected())
         self.listing.bind("<Button-3>", self.context)
         self.empty = tk.Frame(home, bg=PANEL)
@@ -365,7 +365,7 @@ class Editor:
         )
         self.home_scroll = ttk.Scrollbar(home, command=self.listing.yview)
         self.listing.configure(yscrollcommand=self.home_scroll.set)
-        label(home, "单击进入项目    ·    右键打开目录、移除或删除项目", bg=BG, fg=DIM).pack(
+        label(home, "双击进入项目    ·    右键打开目录、移除或删除项目", bg=BG, fg=DIM).pack(
             side="bottom", anchor="w", pady=(16, 0)
         )
 
@@ -453,8 +453,9 @@ class Editor:
 
     def open_row(self, event):
         row = self.listing.identify_row(event.y)
-        if row:
+        if row and self.listing.identify_region(event.x, event.y) == "cell":
             self.enter(Path(row))
+            return "break"
 
     def open_selected(self):
         if self.listing.selection():
@@ -505,7 +506,7 @@ class Editor:
         self.paths = self.library.paths()
         self.refresh_home()
         self.root.title("PHOSPHOR Editor    /    项目总览")
-        self.status.set("自动观察只读   ·   项目与 Agent 独立运行")
+        self.status.set("自动观察只读")
 
     def enter(self, project):
         if project not in self.paths or not (project / "manifest.lua").is_file():

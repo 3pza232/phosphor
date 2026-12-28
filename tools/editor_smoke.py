@@ -89,8 +89,25 @@ def observe(carts, examples, base, project):
         view.home()
         root.update()
         assert view.right.winfo_ismapped() and view.listing.exists(str(project))
-        view.jump(0)
+        def click(widget, x, y, stamp):
+            widget.event_generate("<ButtonPress-1>", x=x, y=y, time=stamp)
+            widget.event_generate("<ButtonRelease-1>", x=x, y=y, time=stamp + 10)
+            root.update()
+
+        x, y, _, height = view.listing.bbox(str(project), "name")
+        click(view.listing, x + 12, y + height // 2, 1000)
+        assert view.project is None and view.listing.selection() == (str(project),)
+        view.refresh_home()
+        click(view.listing, x + 12, y + height // 2, 1120)
+        assert view.project == project
+        view.home()
+        root.update()
+        assert view.status.get() == "自动观察只读"
+        click(view.history, 24, 24, 2000)
+        assert view.project is None and view.history.curselection() == (0,)
+        click(view.history, 24, 24, 2130)
         settle()
+        assert view.project == project
         assert "M" in view.tree.item("main.lua", "values")[0]
         content = view.code.get("1.0", "end")
         assert "function init()" in content and "uncommitted" in content, view.status.get()

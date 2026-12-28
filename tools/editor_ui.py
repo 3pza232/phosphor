@@ -186,6 +186,7 @@ class Rows(tk.Canvas):
         self.bind("<Motion>", lambda e: self.point(e.y))
         self.bind("<Leave>", lambda e: self.point(-1))
         self.bind("<Button-1>", self.click)
+        self.bind("<Double-1>", lambda e: self.pick(self.top + e.y // self.pitch))
         self.bind("<MouseWheel>", lambda e: self.scroll(-int(e.delta / 120)))
         for key, delta in (("Up", -1), ("Down", 1)):
             self.bind("<" + key + ">", lambda e, d=delta: self.move(d))
@@ -210,10 +211,13 @@ class Rows(tk.Canvas):
 
     def click(self, event):
         self.focus_set()
-        self.pick(self.top + event.y // self.pitch)
+        index = self.top + event.y // self.pitch
+        if 0 <= index < len(self.rows):
+            self.selection_set(index)
 
     def move(self, delta):
-        self.pick(max(0, min(self.selected + delta, len(self.rows) - 1)))
+        if self.rows:
+            self.selection_set(max(0, min(self.selected + delta, len(self.rows) - 1)))
 
     def pick(self, i):
         if 0 <= i < len(self.rows):
