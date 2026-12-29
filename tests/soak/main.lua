@@ -10,6 +10,7 @@ end
 
 function init()
     empty()
+    phos.screen.put(0, 0, "I", C.white)
     assert(not phos.input.released("a") and phos.input.text() == "")
     phos.sys.capture_escape(true)
     phos.input.capture_mouse(true)
@@ -17,6 +18,7 @@ end
 
 function update()
     tick = tick + 1
+    if tick == 1 and not phos.input.down("a") then assert(require("transitions")) end
     if tick % 20 == 1 then
         if canvas then
             canvas:release()
@@ -37,3 +39,11 @@ function draw()
     if tick % 20 == 1 then assert(G.resources().snapshot_bytes >= 160 * 90 * 4) end
     if phos.input.pressed("y") then error("soak draw failure") end
 end
+
+-- Lua 关闭时仍可执行终结回调。它们触及的宿主状态也必须随本次会话回收。
+sentinel = setmetatable({}, {__gc = function()
+    phos.layer.create("late")
+    phos.input.capture_mouse(true)
+    phos.sys.capture_escape(true)
+    require("late")
+end})

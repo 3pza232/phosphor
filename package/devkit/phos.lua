@@ -875,6 +875,7 @@ phos.scene = {}
 
 ---压入一层场景。spec 字段：id（缺省 "scene"）/ modal / pause_world / audio_pause，
 ---以及 update(dt) / draw() / on_enter() / on_exit(result) 四个可选函数。
+---场景回调内的 push、pop、clear 按顺序延后应用，返回成功只表示入队。每条回调链最多排入 64 项。
 ---@param spec table
 ---@return boolean ok, string|nil err 栈满或 on_enter 报错时返回 false
 function phos.scene.push(spec) end

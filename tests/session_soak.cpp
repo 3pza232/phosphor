@@ -10,6 +10,19 @@
 #endif
 
 namespace {
+void check_transitions(phos::Runtime& game, const std::string& path) {
+    for (const auto* key : {"b", "start"}) {
+        if (!game.load(path)) throw std::runtime_error(game.error());
+        game.input().set_key(key, true);
+        const bool update = key[0] == 's';
+        if (update && !game.step()) throw std::runtime_error(game.error());
+        const char* expected = update ? "deferred exit failure" : "deferred enter failure";
+        if (game.step() || game.error().find(expected) == std::string::npos || game.frame_view().base)
+            throw std::runtime_error(std::string("expected ") + expected + ", got " + game.error());
+    }
+    if (!game.load(path) || !game.step() || !game.step()) throw std::runtime_error(game.error());
+}
+
 // 进程私有提交量包含分配器保留的空间。报告趋势，不能单凭一次增长判定泄漏。
 size_t private_bytes() {
 #ifdef _WIN32
@@ -24,9 +37,13 @@ size_t private_bytes() {
 int session_soak(const std::string& path, int rounds) {
     if (rounds < 1 || rounds > 10000) throw std::invalid_argument("expected 1..10000 rounds");
     phos::Runtime game("tests-out/engine/saves", {});
+    check_transitions(game, path);
     constexpr int frames = 120;
     for (int i = 1; i <= rounds; ++i) {
         if (!game.load(path)) throw std::runtime_error(game.error());
+        if (game.screen().at(0, 0).ch != U'I' || game.screen().at(67, 0).ch != U'|' ||
+            game.frame_view().chrome->at(67, 0).ch != U'|')
+            throw std::runtime_error("initial frame not visible immediately after load");
         game.input().set_key("a", true);
         for (int j = 0; j < frames; ++j)
             if (!game.step()) throw std::runtime_error(game.error());
