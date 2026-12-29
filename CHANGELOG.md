@@ -3,6 +3,20 @@
 本文件记录面向卡带作者与发行版的**可见变化**；逐条实现细节见提交历史与 `docs/engine/acceptance.md`。
 版本号与 `phos_api` 世代以 `src/core/version.hpp` 和 `docs/api-reference.md` 为准。
 
+## 2.0.0
+
+### Windows 安装版
+
+- x64 Setup 一次安装游戏机、16 张源码卡带、Editor、CLI、独立 Player、共享 SDK、模板、示例、文档和 MCP。支持当前用户安装、中文路径、快捷方式、可选 PATH、原位修复与升级。
+- 游戏机的存档、设置、截图和个人内容移到 `%LOCALAPPDATA%\PHOSPHOR\shell`。`project migrate` 可预览旧 ZIP 的数据导入。卸载保留项目和个人数据，换址后固定 MCP 入口重新定位。
+- Lua Host API 保持 **16**。引擎仍可独立嵌入，项目不需要复制引擎或工具运行环境。
+
+### 游戏开发与分发
+
+- `phosphor-cli doctor` 诊断安装资源，`project new` 自带 Git 初始化。无需系统 Python 或 Git 即可建项、检查、试玩、自动验收、打包和运行五个 MCP 工具。Editor 的 Git 状态与已提交快照仍需系统 Git。
+- `project config` 输出 Codex 或 Claude Code 配置。`project repair` 可预览启动器修复，明确应用后保留原件。验收报告记录 SDK 和播放器版本。
+- Windows 可导出单文件 EXE 或游戏 ZIP。随附实验性 Web、试玩广告和双架构 Android 运行库，Android 调试 APK 另需 SDK 与 JDK，未提供商店签名与 AAB。
+
 ## 1.9.0
 
 ### 游戏机与引擎
