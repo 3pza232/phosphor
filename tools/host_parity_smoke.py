@@ -55,8 +55,8 @@ def compare(root):
               log_path=str(root / "host.log")) as host:
         # 连接前 Shell 可能已经推进。先接管时钟，再重新装卡建立可复现的起点。
         host.step(2)
-        for saved, plan in [(0, PLAN), (3, [(1, "")])]:
-            host.send("cart.reload")
+        for saved, plan in [(0, PLAN), (3, [(1, "")]), (3, [(2, "right"), (1, "")]), (3, [(4, "")])]:
+            assert host.send("cart.reload")["ok"]
             expected = player(cart, plan, root / "state.json")
             assert len(expected) == len(plan)
             elapsed = 0
@@ -78,6 +78,13 @@ def compare(root):
                 assert (rules["x"], rules["edges"], rules["confirms"]) == (3, 1, 2), rules
                 assert actual["draws"] > 0
                 print("60 steps, Shell / Player draws:", actual["draws"], other["draws"])
+        # 切换到缺失的卡带后应能重新装入原卡，恢复存档但不沿用上一局的输入。
+        assert not host.send("cart.load", path=str(root / "missing"))["ok"]
+        assert host.send("cart.load", path=str(cart))["ok"]
+        host.step(2)
+        recovered = player(cart, [(2, "")], root / "recovered.json")[0]
+        assert recovered["rules"]["saved"] == 3
+        assert host.state()["debug"]["rules"] == recovered["rules"]
 
 
 if __name__ == "__main__":
