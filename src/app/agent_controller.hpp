@@ -100,7 +100,7 @@ struct AgentServices {
     std::function<SaveStore*()> save;
     std::function<Cartridge*()> cart;
     std::function<std::string()> cart_path;
-    std::function<std::string()> cart_dir;  // 卡带目录（carts.scan 的扫描根）
+    std::string data_prefix;
     std::function<void(const std::string&)> load_cart;
     std::function<void()> eject_cart;
     std::function<bool()> playing;
@@ -148,7 +148,7 @@ public:
     static std::string layers_json(const LayeredScreen& layers);
     static std::string scenes_json(const HostContext& host);
     static std::string screen_lines_json(const Screen& screen);
-    std::string carts_json(const std::string& cart_dir, bool english) const;
+    std::string carts_json(const std::string& prefix, bool english) const;
     std::string shelf_json(const Shell& shell) const;
 };
 

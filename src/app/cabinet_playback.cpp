@@ -1,10 +1,11 @@
 #include "app/cabinet_playback.hpp"
 
 #include "core/log.hpp"
+#include <filesystem>
 
 namespace phos {
 
-void CabinetPlayback::load(const Skin& skin, const Palette& palette) {
+void CabinetPlayback::load(const Skin& skin, const Palette& palette, const std::string& prefix) {
     const auto& id = skin.cabinet;
     const int width = skin.grid_w(), height = skin.grid_h();
     host_.reset_script();
@@ -26,7 +27,10 @@ void CabinetPlayback::load(const Skin& skin, const Palette& palette) {
     host_.frame = 0;
     host_.rng.seed(1);
     script_ = std::make_unique<Cartridge>();
-    if (!script_->load_cabinet("theme/cabinet/" + id, host_, skin.enamel, skin.glass)) {
+    const auto dir = "theme/cabinet/" + id;
+    std::error_code ec;
+    const bool custom = !prefix.empty() && std::filesystem::is_directory(prefix + dir, ec);
+    if (!script_->load_cabinet(custom ? prefix + dir : dir, host_, skin.enamel, skin.glass)) {
         log::warn("cabinet " + id + ": " + script_->error());
         host_.reset_script();
         script_.reset();

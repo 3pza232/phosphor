@@ -2,6 +2,7 @@
 #include "core/json_lite.hpp"
 #include "core/version.hpp"
 #include "platform/paths.hpp"
+#include "platform/tools_launcher.hpp"
 
 #include <cstdio>
 #include <filesystem>
@@ -28,12 +29,15 @@ std::string_view probe(const fs::path& file) {
 
 int doctor(bool json) {
     using phos::json::Value;
-    const fs::path root(phos::platform::executable_dir());
-    const auto kit = root / kTemplate;
+    const auto paths = phos::platform::desktop_paths();
+    const auto& root = paths.bin;
+    const auto kit = paths.sdk / kTemplate;
     auto report = Value::of_object();
     report.members["version"] = Value::of_text(phos::kVersion);
     report.members["phos_api"] = Value::of_integer(phos::kPhosApiVersion);
     report.members["root"] = Value::of_text(root.u8string());
+    report.members["sdk"] = Value::of_text(paths.sdk.u8string());
+    report.members["content"] = Value::of_text(paths.content.u8string());
     auto checks = Value::of_array();
     bool ok = true;
     if (!json) std::printf("PHOSPHOR CLI %s (API %d)\n", phos::kVersion, phos::kPhosApiVersion);
@@ -56,14 +60,21 @@ int doctor(bool json) {
 #else
     check("player", root / "phosphor_player");
 #endif
-    check("api", root / "devkit/phos.lua");
+    check("api", paths.sdk / "devkit/phos.lua");
     check("manifest", kit / "manifest.lua");
     check("main", kit / "main.lua");
     check("game", kit / "game.lua");
     check("view", kit / "view.lua");
     check("panel", kit / "panel.lua");
-    check("font", root / "theme/font/default/font.ttf");
-    check("font_cn", root / "theme/font/default/font-cn.otf");
+    check("font", paths.content / "theme/font/default/font.ttf");
+    check("font_cn", paths.content / "theme/font/default/font-cn.otf");
+    if (paths.installed()) {
+        check("version", paths.home / "version.json");
+        check("tools", paths.sdk / "runtime/phosphor-tools.exe");
+        check("project", paths.sdk / "project/dev/phos.py");
+        check("mcp", root / "phosphor-mcp.exe");
+        if (!ok && !json) std::puts("安装资源不完整，请在原目录重新运行 PHOSPHOR Setup 修复。");
+    }
     report.members["checks"] = std::move(checks);
     report.members["ok"] = Value::of_boolean(ok);
     if (json) std::puts(report.dump().c_str());
@@ -79,6 +90,10 @@ int main(int argc, char** argv) {
         std::fputs("Usage: phosphor-cli doctor [--json]\n", stderr);
         return 2;
     }
+#ifdef _WIN32
+    if (argc >= 2 && std::string_view(argv[1]) == "project")
+        return phos::platform::run_tools(phos::platform::desktop_paths().home, L"");
+#endif
     phos::CliOptions opts;
     if (auto err = phos::parse_cli(argc, argv, opts)) {
         if (*err == phos::kVersionRequest) {
@@ -91,7 +106,7 @@ int main(int argc, char** argv) {
         }
     }
     if (opts.create) {
-        const auto root = std::filesystem::path(phos::platform::executable_dir());
+        const auto root = phos::platform::desktop_paths().sdk;
         return phos::cli::run_create(opts, (root / kTemplate).string());
     }
     if (opts.check_cart) return phos::cli::run_check_cart(*opts.check_cart, opts.json);
@@ -99,6 +114,7 @@ int main(int argc, char** argv) {
     std::puts("phosphor-cli --new <directory> [--id id] [--name title] [--author name]\n"
               "phosphor-cli --check-cart <directory|file.phos> [--json]\n"
               "phosphor-cli --pack <directory> --out <file.phos> [--json]\n"
-              "phosphor-cli doctor [--json]");
+              "phosphor-cli doctor [--json]\n"
+              "phosphor-cli project --help (Setup)");
     return argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h") ? 0 : 2;
 }

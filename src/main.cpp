@@ -21,6 +21,8 @@ namespace {
 /// 这样从任意目录跑 --check-api/--new 都能找到随发行包分发的 devkit/，
 /// 但开发仓库里仍然优先用当前工作树的那一份。
 std::string devkit_path(const std::string& relative) {
+    const auto paths = phos::platform::desktop_paths();
+    if (paths.installed()) return (paths.sdk / relative).string();
     std::error_code ec;
     if (std::filesystem::is_regular_file(relative, ec) ||
         std::filesystem::is_directory(relative, ec))
@@ -54,6 +56,11 @@ void resolve_content_root(const std::optional<std::string>& forced) {
         if (ec) std::fprintf(stderr, "WARN: cannot enter --root %s: %s\n", forced->c_str(),
                              ec.message().c_str());
         else phos::log::info("content root: " + *forced);
+        return;
+    }
+    const auto paths = phos::platform::desktop_paths();
+    if (paths.installed()) {
+        fs::current_path(paths.content);
         return;
     }
     const fs::path cwd = fs::current_path(ec);
@@ -255,6 +262,28 @@ int main(int argc, char** argv) {
         return run_check_packs(std::filesystem::current_path().string(), opts.json);
     }
 
+    const auto paths = phos::platform::desktop_paths();
+    if (paths.installed()) {
+        namespace fs = std::filesystem;
+        const auto data = paths.user_data() / "shell";
+        std::error_code ec;
+        for (const auto* sub : {"carts", "theme", "mods", "saves"}) {
+            fs::create_directories(data / sub, ec);
+            if (ec) {
+                std::fprintf(stderr, "Cannot create %s: %s\\n", data.u8string().c_str(), ec.message().c_str());
+                return 2;
+            }
+        }
+        opts.data_prefix = data.string() + "/";
+        if (!opts.save_dir) opts.save_dir = (data / "saves").string();
+        if (!opts.config) opts.config = (data / "config.json").string();
+        if (!opts.recent) opts.recent = (data / "recent.txt").string();
+        if (!opts.root) {
+            for (auto* arg : {&opts.save_dir, &opts.config, &opts.recent, &opts.screenshot})
+                if (*arg) **arg = fs::absolute(**arg).string();
+            if (opts.cart && fs::exists(*opts.cart)) opts.cart = fs::absolute(*opts.cart).string();
+        }
+    }
     resolve_content_root(opts.root);
     phos::App app;
     return app.run(opts);

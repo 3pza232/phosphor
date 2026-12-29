@@ -5,12 +5,21 @@
 #include "render/font.hpp"
 
 #include <string>
+#include <algorithm>
 
 namespace phos {
 
-void FontState::scan(const std::string& font_dir) {
+void FontState::scan(const std::string& font_dir, const std::string& prefix) {
     font_dir_ = font_dir;
     schemes_ = scan_font_schemes(font_dir);
+    if (!prefix.empty()) {
+        for (auto& scheme : scan_font_schemes(prefix + font_dir)) {
+            auto it = std::find_if(schemes_.begin(), schemes_.end(),
+                                   [&](const auto& old) { return old.name == scheme.name; });
+            if (it == schemes_.end()) schemes_.push_back(std::move(scheme));
+            else *it = std::move(scheme);
+        }
+    }
     names_.clear();
     names_.reserve(schemes_.size());
     for (const FontScheme& scheme : schemes_) names_.push_back(scheme.name);

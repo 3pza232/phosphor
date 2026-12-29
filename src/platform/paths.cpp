@@ -1,6 +1,8 @@
 #include "platform/paths.hpp"
 
 #include <filesystem>
+#include <cstdlib>
+#include <stdexcept>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -25,6 +27,30 @@ std::string executable_dir() {
     buffer[length] = '\0';
     return std::filesystem::path(buffer).parent_path().string();
 #endif
+}
+
+DesktopPaths desktop_paths() {
+    namespace fs = std::filesystem;
+    fs::path bin(executable_dir());
+    const auto home = bin.parent_path();
+    std::error_code ec;
+    if ((bin.filename() == "cli" || bin.filename() == "shell") &&
+        (fs::is_regular_file(home / "version.json", ec) ||
+         fs::is_regular_file(home / "sdk/runtime/phosphor-tools.exe", ec)))
+        return {bin, home, home / "sdk", home / "shell"};
+    return {bin, {}, bin, bin};
+}
+
+std::filesystem::path DesktopPaths::user_data() const {
+    if (!installed()) return {};
+#ifdef _WIN32
+    const auto* local = _wgetenv(L"LOCALAPPDATA");
+#else
+    const auto* local = std::getenv("LOCALAPPDATA");
+#endif
+    if (!local || !std::filesystem::path(local).is_absolute())
+        throw std::runtime_error("LOCALAPPDATA unavailable");
+    return std::filesystem::path(local) / "PHOSPHOR";
 }
 
 } // namespace phos::platform

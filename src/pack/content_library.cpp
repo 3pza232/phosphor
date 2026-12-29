@@ -41,19 +41,22 @@ int find_index(const std::vector<T>& items, const std::string& id, IdOf id_of) {
 
 } // namespace
 
-void ContentLibrary::scan(const Config& config) {
+void ContentLibrary::scan(const Config& config, const std::string& prefix) {
     // 色板：先塞兜底，再叠用户区、出厂区
     palettes.push_back(raw_palette());
+    if (!prefix.empty()) merge_packs(palettes, scan_palettes(prefix + kUserPaletteDir));
     merge_packs(palettes, scan_palettes(kUserPaletteDir));
     merge_packs(palettes, scan_palettes(kFactoryPaletteDir));
     palette_index = 0;  // 先指向兜底；主题在 resolve_palette 里解
 
-    skins = scan_skins(kUserSkinDir);
+    if (!prefix.empty()) merge_packs(skins, scan_skins(prefix + kUserSkinDir));
+    merge_packs(skins, scan_skins(kUserSkinDir));
     merge_packs(skins, scan_skins(kFactorySkinDir));
     if (skins.empty()) skins.push_back(builtin_skin());
     skin_index = index_of_id(skins, config.skin, [](const Skin& s) { return s.id; });
 
-    boots = scan_boots(kUserBootDir);
+    if (!prefix.empty()) merge_packs(boots, scan_boots(prefix + kUserBootDir));
+    merge_packs(boots, scan_boots(kUserBootDir));
     merge_packs(boots, scan_boots(kFactoryBootDir));
     // 兜底不变量：boots[0] 永远有效（dir 为空 = 不加载脚本，由内置自检屏接管）。
     // 磁盘上一个 boot 包都没有时也必须能开机——App 的启动日志与开机流程都直接索引它
@@ -61,13 +64,15 @@ void ContentLibrary::scan(const Config& config) {
     boot_index = index_of_id(boots, config.boot, [](const BootPack& b) { return b.id; });
 
     sounds.push_back(silent_sound_pack());
+    if (!prefix.empty()) merge_packs(sounds, scan_sounds(prefix + kUserSoundDir));
     merge_packs(sounds, scan_sounds(kUserSoundDir));
     merge_packs(sounds, scan_sounds(kFactorySoundDir));
     sound_index = index_of_id(sounds, config.sound, [](const SoundPack& s) { return s.id; });
 
     // 卡带架样式：list / window 是主机内置样式，不是包；字符串只指向包时才去列表里找。
     // 指定的包不存在（被删 / 名字写错）→ index 保持 -1，主机按内置 window 渲染并留痕
-    shelves = scan_shelves(kUserShelfDir);
+    if (!prefix.empty()) merge_packs(shelves, scan_shelves(prefix + kUserShelfDir));
+    merge_packs(shelves, scan_shelves(kUserShelfDir));
     merge_packs(shelves, scan_shelves(kFactoryShelfDir));
     // window 占固定的第二个位置，包缺失时由内置绘制器接管。
     shelves.erase(std::remove_if(shelves.begin(), shelves.end(),

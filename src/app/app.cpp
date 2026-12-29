@@ -19,6 +19,7 @@
 namespace phos {
 
 int App::run(const CliOptions& opts) {
+    data_prefix_ = opts.data_prefix;
     if (opts.config) config_path_ = *opts.config;
     if (opts.recent) recent_path_ = *opts.recent;
     config_ = load_config(config_path_);
@@ -30,11 +31,11 @@ int App::run(const CliOptions& opts) {
     // 覆盖表必须先于任何内容扫描落地，否则被覆盖的包/卡带会先按原样扫一遍
     set_disabled(config_.mods_disabled);
     set_enabled(config_.mods_enabled);
-    ModScan mod_scan = scan_mods();
+    ModScan mod_scan = scan_mods(data_prefix_);
     set_overrides(std::move(mod_scan.overrides));
 
     // 内容包（皮肤/色板/开机动画/音效）：扫描用户区+出厂区并按配置定位 —— 交给内容库
-    packs_.scan(config_);
+    packs_.scan(config_, data_prefix_);
     active_palette_ = packs_.palette();  // 解析前先用出厂兜底；apply_skin 里再按主题解一次
 
     apply_skin(packs_.skin_index, nullptr);  // 建立几何与外壳
@@ -42,7 +43,7 @@ int App::run(const CliOptions& opts) {
 
     // 字体方案：theme/font/<方案名>/，方案内 font.* 是主字体（ASCII 与字形风格）、
     // font-cn.* 之类补齐它缺的码位。方案可用 font.lua 显式声明字号与回退顺序
-    fonts_.scan(kFontDir);
+    fonts_.scan(kFontDir, data_prefix_);
     fonts_.load_chain(config_.font);
     font_px_ = fonts_.effective_px(config_.font_size);  // 字号：用户设置 > 方案声明 > 出厂默认
     host_.cell_px = font_px_;                           // ink_box 的兜底宽度随格边长
@@ -370,7 +371,7 @@ bool App::boot_should_end() const {
 
 /// 按卡带架上的下标插卡（路径来自卡带列表，见 Shell::cart_path_at）
 void App::refresh_shelf_order() {
-    std::vector<CartInfo> carts = scan_carts(kCartDir);
+    std::vector<CartInfo> carts = scan_carts(kCartDir, data_prefix_);
     order_by_recent(carts, load_recent(recent_path_));
     shell_.set_carts(std::move(carts));
 }

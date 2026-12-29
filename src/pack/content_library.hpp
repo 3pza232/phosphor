@@ -36,7 +36,7 @@ struct ContentLibrary {
 
     /// 扫描用户区 + 出厂区并按配置里的选择定位各索引。
     /// 目录缺失 / 包损坏只是少几项，绝不抛（回退见文件头的不变量）。
-    void scan(const Config& config);
+    void scan(const Config& config, const std::string& prefix = {});
 
     const Skin& skin() const { return skins[static_cast<size_t>(skin_index)]; }
     const Palette& palette() const { return palettes[static_cast<size_t>(palette_index)]; }

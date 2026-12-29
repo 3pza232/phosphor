@@ -179,6 +179,7 @@ endif()
 # 版本号从 version.hpp 解析，保持单一真源；非 Windows 平台跳过（图标随平台而异）。
 if(WIN32)
     enable_language(RC)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/core/version.hpp)
     set(PHOS_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/package/theme/icon/phos_icon.ico")
     file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/src/core/version.hpp" PHOS_VERSION_LINE
          REGEX "kVersion[ \t]*=")
@@ -197,6 +198,21 @@ if(WIN32)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tools/phos_icon.rc.in"
                    "${CMAKE_BINARY_DIR}/shell_icon.rc" @ONLY)
     target_sources(phosphor-shell PRIVATE "${CMAKE_BINARY_DIR}/shell_icon.rc")
+
+    # 安装版只保留两个小入口。开发用的单文件 Editor 仍可由 package_editor.py 构建。
+    add_executable(phosphor-mcp tools/windows/launcher.cpp)
+    add_executable(editor-entry WIN32 tools/windows/launcher.cpp)
+    target_compile_definitions(editor-entry PRIVATE PHOS_EDITOR)
+    set(PHOS_PROGRAM "phosphor-editor")
+    set(PHOS_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/tools/art/phosphor-editor.ico")
+    configure_file(tools/phos_icon.rc.in editor_icon.rc @ONLY)
+    target_sources(editor-entry PRIVATE "${CMAKE_BINARY_DIR}/editor_icon.rc")
+    foreach(entry IN ITEMS phosphor-mcp editor-entry)
+        target_include_directories(${entry} PRIVATE src)
+        if(MINGW)
+            target_link_options(${entry} PRIVATE -static)
+        endif()
+    endforeach()
 endif()
 
 # --- 纯逻辑单元测试：不依赖 GL / GLFW / Lua，可无窗口、无显卡运行 ---

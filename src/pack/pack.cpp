@@ -480,21 +480,23 @@ std::vector<ShelfPack> scan_shelves(const std::string& dir) {
     });
 }
 
-ModScan scan_mods() {
+ModScan scan_mods(const std::string& prefix) {
     namespace fs = std::filesystem;
     ModScan scan;
     std::error_code ec;
-    if (!fs::is_directory("mods", ec)) return scan;
+
 
     // 先收齐候选 mod 文件夹并排序：列表顺序与应用顺序（撞键时谁覆盖谁）都由它定，
     // 跨机器一致。`mods/` 下只认文件夹（裸文件不是 mod）
-    std::vector<std::string> ids;
-    for (fs::directory_iterator it("mods", ec), end; it != end && !ec; it.increment(ec))
-        if (it->is_directory(ec)) ids.push_back(it->path().filename().string());
-    std::sort(ids.begin(), ids.end());
+    std::map<std::string, fs::path> dirs;
+    const auto collect = [&](const fs::path& root) {
+        for (fs::directory_iterator it(root, ec), end; it != end && !ec; it.increment(ec))
+            if (it->is_directory(ec)) dirs[it->path().filename().string()] = it->path();
+    };
+    collect("mods");
+    if (!prefix.empty()) collect(prefix + "mods");
 
-    for (const std::string& id : ids) {
-        const fs::path dir = fs::path("mods") / id;
+    for (const auto& [id, dir] : dirs) {
         const fs::path manifest = dir / "mod.lua";
 
         // 没有清单就不知道它覆盖到哪 → 跳过（不再有"目录结构即覆盖键"的隐式规则）

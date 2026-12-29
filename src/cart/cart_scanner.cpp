@@ -7,7 +7,16 @@
 
 namespace phos {
 
-std::vector<CartInfo> scan_carts(const std::string& dir) {
+std::vector<CartInfo> scan_carts(const std::string& dir, const std::string& prefix) {
+    if (!prefix.empty()) {
+        auto merged = scan_carts(prefix + dir);
+        for (auto& cart : scan_carts(dir)) {
+            if (std::none_of(merged.begin(), merged.end(),
+                             [&](const auto& item) { return item.id == cart.id; }))
+                merged.push_back(std::move(cart));
+        }
+        return merged;
+    }
     std::vector<CartInfo> out;
     namespace fs = std::filesystem;
     std::error_code ec;

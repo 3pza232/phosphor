@@ -21,7 +21,7 @@ public:
 
     /// 扫描方案目录（theme/font）：default 排最前；目录缺失 = 空列表。
     /// 目录同时保存下来，供 load_chain 处理"方案不在表里但盘上存在"的兜底
-    void scan(const std::string& font_dir);
+    void scan(const std::string& font_dir, const std::string& prefix = {});
 
     /// 选定方案：优先用扫描结果里的声明（字号/范围/回退顺序）；表里没有则现查目录文件。
     /// 字体链为空且不是 default 时退回 default 并告警；仍为空只告警（内容坏了也不该没字可用）

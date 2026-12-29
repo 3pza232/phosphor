@@ -57,7 +57,9 @@
       "configurePreset": "release",
       "targets": [
         "phosphor-shell",
-        "assemble_package"
+        "phosphor-sdk",
+        "editor-entry",
+        "phosphor-mcp"
       ]
     },
     {

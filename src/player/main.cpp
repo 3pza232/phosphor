@@ -2,6 +2,7 @@
 #include "player/bundle.hpp"
 #include "player/scenario.hpp"
 #include "core/font_files.hpp"
+#include "core/version.hpp"
 #include "core/json_lite.hpp"
 #include "engine/runtime.hpp"
 #include "platform/paths.hpp"
@@ -29,6 +30,7 @@ struct Options {
     std::vector<player::Segment> steps;
     unsigned seed = 1;
     WindowOptions window;
+    std::string shots = "screenshots/";
     int cell = 12, frames = 0;
     bool headless = false, mute = false, offline = false, profile = false;
 };
@@ -225,7 +227,7 @@ void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts
         if (shot) {
             shot = false;
             const auto stamp = std::chrono::system_clock::now().time_since_epoch();
-            capture(renderer, "screenshots/" + std::to_string(
+            capture(renderer, o.shots + std::to_string(
                 std::chrono::duration_cast<std::chrono::milliseconds>(stamp).count()) + ".png");
         }
         if (o.frames && frames >= o.frames) {
@@ -264,7 +266,11 @@ void run(Options o) {
         o.window.icon = bundle.path("icon.png");
         fonts = {bundle.path("font.ttf"), bundle.path("font-cn.otf")};
     } else {
-        fonts = font_files_in_scheme("theme/font/default");
+        const auto paths = platform::desktop_paths();
+        fonts = font_files_in_scheme((paths.content / "theme/font/default").string());
+        if (paths.installed()) o.shots = (paths.user_data() / "player/screenshots").string() + "/";
+        if (paths.installed() && o.saves == "saves")
+            o.saves = (paths.user_data() / "player/saves").string();
     }
     if (fonts.empty()) throw std::runtime_error("missing theme/font/default");
     Runtime game(o.saves, fonts, o.language, {!o.mute && !o.headless, !o.offline && !o.headless, o.cell});
@@ -288,7 +294,7 @@ void run(Options o) {
     if (!o.report.empty()) {
         std::ofstream file(o.report, std::ios::binary);
         const auto debug = states.empty() ? game.observe() : states.back().debug;
-        file << "{\"title\":" << json::quote(o.title.empty() ? game.title() : o.title)
+        file << "{\"player_version\":" << json::quote(phos::kVersion) << ",\"title\":" << json::quote(o.title.empty() ? game.title() : o.title)
              << ",\"cell\":" << o.cell << ",\"language\":" << json::quote(o.language)
              << ",\"fullscreen\":" << (o.window.fullscreen ? "true" : "false")
              << ",\"audio\":"

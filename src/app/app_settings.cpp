@@ -47,7 +47,7 @@ void App::apply_skin(int index, Window* window, Renderer* renderer) {
         case Bezel::glass: housing.glass = true; break;
         case Bezel::automatic: break;
     }
-    cabinet_.load(housing, active_palette_);
+    cabinet_.load(housing, active_palette_, data_prefix_);
     if (window) window->resize(window_bounds().w, window_bounds().h);
     if (!cart()) host_.panel_bg = skin.panel;
     apply_crt(config_.crt_level, renderer);
@@ -227,7 +227,7 @@ void App::reload_content_packs(Renderer* renderer, Window* window) {
     const FontState previous_fonts = fonts_;
 
     ContentLibrary fresh;
-    fresh.scan(config_);  // 复用现有扫描入口；库对象是全新的，不会叠加旧列表
+    fresh.scan(config_, data_prefix_);  // 复用现有扫描入口；库对象是全新的，不会叠加旧列表
 
     const auto find_id = [](const auto& items, const std::string& id, auto id_of) {
         for (size_t i = 0; i < items.size(); ++i)
@@ -274,7 +274,7 @@ void App::reload_content_packs(Renderer* renderer, Window* window) {
 
     // 字体方案：新扫描里选中的方案不可用（或 current 被 load_chain 回退）→ 保留旧 FontState，
     // 这样设置里仍显示旧方案、字形图集也不被不可用方案顶掉
-    fonts_.scan(kFontDir);
+    fonts_.scan(kFontDir, data_prefix_);
     fonts_.load_chain(config_.font);
     if (fonts_.names().empty() || fonts_.current() != old_font) {
         fonts_ = previous_fonts;

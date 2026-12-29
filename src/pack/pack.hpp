@@ -99,7 +99,7 @@ struct ModScan {
 /// 后跳过（不再有"路径即键"的隐式规则）；`overrides` 为空表 = 只登记、不覆盖。
 /// 覆盖键非法（缺 `<目标id>/<路径>` 形态）、值指向的文件不存在等条目跳过并告警。
 /// 显示名一律以文件夹名兜底，故读不到 name 也照常列出
-ModScan scan_mods();
+ModScan scan_mods(const std::string& prefix = {});
 
 /// 音效包：主机事件 → 合成参数（或包内音频文件）
 struct SoundPack {

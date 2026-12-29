@@ -22,7 +22,7 @@ void App::init_agent_services() {
     agent_services_.save = [this] { return host_.save; };
     agent_services_.cart = [this] { return cart(); };
     agent_services_.cart_path = [this] { return cart_path_; };
-    agent_services_.cart_dir = [] { return std::string(kCartDir); };
+    agent_services_.data_prefix = data_prefix_;
     agent_services_.load_cart = [this](const std::string& path) { load_cart_path(path); };
     agent_services_.eject_cart = [this] { eject_cart(); };
     agent_services_.playing = [this] { return playing(); };

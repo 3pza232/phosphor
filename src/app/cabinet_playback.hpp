@@ -9,7 +9,7 @@ namespace phos {
 // 外壳脚本有独立的屏幕、随机源和时钟。只把指定像素层交给呈现端。
 class CabinetPlayback {
 public:
-    void load(const Skin& skin, const Palette& palette);
+    void load(const Skin& skin, const Palette& palette, const std::string& prefix);
     void tick(float dt);
     CabinetFrame frame() const { return {image(), opening_}; }
 

@@ -88,10 +88,10 @@ int App::run_headless(const CliOptions& opts) {
 
 void App::save_screenshot_shortcut() {
     std::error_code ec;
-    std::filesystem::create_directories("screenshots", ec);
+    std::filesystem::create_directories(data_prefix_ + "screenshots", ec);
     int width = 0, height = 0;
     std::string error;
-    const std::string path = screenshot_file_path();
+    const std::string path = data_prefix_ + screenshot_file_path();
     const bool ok = !ec && write_screenshot(path, width, height, error);
     const bool english = config_.language == "en";
     if (ok) {

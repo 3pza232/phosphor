@@ -7,6 +7,7 @@ namespace phos {
 
 /// 命令行选项。解析见 agent-interface.md 规范。
 struct CliOptions {
+    std::string data_prefix;  // 安装版个人内容目录，含尾分隔符。开发目录留空。
     std::optional<std::string> cart;    // 启动后直接加载的卡带
     std::optional<std::string> scan;    // 扫描目录列出卡带后退出
     std::optional<std::string> pack;    // 打包卡带目录为 .phos 后退出（DevKit）

@@ -180,11 +180,11 @@ std::string AgentController::screen_lines_json(const Screen& screen) {
     return out;
 }
 
-std::string AgentController::carts_json(const std::string& cart_dir, bool english) const {
+std::string AgentController::carts_json(const std::string& prefix, bool english) const {
     // 字段集与 `--scan --json` 共用一份实现（agent/cart_json.hpp）
     // 这里刻意**重扫一次**目录而不是复用卡带架：控制通道是给工具用的，
     // 它要的是"磁盘上现在有什么"（含目录顺序），而不是玩家眼里的排序结果
-    return "\"carts\":" + cart_list_json(scan_carts(cart_dir), english);
+    return "\"carts\":" + cart_list_json(scan_carts("carts", prefix), english);
 }
 
 std::string AgentController::shelf_json(const Shell& shell) const {
@@ -425,7 +425,7 @@ void AgentController::execute(const ControlCommand& command, ControlChannel& cha
 
     if (name == "carts.scan") {
         // 与 --scan --json 共用 cart_json 实现；英文标志跟当前界面语言
-        channel.reply(command.id, carts_json(services.cart_dir(), services.english()));
+        channel.reply(command.id, carts_json(services.data_prefix, services.english()));
         return;
     }
 
