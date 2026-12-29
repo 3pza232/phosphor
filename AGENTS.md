@@ -22,6 +22,7 @@
   单卡试包用 `--out build/tests-out/<专项>/<id>.phos`，不要在仓库的 dist/ 另放单卡。
   实装验收通过后把旧发行包归档到 `.cache/releases/<版本>/`。正式发布前更新主机版本和 CHANGELOG，标签指向打包提交。
 - 截图、日志和临时验证脚本放 `build/tests-out/<专项>/`，玩家存档用 `build/saves/`。
+  清理前运行 `python tools/clean.py` 预览，退出测试后加 `--apply`。不要整体删除 tests-out，旧环境下可能有工具链和模拟器。
   测试通过 `--save-dir` 和 `--recent` 隔离，避免污染玩家数据。
 - `.cache/` 中的历史副本不参与构建和搜索。不要将它们当作源码或运行入口。
   回归基线仅在核实预期变化后更新。

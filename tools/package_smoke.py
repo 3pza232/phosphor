@@ -31,6 +31,31 @@ def setup_publication(root):
         assert proof.read_text(encoding="ascii") == f"{digest}  setup.exe\n"
 
 
+def check_cleanup(build):
+    from clean import clean
+
+    out = build / "tests-out"
+    kept = ("android/avd", "web/emsdk", "release", "setup", "sdk", "unknown", "editor/notes")
+    for name in (*kept, "unit", "hosts", "editor/package"):
+        folder = out / name
+        folder.mkdir(parents=True)
+        (folder / "sample").write_bytes(b"keep")
+    clean(build)
+    assert (out / "unit/sample").exists()
+    marker = out / "unit/.git"
+    marker.touch()
+    try:
+        clean(build, apply=True)
+    except ValueError:
+        assert (out / "hosts/sample").exists()
+    else:
+        raise AssertionError("未保护嵌套仓库")
+    marker.unlink()
+    clean(build, apply=True)
+    assert not (out / "unit").exists() and not (out / "editor/package").exists()
+    assert all((out / name / "sample").read_bytes() == b"keep" for name in kept)
+
+
 def main():
     script = Path(__file__).with_name("sync_package.cmake").resolve()
     with tempfile.TemporaryDirectory() as tmp:
@@ -132,6 +157,7 @@ def main():
                 raise AssertionError("未拦截混入出厂目录的单卡包")
         finally:
             release.REPO = old
+        check_cleanup(build)
         if os.name == "nt":
             setup_publication(root)
     print("package sync OK")

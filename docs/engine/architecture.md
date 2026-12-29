@@ -398,7 +398,7 @@ phosphor/
 | CMake 产物 | `CMakeCache.txt`、`CMakeFiles/`、`build.ninja`、`cmake_install.cmake`、`compile_commands.json`、`lib*.a`、`phosphor-shell.exe` | 删了要重新构建 |
 | 构建时同步 | `carts/`、`devkit/`、`theme/`、`mods/`、`saves/README.txt`、`docs/` —— 每次构建从 `package/` 与 `docs/` 同步而来（逐文件，规则见 `tools/sync_package.cmake`） | 可删，下次构建自动回来 |
 | 运行期生成 | `config.json`（机台设置）、`saves/*.sav`（你的存档） | **保留**（删除会丢失设置与纪录） |
-| 测试输出 | `tests-out/<专项>/` | 退出测试后可用 `tools/clean.py` 清除 |
+| 测试输出 | `tests-out/<专项>/` | 仓库根执行 `python tools/clean.py --dry-run` 预览已登记的临时目录，退出测试后用 `--apply` 删除。保留 SDK、安装验收、工具链、模拟器及未知目录 |
 | 玩家文件 | `shots/`、`recent.txt` | 清理工具保留 |
 
 修改卡带和内容包时编辑 `package/` 下的源码。同步器会跳过本地已改动的运行副本并告警，
