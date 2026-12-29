@@ -8,6 +8,7 @@
 #include <climits>
 #include <cmath>
 #include <limits>
+#include <random>
 #include <stdexcept>
 
 using namespace phos;
@@ -233,6 +234,73 @@ TEST(rotated_box_deflects_and_grid_deduplicates_contacts) {
     CHECK(std::abs(world.body(a).vy+20) < 1e-7);
     CHECK(world.remove(wall));
     CHECK(!world.remove(wall));
+}
+
+TEST(simultaneous_hits_use_body_order_across_grid_sizes) {
+    for (double cell : {1., 32., 1e6}) {
+        physics::World world(0, cell);
+        // 右侧先创建，反转空间扫描顺序。两次碰撞恰好都在第 0.5 秒。
+        for (double x : {100., -100.}) {
+            world.add({x,0,1,1,0,8,0,1,1});
+            world.add({x+5,0,1,4,0,0,0,0});
+        }
+        auto hits = world.step(1);
+        CHECK_EQ(hits.size(), 2u);
+        if (hits.size() != 2) continue;
+        CHECK(hits[0].a == 1 && hits[0].b == 2 && hits[0].t == .5);
+        CHECK(hits[1].a == 3 && hits[1].b == 4 && hits[1].t == .5);
+        CHECK_EQ(world.body(1).vx, -8);
+        CHECK_EQ(world.body(3).vx, -8);
+    }
+}
+
+TEST(swept_grid_includes_exact_end_of_step_and_bounds_contact_storms) {
+    physics::World world(0, 1);
+    world.add({-5,0,2,1,0,4,0,1,1});
+    world.add({1,0,2,1000000,0,0,0,0});
+    const auto hits = world.step(1);
+    CHECK_EQ(hits.size(), 1u);
+    CHECK_EQ(world.body(1).vx, -4);
+    physics::World corridor;
+    corridor.add({0,0,1,1,0,10000,0,1,1});
+    for (double x : {-2., 2.}) corridor.add({x,0,1,4,0,0,0,0});
+    CHECK_EQ(corridor.step(1).size(), 64u);
+    CHECK(corridor.remaining() > 0 && corridor.remaining() < 1);
+}
+
+TEST(swept_grid_matches_all_pairs_in_a_single_cell) {
+    // 对照组全部放到一个大格内，每轮枚举所有候选对。小格筛选不能漏掉
+    // 旋转盒、反弹后的二次碰撞，也不能改变同时接触的先后次序。
+    std::mt19937 rng(59491);
+    for (int trial = 0; trial < 24; ++trial) {
+        physics::World grid(9, 1 + trial), reference(9, 1e6);
+        for (int i = 0; i < 24; ++i) {
+            physics::Body body;
+            body.x = 10000 + rng() % 80;
+            body.y = 10000 + rng() % 80;
+            body.w = 1 + rng() % 8;
+            body.h = 1 + rng() % 8;
+            body.angle = (rng() % 360) * .017453292519943295;
+            body.vx = int(rng() % 301) - 150;
+            body.vy = int(rng() % 301) - 150;
+            body.mass = i % 5 == 0 ? 0 : 1;
+            body.bounce = .8;
+            grid.add(body);
+            reference.add(body);
+        }
+        for (int step = 0; step < 30; ++step) {
+            const auto actual = grid.step(1. / 60);
+            const auto expected = reference.step(1. / 60);
+            CHECK_EQ(grid.remaining(), reference.remaining());
+            CHECK_EQ(actual.size(), expected.size());
+            if (actual.size() != expected.size()) break;
+            for (size_t i = 0; i < actual.size(); ++i) {
+                const auto& a = actual[i];
+                const auto& b = expected[i];
+                CHECK(a.a == b.a && a.b == b.b && a.t == b.t && a.nx == b.nx && a.ny == b.ny);
+            }
+        }
+    }
 }
 
 TEST(contact_exchanges_momentum_and_supports_gravity) {

@@ -36,8 +36,8 @@ void Writer::plot_bit(ScreenStore& store, int x, int y, uint8_t bit, Color fg) {
     Cell& cell = store.cells_[static_cast<size_t>(index)];
     // 宽字（头格或续格）与被缩放块覆盖的格上不落半笔：改掉字形会留下半截邻格或残缺的块
     if (cell.cols != 1 || cell.scale != 1) return;
-    store.plot_bits_[index] |= static_cast<uint8_t>(bit & 0x0F);
-    const uint8_t bits = store.plot_bits_[index];
+    auto& bits = store.plot_bits_[index];
+    bits |= static_cast<uint8_t>(bit & 0x0F);
     cell.ch = ScreenStore::quadrant_glyph(bits);
     cell.fg = fg;
     // 只动字形槽：底色（alpha）与笔迹表都不碰 —— 半笔落在别人画的格子上是叠加，不是替换
@@ -170,6 +170,14 @@ void Writer::print(ScreenStore& store, int x, int y, std::string_view text, Colo
 
 void Writer::fill(ScreenStore& store, int x, int y, int w, int h, char32_t ch, Color fg, Color bg) {
     const int width = text::char_width(ch);
+    // 整张网格被不透明半角字符覆盖，没有跨边界的字形需要逐格修复。
+    // 保留底色、宽字及局部矩形仍走 put，不能破坏透明层和相邻格。
+    if (x == 0 && y == 0 && w == store.w_ && h == store.h_ && width == 1 && !bg.keep) {
+        std::fill(store.cells_.begin(), store.cells_.end(), Cell{ch, fg, bg});
+        store.inks_.clear();
+        store.plot_bits_.clear();
+        return;
+    }
     for (int row = y; row < y + h; ++row)
         for (int col = x; col < x + w; ++col) {
             // 用宽字符填充时按两格一组铺，最后若只剩一格则留空（不切半个字）

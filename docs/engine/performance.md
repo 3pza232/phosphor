@@ -40,6 +40,19 @@ python ../tools/perf_budget.py --samples 180 --every 1 --baseline tests-out/perf
 
 分位数各自计算，不能直接相加。窗口计时没有强制 GPU 同步，也不表示屏幕实际显示的帧率。不同显示器刷新率会影响结果。
 
+## 独立运行库压力测试
+
+在仓库根目录构建 dev 后执行。测试只使用 `build/tests-out/engine-stress/` 下的临时卡带、报告和存档。保留基线时先确认画面符合预期。
+
+```powershell
+python tools/engine_stress.py --repeat 5 --json build/tests-out/engine-stress/base.json
+python tools/engine_stress.py --repeat 5 --baseline build/tests-out/engine-stress/base.json --json build/tests-out/engine-stress/current.json
+```
+
+[负载脚本](../../tests/stress.lua) 分别运行基础帧、六层文字、2048 个粒子和 80 条独立弹道（240 个碰撞盒）。每轮启动独立的 Player，固定种子 1、格边长 8，预热 60 帧后测 240 帧。报告给出每轮逻辑步 P95、峰值和多轮 P95 的中位数。测量包含更新和绘制指令，排除截图、观察回调、按需字符合成与最终显示。
+
+默认回归重复三轮，逐轮核对末帧状态和 PNG 摘要。指定基线后还会核对历史结果，时间差只作提示。不同机器、编译器、字体或脚本版本应分别建立基线。场景参数、画面或状态发生预期变化时先人工审查，不要自动覆盖。
+
 ## 进一步验证
 
 出厂卡带脚本覆盖固定路线，另需对具体作品验证大量同屏实体、切换场景、长时间运行和反复读档。移动端要在代表性真机上另测触控延迟、后台恢复、内存压力和持续温升。Web 和广告素材还要测下载、首帧可交互时间与 WebView 内存。跨平台不能沿用 Windows 的绝对值。

@@ -1,10 +1,9 @@
 #include "core/physics.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <limits>
-#include <map>
+#include <tuple>
 #include <stdexcept>
 
 namespace phos::physics {
@@ -58,7 +57,14 @@ bool sweep(const Body& a, const Box& p, const Body& b, const Box& q, double limi
     return true;
 }
 
-Hit first_hit(const std::vector<Body>& bodies, const std::vector<Box>& boxes, double dt, double cell) {
+// 每个盒只占一条记录，长墙和高速运动也不需要展开所有经过的格子。
+struct Span {
+    double left, right, top, bottom;
+    int index;
+};
+
+Hit first_hit(const std::vector<Body>& bodies, const std::vector<Box>& boxes,
+              std::vector<Span>& spans, double dt, double cell) {
     Hit best;
     best.t = dt;
     auto test = [&](int i, int j) {
@@ -73,32 +79,28 @@ Hit first_hit(const std::vector<Body>& bodies, const std::vector<Box>& boxes, do
         }
     };
 
-    // 按扫过的包围盒分格。超大墙体和高速物体走有界回退，避免枚举整条路径。
-    using Cell = std::pair<double,double>;
-    std::map<Cell, std::vector<int>> grid;
-    std::vector<int> large;
-    std::array<int,256> seen{};
+    // 对扫过的网格区间做单轴扫描。每次反弹会改变余下路径，重算区间但复用缓冲。
+    // 保留闭区间边界，恰在步末接触的盒子仍进入精确检测。
+    spans.clear();
     for (int i = 0; i < int(bodies.size()); ++i) {
         const auto& b = bodies[i];
-        const double rx = boxes[i].radius(b,{1,0}), ry = boxes[i].radius(b,{0,1});
-        const double x = b.x + b.vx*dt, y = b.y + b.vy*dt;
-        const double left = std::floor((std::min(x,b.x)-rx)/cell);
-        const double top = std::floor((std::min(y,b.y)-ry)/cell);
-        const double cols = std::floor((std::max(x,b.x)+rx)/cell)-left+1;
-        const double rows = std::floor((std::max(y,b.y)+ry)/cell)-top+1;
-        if (!(cols*rows <= 64)) {
-            for (int j = 0; j < i; ++j) test(j,i);
-            large.push_back(i);
-            continue;
-        }
-        for (int j : large) test(j,i);
-        for (int u = 0; u < cols; ++u) for (int v = 0; v < rows; ++v) {
-            auto& bucket = grid[{left+u,top+v}];
-            for (int j : bucket) if (seen[j] != i+1) {
-                seen[j] = i+1;
-                test(j,i);
-            }
-            bucket.push_back(i);
+        const double rx = boxes[i].radius(b, {1,0}), ry = boxes[i].radius(b, {0,1});
+        const double x = b.x + b.vx * dt, y = b.y + b.vy * dt;
+        spans.push_back({std::floor((std::min(x, b.x) - rx) / cell),
+                         std::floor((std::max(x, b.x) + rx) / cell),
+                         std::floor((std::min(y, b.y) - ry) / cell),
+                         std::floor((std::max(y, b.y) + ry) / cell), i});
+    }
+    std::sort(spans.begin(), spans.end(), [](const Span& a, const Span& b) {
+        return a.left < b.left;
+    });
+    // 每对至多访问一次。命中同一时刻时由 test 按原始索引决胜，与排序稳定性无关。
+    for (size_t i = 0; i < spans.size(); ++i) {
+        const auto& a = spans[i];
+        for (size_t j = i + 1; j < spans.size(); ++j) {
+            const auto& b = spans[j];
+            if (b.left > a.right) break;
+            if (b.top <= a.bottom && a.top <= b.bottom) test(a.index, b.index);
         }
     }
     return best;
@@ -154,13 +156,16 @@ std::vector<Contact> World::step(double dt) {
     if (!(dt >= 0 && dt <= 1)) throw std::invalid_argument("expected dt in 0..1");
     std::vector<Contact> contacts;
     std::vector<Box> boxes;
+    std::vector<Span> spans;
+    boxes.reserve(bodies_.size());
+    spans.reserve(bodies_.size());
     for (auto& b : bodies_) {
         boxes.emplace_back(b.angle);
         if (b.mass) b.vy += gravity_*dt;
     }
     remaining_ = dt;
     while (remaining_ > 0 && contacts.size() < 64) {
-        const Hit h = first_hit(bodies_, boxes, remaining_, cell_);
+        const Hit h = first_hit(bodies_, boxes, spans, remaining_, cell_);
         for (auto& b : bodies_) {
             b.x += b.vx*h.t;
             b.y += b.vy*h.t;

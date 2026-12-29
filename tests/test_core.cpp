@@ -1047,6 +1047,29 @@ TEST(screen_text_forwarding_matches_export) {
     CHECK_EQ(screen_text::to_text(scaled), std::string(" X  \n    \n"));
 }
 
+TEST(opaque_grid_fill_removes_ink_subcells_and_scaled_footprints) {
+    Screen s(8, 4);
+    s.clear_transparent();
+    s.put(0, 0, U'界', Color::white, kKeepBg, 3);
+    s.plot(12, 0, Color::red);
+    s.blend(6, 0, U'!', Color::blue);
+    CHECK(!s.inks(6, 0).empty());
+    s.fill(0, 0, 8, 4, U'.', Color::yellow, Color::blue);
+    for (int y = 0; y < 4; ++y) for (int x = 0; x < 8; ++x) {
+        const auto& c = s.at(x, y);
+        CHECK(c.ch == U'.' && c.cols == 1 && c.scale == 1 && c.alpha == 255);
+        CHECK(c.fg.r == Color::yellow.r && c.bg.b == Color::blue.b);
+        CHECK(s.inks(x, y).empty() && !s.covered_by_scaled_block(x, y));
+    }
+    s.plot(13, 0, Color::red);
+    CHECK_EQ(s.at(6, 0).ch, Screen::quadrant_glyph(2));
+    s.clear_transparent();
+    s.fill(0, 0, 8, 4, U'!', Color::white, kKeepBg);
+    CHECK_EQ(s.at(0, 0).alpha, 0);
+    s.fill(0, 0, 8, 4, U'界', Color::white, Color::blue);
+    CHECK(s.at(6, 0).cols == 2 && s.at(7, 0).cols == 0);
+}
+
 TEST(screen_draw_forwarding_matches_writer) {
     // 转发断言：Screen 的写入方法只是 screen_draw::Writer 的一行转发。
     // 同一组操作分别走方法与 Writer，完整状态（字形/底色/宽字/缩放/笔迹/子位/裁剪）必须一致
