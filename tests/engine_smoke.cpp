@@ -5,7 +5,19 @@
 #include <algorithm>
 #include <iostream>
 
-int main() {
+int session_soak(const std::string& path, int rounds);
+
+int main(int argc, char** argv) {
+    if (argc == 4 && std::string(argv[1]) == "--soak") {
+        try {
+            std::cout << "round,completed_frames,private_bytes\n";
+            return session_soak(argv[2], std::stoi(argv[3]));
+        } catch (const std::exception& e) {
+            std::cerr << e.what() << '\n';
+            return 20;
+        }
+    }
+    if (argc != 1) return 21;
     phos::Runtime game("tests-out/engine/saves", phos::font_files_in_scheme("theme/font/default"));
     if (game.load("tests-out/engine/absent") || game.error().empty()) return 1;
     // 多帧不读字符屏后再连续读取，不能看到上一帧或重复覆盖当前帧。

@@ -104,6 +104,23 @@ void Input::release_all() {
     std::fill(up_edge_.begin(), up_edge_.end(), false);
 }
 
+void Input::reset_session() {
+    const bool focused = pointer.focused;
+    pointer = {};
+    pointer.focused = focused;
+    text_.clear();
+    clock_ = 0;
+    // 保留内置键和向量容量，丢弃运行时注册的虚拟键。
+    const size_t count = kBuiltinKeyNames.size();
+    names_.resize(count);
+    cur_.resize(count);
+    prev_.assign(count, false);
+    down_at_.resize(count);
+    down_edge_.resize(count);
+    up_edge_.resize(count);
+    release_all();
+}
+
 bool action_state(const Input& input, std::string_view name,
                   const std::vector<std::string>* keys, ActionState state) {
     if (!keys) {

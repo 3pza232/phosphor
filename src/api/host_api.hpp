@@ -104,14 +104,12 @@ struct HostContext {
     int panel_origin_x() const { return content_x + content_w - panel_w; }
 };
 
-/// 绑定卡带或开机脚本的宿主状态。替换、析构时先解绑，再通知 App，最后释放卡带。
+/// 绑定卡带或开机脚本的宿主状态。替换、析构时先解绑，再清理会话，最后释放卡带。
 /// 开机脚本由 App 单独持有，卡带架使用自己的 HostContext。
 class HostCartBinding {
 public:
     /// 接管 cart 的所有权（可为 nullptr：没有脚本对象的会话）。
-    /// on_release 必须幂等，且不得访问正在被销毁的卡带。
-    HostCartBinding(HostContext& host, std::unique_ptr<Cartridge> cart,
-                    std::function<void()> on_release);
+    HostCartBinding(HostContext& host, std::unique_ptr<Cartridge> cart);
     ~HostCartBinding();
     HostCartBinding(const HostCartBinding&) = delete;
     HostCartBinding& operator=(const HostCartBinding&) = delete;
@@ -122,11 +120,12 @@ public:
     void replace_cart(std::unique_ptr<Cartridge> cart);
 
 private:
+    void release();
+    void reset_game_state();
     void install_host_entries();
 
     HostContext& host_;
     std::unique_ptr<Cartridge> cart_;
-    std::function<void()> on_release_;
 };
 
 /// 向 Lua 沙箱注册 phos.* API（见 docs/api-reference.md）。

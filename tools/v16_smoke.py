@@ -2,12 +2,14 @@
 
 import json
 import subprocess
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageChops
 
 from phos import DEFAULT_CONFIG, Host, screen_crop
+from perf_budget import peak_working_set
 
 OUT = Path("tests-out/v16").resolve()
 SOURCE = r"""
@@ -168,6 +170,46 @@ def exercise(root):
         print(item.name, "OK")
 
 
+def released_batches(root):
+    """让后台解码完成但不 poll，保留已 release 的 Lua 句柄，检查真实进程内存。"""
+    path = root / "nextgen"
+    (path / "main.lua").write_text("""
+local G, held, batch, run = phos.gfx, {}, nil, false
+function init()
+    phos.observe({count=function() return #held end})
+end
+function update()
+    if phos.input.pressed("a") then run=true end
+    if not run or #held == 52 then return end
+    batch = batch or G.preload({"large0.png"})
+    if G.resources().pending_pixels > 0 then
+        batch:release()
+        held[#held+1] = batch
+        batch = nil
+        assert(G.resources().pending_pixels == 0)
+    end
+end
+function draw() end
+""", encoding="utf8")
+    with Host(cart=str(path), log_path=str(root / "released.log")) as host:
+        host.step(3)
+        before = peak_working_set(host.pid)
+        host.inject_key("a")
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            host.step(4)
+            if host.state()["debug"]["count"] == 52:
+                break
+            time.sleep(.01)
+        else:
+            raise AssertionError("preload release timed out")
+        after = peak_working_set(host.pid)
+        # 52 张图约 103 MiB。留出分配器、后台线程和主机缓存的正常波动。
+        if before is not None and after is not None:
+            print(f"52 released handles, peak working set growth {after - before:.2f} MiB")
+            assert after - before < 48, (before, after)
+
+
 def play(item, skin, lang):
     cfg = OUT / f"bankshot-{skin}-{lang}.json"
     theme = dict(DEFAULT_CONFIG["theme"], skin=skin, language=lang)
@@ -218,4 +260,5 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=OUT) as temp:
         exercise(Path(temp))
+        released_batches(Path(temp))
         bankshot(Path(temp))

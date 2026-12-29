@@ -143,6 +143,9 @@ public:
         clock_ += 1.0f / static_cast<float>(kLogicFps);
     }
     void release_all();
+    /// 换卡时丢弃整段输入历史，不能让上一局的按键在下一局产生松开事件。
+    /// 窗口失焦仍使用 release_all()，让同一局可以观察到松开。
+    void reset_session();
 
 private:
     /// 查已有槽位，没有返回 -1（查询不该有副作用，否则"读一下状态"会造出新键）

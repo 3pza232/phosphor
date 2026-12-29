@@ -422,6 +422,8 @@ void Audio::stop_all() {
     Request request;
     request.kind = Request::Kind::stop_all;
     push(std::move(request));
+    order_names_.clear();
+    music_loop_ = false;
 }
 
 void Audio::apply(Request& request) {

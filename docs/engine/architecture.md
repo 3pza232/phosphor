@@ -144,7 +144,7 @@ Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 plat
 | `AgentController` | agent 命令语义与状态：命令分发、状态快照、单步/取消/frame.read 会话胶水、观察 JSON | 协议 I/O 在 `agent/ControlChannel`；App 只构造 AgentServices 回调并采集 AgentState；DebugConsole 生命周期仍归 App |
 | `ShelfPlayback` | 卡带架脚本和独立时钟 | 独立的 HostContext 同步显示参数，脚本失败时局部复位 |
 | `FontState` | 字体方案状态与加载：方案表/名字列表/当前字体链/声明字号与 min-max；`scan/load_chain/effective_px/clamp_px` | 只注入字体目录与配置值，不碰 Renderer/Window；字号=窗口尺寸仍归 App |
-| `HostCartBinding` | 持有游戏卡带，开机脚本由 App 持有 | 替换和销毁时先调用 HostContext::reset_script，再清理通知与音频标志 |
+| `HostCartBinding` | 持有游戏卡带，开机脚本由 App 持有 | 替换和销毁都先断开脚本引用并清通知。游戏会话还要停网络与音频、清输入和图层，开机脚本保留末帧供合成 |
 | `SaveCatalog` | 枚举、删除存档和导出磁带码 | 只接收存档目录，通过回调提供给 Shell |
 
 `App` 协调跨子系统的生命周期，向界面和控制通道注入操作回调。

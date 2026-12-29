@@ -71,6 +71,9 @@ public:
 #ifndef PHOS_COOPERATIVE_LOAD
         if (task_.valid()) {
             task_.wait();
+            // wait 只等待退出。future 的共享状态还可能持有闭包及整批 PNG 和包数据。
+            // 立即销毁它，不能让显式 release 的空句柄一直占用这些资源。
+            task_ = {};
             store_->pending_pixels = 0;
         }
 #else

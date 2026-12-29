@@ -13,15 +13,9 @@ void App::load_cart_path(const std::string& path) {
     console_.reset_samples();
     timing_.reset();
     audio_.stop_music();  // 上一张卡带的音乐到此为止
-    net_.stop();          // 联机随卡带生命周期：换卡/重载都先收线，端口不跨卡带留
     arm_script_binding(std::make_unique<Cartridge>());
-    host_.time = 0.0;
-    host_.layers.reset(host_.content_w, host_.content_h);  // 层随卡带：新卡带从零开始
     display_state_.reset_chrome(host_.content_w, host_.content_h);  // 主机 chrome 铺满内容区（每帧重画）
-    input_.release_all();
-    input_.pointer.capture = false;
     agent_.pending_releases.clear();
-    capture_escape_ = false;    // Esc 接管随上一张卡带一起收（phos.sys.capture_escape）
     host_.rng.seed(rng_seed_);  // RNG 每张卡带从同一起始态开始：卡带间不串随机序列
 
     if (!cart()->load(path, host_)) {
@@ -51,11 +45,10 @@ void App::load_cart_path(const std::string& path) {
 
 
 void App::eject_cart() {
-    net_.stop();  // 拔卡即离线（端口/线程随卡带一起收）
-    if (cart()) {
+    const bool had_cart = cart() != nullptr;
+    clear_host_cart();  // 先停掉卡带声音，再播放主机拔卡音
+    if (had_cart) {
         eject_collapse_ = kEjectCollapseTime;  // 拔卡仪式：画面收缩熄灭
-        audio_.set_paused(false);              // 保证拔卡音能听到
-        audio_.stop_music();
         play_event("eject");
         if (!shelf_playback_.active()) sound_state_.play_shelf(audio_);
         log::info("cart ejected");
@@ -64,15 +57,9 @@ void App::eject_cart() {
     cart_path_.clear();
     // 拔卡回到系统界面；开机期间拔卡保持 boot（不打断开机动画）
     if (playing()) mode_ = Mode::shelf;
-    capture_escape_ = false;  // Esc 接管随卡带一起收：否则拔卡后系统界面再也收不到 Esc
-    host_.panel_w = 0;
-    clear_host_cart();  // 重置绑定：先清 HostContext、再销毁卡带（所有权在绑定里）
-    host_.layers.reset(host_.content_w, host_.content_h);  // 层随卡带销毁
     console_.reset_samples();
     timing_.reset();  // 卡带逐帧耗时归零：否则拔卡后 state.query 还报着上一张的耗时
     shell_.set_lamps_solid(false);
-    input_.release_all();
-    input_.pointer.capture = false;
     agent_.pending_releases.clear();
 }
 
@@ -82,9 +69,7 @@ void App::clear_host_cart() {
 
 void App::arm_script_binding(std::unique_ptr<Cartridge> cart) {
     if (!script_binding_) {
-        script_binding_ = std::make_unique<HostCartBinding>(host_, std::move(cart), [this] {
-            toasts_.clear();
-        });
+        script_binding_ = std::make_unique<HostCartBinding>(host_, std::move(cart));
         return;
     }
     script_binding_->replace_cart(std::move(cart));

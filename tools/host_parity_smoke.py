@@ -14,6 +14,7 @@ PROBE = """
 local sys, input = phos.sys, phos.input
 local ticks, x, edges, confirms, draws = 0, 0, 0, 0, 0
 local initial, saved, roll
+local released = false
 function init()
     initial = sys.frame()
     saved = phos.save.read("x") or 0
@@ -23,6 +24,7 @@ function update(dt)
     ticks = ticks + 1
     if input.down("right") then x = x + 1 end
     if input.pressed("right") then edges = edges + 1 end
+    if input.released("right") then released = true end
     if input.pressed("a") then
         confirms = confirms + 1
         assert(phos.save.write("x", x))
@@ -30,7 +32,7 @@ function update(dt)
 end
 function draw() draws = draws + 1 end
 function debug_state()
-    return {rules={ticks=ticks, x=x, edges=edges, confirms=confirms, saved=saved, roll=roll},
+    return {rules={ticks=ticks, x=x, edges=edges, confirms=confirms, saved=saved, roll=roll, released=released},
             initial=initial, draws=draws, seconds=sys.time(), fps=sys.fps()}
 end
 """
@@ -87,6 +89,36 @@ def compare(root):
         assert host.state()["debug"]["rules"] == recovered["rules"]
 
 
+def failed_session(root):
+    # init 已拿到窗口和图层接口，即使半途抛错也不能在主机中留下这些资源。
+    broken = root / "broken"
+    broken.mkdir()
+    (broken / "manifest.lua").write_text(
+        'return {id="broken",name="Broken",phos_api=16,entry="main.lua",sidebar={w=12}}', encoding="utf8")
+    (broken / "main.lua").write_text("""
+function init()
+    phos.layer.create("stale")
+    local image = phos.gfx.canvas(320,180)
+    image:present("stale")
+    phos.input.capture_mouse(true)
+    phos.sys.capture_escape(true)
+    error("expected init failure")
+end
+""", encoding="utf8")
+    with Host(cart=str(root / "probe"), log_path=str(root / "failure.log"),
+              extra=("--save-dir", str(root / "failure-saves"))) as host:
+        host.step(2)
+        assert not host.send("cart.load", path=str(broken))["ok"]
+        state = host.state()
+        assert state["panel_w"] == 0 and not state["layers"], (state["panel_w"], state["layers"])
+        assert host.send("cart.load", path=str(root / "probe"))["ok"]
+        host.inject_key("right", 20)
+        host.step(2)
+        assert host.send("cart.reload")["ok"]
+        host.step(1)
+        assert not host.state()["debug"]["rules"]["released"]
+
+
 def compare_scenes(root):
     # 同键开关、冻结、恢复和二次进入。先等插卡闪烁结束，再操作需要绘制的场景 UI。
     cart = Path("devkit/examples/scene")
@@ -113,5 +145,6 @@ if __name__ == "__main__":
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as folder:
         compare(Path(folder))
+        failed_session(Path(folder))
         compare_scenes(Path(folder))
     print("Shell / Player input, simulation, scenes, RNG and save reload OK")

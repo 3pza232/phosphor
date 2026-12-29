@@ -65,26 +65,15 @@ Runtime::~Runtime() = default;
 void Runtime::unload() {
     auto& s = *state_;
     if (s.binding) {
-#ifndef PHOS_OFFLINE
-        if (s.network) s.network->stop();
-#endif
-        if (s.host.audio) {
-            s.audio->set_host_paused(false);
-            s.audio->set_paused(false);
-            s.audio->stop_all();
-        }
+        if (s.host.audio) s.audio->set_host_paused(false);
         s.binding.reset();
+    } else {
+        // 未装卡时外部宿主也可以注入输入。
+        s.input.reset_session();
     }
     s.merged_valid = true;
-    s.input = Input{};
-    s.capture = false;
-    s.toasts.clear();
-    s.host.layers.reset(kContentW, kContentH);
-    s.host.time = 0;
     s.host.frame = 0;
-    s.host.panel_w = 0;
-    s.host.ime_wanted = false;
-    s.base = Screen(kContentW, kContentH);
+    s.base.fill(0, 0, kContentW, kContentH, U' ', Color::white, Color::black);
     s.merged = s.base;
     s.overlay.clear_transparent();
 }
@@ -94,7 +83,7 @@ bool Runtime::load(const std::string& path, unsigned seed) {
     auto& s = *state_;
     s.error.clear();
     s.host.rng.seed(seed);
-    s.binding = std::make_unique<HostCartBinding>(s.host, std::make_unique<Cartridge>(), nullptr);
+    s.binding = std::make_unique<HostCartBinding>(s.host, std::make_unique<Cartridge>());
     if (s.binding->cart()->load(path, s.host)) return true;
     s.error = s.binding->cart()->error();
     unload();

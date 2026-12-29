@@ -11,6 +11,10 @@
 #include "api/ui_api.hpp"
 #include "cart/cartridge.hpp"
 #include "core/audio.hpp"
+#ifndef PHOS_OFFLINE
+#include "net/net.hpp"
+#endif
+#include "ui/toast.hpp"
 
 #include <sol/sol.hpp>
 
@@ -36,16 +40,40 @@ void register_host_api(sol::state& lua, HostContext& host) {
     register_net_api(lua, host);
 }
 
-HostCartBinding::HostCartBinding(HostContext& host, std::unique_ptr<Cartridge> cart,
-                                 std::function<void()> on_release)
-    : host_(host), cart_(std::move(cart)), on_release_(std::move(on_release)) {
+HostCartBinding::HostCartBinding(HostContext& host, std::unique_ptr<Cartridge> cart)
+    : host_(host), cart_(std::move(cart)) {
     host_.reset_script();
+    if (cart_) reset_game_state();
     install_host_entries();
 }
 
 HostCartBinding::~HostCartBinding() {
+    release();
+}
+
+void HostCartBinding::reset_game_state() {
+    host_.time = 0;
+    host_.panel_w = 0;
+    host_.ime_wanted = false;
+    if (host_.capture_escape) *host_.capture_escape = false;
+    if (host_.input) host_.input->reset_session();
+    host_.layers.reset(host_.content_w, host_.content_h);
+}
+
+void HostCartBinding::release() {
     host_.reset_script();
-    if (on_release_) on_release_();
+    if (host_.toasts) host_.toasts->clear();
+    // 开机脚本由 App 持有，最后一帧的图层还要交给渲染器。
+    if (!cart_) return;
+#ifndef PHOS_OFFLINE
+    if (host_.net) host_.net->stop();
+#endif
+    if (host_.audio) {
+        host_.audio->set_paused(false);
+        host_.audio->duck(1.f, 0.f);
+        host_.audio->stop_all();
+    }
+    reset_game_state();
 }
 
 void HostCartBinding::install_host_entries() {
@@ -80,8 +108,8 @@ void HostContext::reset_script() {
 }
 
 void HostCartBinding::replace_cart(std::unique_ptr<Cartridge> cart) {
-    host_.reset_script();
-    if (on_release_) on_release_();
+    release();
+    if (!cart_ && cart) reset_game_state();
     cart_ = std::move(cart);
     install_host_entries();
 }

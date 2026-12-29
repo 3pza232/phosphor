@@ -224,7 +224,7 @@ private:
     Audio audio_;
     /// 主机事件音与采样缓存（音效包索引仍在 packs_，配置持久化仍归 App）
     SoundState sound_state_;
-    Net net_;  // 局域网联机（随卡带生命周期，见 app_cart.cpp）
+    Net net_;  // 局域网联机（随 HostCartBinding 清理）
     ui::Toasts toasts_;  // 卡带的瞬时提示（绘制在内容区底边，不冻结世界）
 
     // 仪式感动效状态
@@ -289,7 +289,7 @@ private:
 
     /// 当前宿主脚本会话的 RAII 绑定（见 api/host_api.hpp 的 HostCartBinding）。
     /// 它**持有当前卡带的所有权**（App 不直接持有卡带对象）：重置绑定 = 先清 HostContext、
-    /// 再销毁卡带。声明在最后，逆序析构时 on_release 仍能安全访问 toasts_。
+    /// 再销毁卡带。声明在最后，逆序析构时 仍能安全访问音频、网络和输入设备。
     std::unique_ptr<HostCartBinding> script_binding_;
 };
 
