@@ -67,7 +67,9 @@ def check_cleanup(build):
 def main():
     script = Path(__file__).with_name("sync_package.cmake").resolve()
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
+        # Windows Runner 的 TEMP 可能含 RUNNER~1。只规范化我们刚创建的临时根，
+        # 后续子路径保持原样，让清理和发布检查仍能识别目录重定向。
+        root = Path(tmp).resolve(strict=True)
         src, build = root / "package", root / "build"
         for name in release.REPO_FILES:
             (root / name).touch()
