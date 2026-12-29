@@ -58,6 +58,11 @@ def main() -> int:
             print(f"  {'ok  ' if ok else 'FAIL'} {name}  {detail}")
         return 1
 
+    for program in ("phosphor-cli", "phosphor_player", "phosphor-mcp", "editor-entry", "phosphor_engine_tests"):
+        step(program, (build / (program + ".exe")).is_file())
+    if (build / "phosphor-cli.exe").is_file():
+        doctor = run([str(build / "phosphor-cli.exe"), "doctor"], cwd=build)
+        step("CLI 诊断", doctor.returncode == 0, doctor.stderr[:100])
     version = run([str(exe), "--version"], cwd=build)
     step("构建与源码版本一致", version.returncode == 0 and version.stdout.strip() == "PHOSPHOR " + source_version(),
          version.stdout.strip())
@@ -92,6 +97,8 @@ def main() -> int:
     if args.gui:
         gates.append("--gui")
     checks = [
+        ("CTest", ["ctest", "--output-on-failure"]),
+        ("便携 SDK 与 MCP", [sys.executable, str(HERE / "package_sdk.py"), "--mcp"]),
         ("完整门禁" if args.gui else "无头门禁", gates),
         ("API 一致性", [str(exe), "--check-api"]),
         ("内容包校验", [str(exe), "--check-packs", "--root", str(REPO / "package")]),
@@ -125,7 +132,7 @@ def main() -> int:
     if failures:
         print(f"结果：{len(failures)} 项失败：{', '.join(failures)}")
         return 1
-    print("结果：可以发布（硬检查全过；性能预算为报告项）")
+    print("结果：构建门禁通过，实际安装与卸载由 package_release.py 验收")
     return 0
 
 

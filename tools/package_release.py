@@ -1,26 +1,5 @@
 #!/usr/bin/env python3
-"""发行打包：把构建目录收成一个可直接分发的 zip（含清单与校验）。
-
-与 release_check 的分工：release_check 回答"能不能发"（版本/CHANGELOG/门禁/基线），
-本脚本回答"发出去的东西长什么样"——只读收集构建目录里的运行包，压成
-`dist/phosphor-<version>-win64.zip`，并在 zip 根写入 README.txt 与 MANIFEST.txt
-（逐文件字节数 + SHA-256）。演练仅写入 build/tests-out/release/。
-
-收集是**白名单**而不是"全拷再排除"：
-  - 根：`phosphor-shell.exe`、`*.dll`（MinGW 静态链接时没有）
-  - 目录：`carts/` `theme/` `devkit/` `mods/` `docs/`
-于是 `tests/`、`saves/`、`config.json`、`recent.txt`、日志/临时物、`*.a`、CMake 产物、
-仓库构建脚本不进包。控制客户端 tools/phos.py 随 devkit/ 交付。写完 zip 后还会再核对一遍，确认没有这些名字混进来。
-
-版本默认读 `src/core/version.hpp` 的 `kVersion`，并运行 `phosphor-shell.exe --version` 对表；
-两者不一致直接失败——发出去的包不能和构建产物对不上。
-
-用法（仓库根或 tools/ 下均可）::
-
-    python tools/package_release.py                              # dist/phosphor-<version>-win64.zip
-    python tools/package_release.py --rehearse                   # 验证整包，不更新 dist
-    python tools/package_release.py --out dist/x.zip --force     # 覆盖同名 zip
-"""
+"""构建、实装并验证 Windows Setup。便携 SDK 复用本模块的清单和 ZIP 校验。"""
 
 from __future__ import annotations
 
@@ -175,37 +154,6 @@ def manifest_text(version: str, items: list[tuple[Path, str]]) -> tuple[str, int
     return "\n".join(lines) + "\n", total
 
 
-def readme_text(version: str, count: int, total: int) -> str:
-    return "\n".join([
-        f"PHOSPHOR {version} —— 免安装运行包（win64）",
-        "",
-        "怎么玩",
-        "  解压后双击 phosphor-shell.exe。存档与设置生成在 exe 旁边（saves/、config.json），",
-        "  整个目录可以拷到任意位置或 U 盘。",
-        "",
-        "版本与许可",
-        "  CHANGELOG.md  本版可见变化",
-        "  LICENSE       许可证",
-        "",
-        "内容",
-        "  carts/    每张出厂卡带包含 Lua 源码和运行资源，无需另外下载 .phos 文件。",
-        "  theme/    内容包：cabinet / skin / palette / boot / shelf / sound / font / icon",
-        "  devkit/   卡带模板、示例、phos.lua 注解和 Python 控制客户端",
-        "  mods/     覆盖层 Mod",
-        "  docs/     玩家手册 / 卡带作者手册 / API 参考 / 格式与内容包",
-        "",
-        "包内容",
-        f"  文件数：{count}（另加本 README.txt 与 MANIFEST.txt）",
-        f"  解压后大小：{human_size(total)}",
-        "  校验：MANIFEST.txt 逐文件给出字节数与 SHA-256，可用它核对解压结果。",
-        "",
-        "不含",
-        "  测试程序、仓库构建脚本、个人存档和设置。首次运行时自动建立所需目录。",
-        "  Editor 与便携 SDK 单独构建。本包可直接使用 Shell 建卡、校验和打包。",
-        "",
-    ])
-
-
 def write_zip(out: Path, items: list[tuple[Path, str]], readme: str, manifest: str) -> None:
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         archive.writestr("README.txt", readme)
@@ -252,67 +200,24 @@ def publish_zip(out: Path, items: list[tuple[Path, str]], readme: str, manifest:
             os.link(staged, out)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="PHOSPHOR 发行打包（zip + 清单）")
-    parser.add_argument("--build", help="构建目录（默认仓库根下的 build/）")
-    parser.add_argument("--version", help="版本号（默认读 src/core/version.hpp，并与 exe 对表）")
-    parser.add_argument("--out", help="输出 zip 路径（默认 dist/phosphor-<version>-win64.zip）")
-    parser.add_argument("--force", action="store_true", help="覆盖已存在的同名 zip")
-    parser.add_argument("--rehearse", action="store_true", help="只更新 build/tests-out/release/ 下的演练包")
+def main():
+    from windows_release import release
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rehearse", action="store_true", help="实装演练，允许工作树有改动，仅更新 tests-out")
+    parser.add_argument("--headless", action="store_true", help="仅演练时可跳过真实 GUI 窗口")
     args = parser.parse_args()
-    if args.rehearse and args.out:
-        parser.error("--rehearse 不能指定 --out")
-
-    build = Path(args.build).resolve() if args.build else REPO / "build"
-    version = source_version()
-    if args.version and args.version != version:
-        raise PackageError(f"指定版本 {args.version} 与源码版本 {version} 不一致")
-    out = Path(args.out).resolve() if args.out else REPO / "dist" / f"phosphor-{version}-win64.zip"
-    if args.rehearse:
-        out = build / "tests-out" / "release" / out.name
-        if out.resolve() != out:
-            raise PackageError("演练路径不能重定向")
-    if out.exists() and not (args.force or args.rehearse):
-        raise PackageError(f"{display(out)} 已存在（拒绝覆盖；确认要换就加 --force）")
-    if build in out.parents and not args.rehearse:
-        raise PackageError(f"输出不能写进构建目录（只读收集）：{display(out)}")
-    exe = build / "phosphor-shell.exe"
-    if not exe.is_file():
-        raise PackageError(f"找不到 {display(exe)}（先构建，或用 --build 指定构建目录）")
-
-    print(f"PHOSPHOR 打包：{display(build)} → {display(out)}\n")
-
-    binary_version = built_version(exe)
-    if binary_version != version:
-        raise PackageError(f"构建产物版本 {binary_version} 与版本源 {version} 不一致：先重建再打包")
-    print(f"  ok   phosphor-shell.exe 可执行，版本 {version}（与 src/core/version.hpp 一致）")
-
-    items = collect(build)
-    carts = [name for _, name in items if name.startswith("carts/") and name.endswith("/manifest.lua")
-             and name.count("/") == 2]
-    if not carts:
-        raise PackageError("出厂卡带清单为空")
-    print(f"  ok   {len(carts)} 张出厂卡带（源码目录及运行资源）")
-    dlls = sum(1 for _, arcname in items if arcname.endswith(".dll"))
-    print(f"  ok   收集 {len(items)} 个文件（{dlls} 个 dll）")
-    print(f"       排除 {' '.join(EXCLUDED)}，以及日志/临时物/*.a/CMake 产物/仓库构建脚本（白名单收集）")
-
-    manifest, total = manifest_text(version, items)
-    print(f"  ok   清单 MANIFEST.txt：{len(items)} 条 SHA-256")
-
-    publish_zip(out, items, readme_text(version, len(items), total), manifest, args.force or args.rehearse)
-    zip_size = out.stat().st_size
-    print(f"  ok   zip 完整性（CRC 与 SHA-256）通过：{len(items) + 2} 项")
-    print()
-    print(f"输出：{display(out)}")
-    print(f"大小：{human_size(zip_size)}（压缩后 / {human_size(total)} 原始）")
-    print(f"SHA-256：{sha256_of(out)}")
-    return 0
+    if args.headless and not args.rehearse:
+        parser.error("正式交付必须验收图形程序")
+    if not __debug__:
+        parser.error("发行检查不能禁用断言")
+    release(args.rehearse, not args.headless)
 
 
 if __name__ == "__main__":
+    sys.modules["package_release"] = sys.modules[__name__]
     try:
-        sys.exit(main())
-    except (PackageError, OSError, zipfile.BadZipFile) as err:
+        main()
+    except (PackageError, OSError, subprocess.CalledProcessError, RuntimeError) as err:
         print(f"FAIL {err}", file=sys.stderr)
         sys.exit(2)
