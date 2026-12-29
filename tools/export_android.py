@@ -11,10 +11,11 @@ from tempfile import TemporaryDirectory
 from xml.sax.saxutils import escape
 import zipfile
 
+from product_paths import CONTENT, INSTALLED, SDK, DATA, OFL
 from export_game import ROOT, BUILD, OUT, execute, icons, notices, pack_cart, publish
 from export_web import chinese_font, FONTS
 
-ANDROID = BUILD / "android"
+ANDROID = (SDK if INSTALLED else BUILD) / "android"
 ABIS = ("arm64-v8a", "x86_64")
 LIB = "libphosphor_android.so"
 ACTIVITY = "org.phosphor.player.GameActivity"
@@ -34,7 +35,8 @@ def sdk_paths():
 
 def sign(tools, exe, tmp):
     # 仅用于开发包。同一构建目录复用调试证书，更新安装时可保留存档。
-    key = ANDROID / "debug.jks"
+    key = (DATA / "android" if INSTALLED else ANDROID) / "debug.jks"
+    key.parent.mkdir(parents=True, exist_ok=True)
     if not key.exists():
         created = tmp / "debug.jks"
         execute("keytool", "-genkeypair", "-storetype", "JKS", "-keystore", created,
@@ -63,7 +65,7 @@ def package(tmp, cart, app_id, title, lang, full_font, icon):
     res = tmp / "res"
     for folder in ("values", "drawable"):
         (res / folder).mkdir(parents=True)
-    (res / "drawable/icon.png").write_bytes(icons(icon or ROOT / "package/theme/icon/phos_icon.jpg")[0])
+    (res / "drawable/icon.png").write_bytes(icons(icon or CONTENT / "theme/icon/phos_icon.jpg")[0])
     label = escape(json.dumps(title, ensure_ascii=False))
     (res / "values/strings.xml").write_text(
         f'<resources><string name="app_name" formatted="false">{label}</string></resources>', encoding="utf8")
@@ -91,7 +93,7 @@ def package(tmp, cart, app_id, title, lang, full_font, icon):
     classes.mkdir()
     execute("javac", "-encoding", "UTF-8", "-source", "8", "-target", "8", "-bootclasspath",
             os.pathsep.join((str(platform), str(tools / "core-lambda-stubs.jar"))),
-            "-d", classes, ROOT / "src/android/GameActivity.java")
+            "-d", classes, ANDROID / "GameActivity.java" if INSTALLED else ROOT / "src/android/GameActivity.java")
     execute("java", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8", "--min-api", "26",
             "--lib", platform, "--output", tmp, *classes.rglob("*.class"))
     with zipfile.ZipFile(archive, "a", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
@@ -101,10 +103,13 @@ def package(tmp, cart, app_id, title, lang, full_font, icon):
         z.writestr("assets/font-cn.otf", chinese_font(cart, full_font))
         z.writestr("assets/language", lang)
         z.write(ROOT / "LICENSE", "assets/LICENSE")
-        z.write(ROOT / "extern/source-han-sans/LICENSE.txt", "assets/OFL.txt")
+        z.write(OFL, "assets/OFL.txt")
         z.writestr("assets/NOTICE.txt", notices())
         for abi in ABIS:
             folder = ANDROID / abi
+            if INSTALLED:
+                z.write(folder / LIB, f"lib/{abi}/{LIB}")
+                continue
             cache = (folder / "CMakeCache.txt").read_text(encoding="utf8")
             strip = re.search(r"^CMAKE_STRIP:FILEPATH=(.+)$", cache, re.MULTILINE)
             if not strip:
@@ -123,7 +128,7 @@ def export_android(source, output=None, force=False, *, title="", lang="zh", ico
         raise RuntimeError("请先按 docs/engine/export-targets.md 构建 Android 双架构运行库")
     source = Path(source)
     if not source.exists() and len(source.parts) == 1:
-        source = ROOT / "package/carts" / source
+        source = CONTENT / "carts" / source
     source = source.resolve(strict=True)
     OUT.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=OUT) as scratch:

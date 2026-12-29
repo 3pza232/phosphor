@@ -11,12 +11,13 @@ from tempfile import TemporaryDirectory
 import zipfile
 import zlib
 
+from product_paths import CONTENT, INSTALLED, SDK
 from export_game import ROOT, BUILD, OUT, execute, notices, pack_cart, publish
 
 AD_LIMIT = 5_000_000
 TARGETS = {"web": ".html", "google": ".zip", "applovin": ".html"}
-RUNTIME = BUILD / "web"
-FONTS = ROOT / "package/theme/font/default"
+RUNTIME = (SDK if INSTALLED else BUILD) / "web"
+FONTS = CONTENT / "theme/font/default"
 
 
 def chinese_font(cart, full):
@@ -90,7 +91,7 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
         raise RuntimeError("未找到 Web 运行库，请先按 docs/engine/export-targets.md 构建")
     source = Path(source)
     if not source.exists() and len(source.parts) == 1:
-        source = ROOT / "package/carts" / source
+        source = CONTENT / "carts" / source
     source = source.resolve(strict=True)
     cli = runtime / "phosphor-cli.exe"
     if not source.is_dir() and source.suffix.lower() != ".phos":
@@ -119,9 +120,8 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
                        poster=poster, wasm=encode(wasm.read_bytes()),
                        cart=encode(cart.read_bytes()), font=encode((FONTS / "font.ttf").read_bytes()),
                        cjk=encode(chinese_font(cart, full_font)))
-        license_text = "\n\n".join(((ROOT / "LICENSE").read_text(encoding="utf8"), notices(),
-                                    (ROOT / "extern/source-han-sans/LICENSE.txt").read_text(encoding="utf8")))
-        page = (ROOT / "tools/web_player.html").read_text(encoding="utf8")
+        license_text = "\n\n".join(((ROOT / "LICENSE").read_text(encoding="utf8"), notices()))
+        page = (RUNTIME / "web_player.html" if INSTALLED else ROOT / "tools/web_player.html").read_text(encoding="utf8")
         if target == "google":
             page = page.replace("<!--ORIENTATION-->", '<meta name="ad.orientation" content="portrait,landscape">')
         if target != "applovin":

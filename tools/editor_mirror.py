@@ -11,8 +11,8 @@ class Properties(ct.Structure):
 
 
 class Mirror:
-    def __init__(self, build):
-        self.allowed = {build / "phosphor-shell.exe", build / "phosphor_player.exe"}
+    def __init__(self, build, shell=None):
+        self.allowed = {(shell or build) / "phosphor-shell.exe", build / "phosphor_player.exe"}
         self.thumb = self.source = None
         self.name = ""
         self.dwm = ct.WinDLL("dwmapi")

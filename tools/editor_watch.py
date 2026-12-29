@@ -6,12 +6,14 @@ import json
 import os
 from pathlib import Path
 import stat
+import shutil
 import time
 import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
 
 from PIL import Image
+from product_paths import font_root
 
 MIB = 1024 * 1024
 IGNORED = {".cache", ".git", ".phosphor", "__pycache__", "node_modules"}
@@ -206,13 +208,19 @@ def git(root, *args, data=b""):
         GIT_TERMINAL_PROMPT="0",
         GIT_NO_REPLACE_OBJECTS="1",
     )
+    executable = shutil.which("git.exe" if os.name == "nt" else "git", path=os.environ.get("PATH", ""))
+    if not executable:
+        raise ValueError("查看 Git 历史需要安装 Git 并加入 PATH")
     proc = subprocess.run(
         [
-            "git",
+            executable,
             "--no-pager",
             "--literal-pathspecs",
             "-c",
             "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=NUL" if os.name == "nt" else "core.hooksPath=/dev/null",
+            "--no-optional-locks",
             *args,
         ],
         cwd=root,
@@ -318,7 +326,8 @@ def stage_player(temp, runtime):
     ):
         target = temp / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes((runtime / rel).read_bytes())
+        source = runtime if rel.endswith(".exe") else font_root(runtime)
+        target.write_bytes((source / rel).read_bytes())
 
 
 def play(use_git, project, runtime):

@@ -41,10 +41,11 @@ from editor_ui import (
     plot_timings,
     theme,
 )
-from project_sdk import create_project, project_root, call, required_version
+from project_sdk import create_project, project_root, call
+from product_paths import WORK, INSTALLED, DEVKIT, CONTENT
 
-OUT = BUILD / "tests-out"
-RUNTIME = Path(sys._MEIPASS) / "runtime" if getattr(sys, "frozen", False) else BUILD
+OUT = WORK
+RUNTIME = Path(sys._MEIPASS) / "runtime" if getattr(sys, "frozen", False) and not INSTALLED else BUILD
 ICON = Path(__file__).parent / "art/phosphor-editor.ico"
 DATABASE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PHOSPHOR/projects.sqlite"
 INTERVAL = 2000
@@ -116,7 +117,7 @@ class Editor:
         self.source = tk.StringVar(value="当前工作区")
         self.trial = self.export_dialog = None
         self.launching = False
-        self.mirror = Mirror(BUILD)
+        self.mirror = Mirror(BUILD, CONTENT if INSTALLED else None)
         self.mirroring = False
         self.watch = Watch()
         self.pool = ThreadPoolExecutor(max_workers=1, initializer=lower_priority)
@@ -303,26 +304,23 @@ class Editor:
         self.expand_btn.configure(text="\ue73f" if self.large else "\ue740")
 
     def copy_mcp(self):
-        try:
-            version = required_version(self.project)
-            sdk = Path(os.environ.get("PHOSPHOR_SDK") or ROOT)
-            if version and not os.environ.get("PHOSPHOR_SDK") and os.environ.get("PHOSPHOR_SDKS"):
-                sdk = Path(os.environ["PHOSPHOR_SDKS"]) / version
-            entry = (sdk / "tools/project_sdk.py").resolve(strict=True)
-        except (ValueError, OSError) as error:
-            self.status.set(f"请检查项目 SDK 配置    {error}")
-            return
-        config = {
-            "mcpServers": {
-                "phosphor": {
-                    "command": "python",
-                    "args": [str(entry), "--project", str(self.project), "mcp"],
-                }
-            }
-        }
+        if INSTALLED:
+            from installed_tools import mcp_config
+            try:
+                spec = mcp_config(self.project)
+            except (ValueError, OSError) as error:
+                self.status.set(str(error))
+                return
+        else:
+            entry = self.project / "dev/phos.py"
+            if not entry.is_file():
+                self.status.set("缺少项目启动器 dev/phos.py")
+                return
+            spec = {"command": "python", "args": [str(entry), "mcp"]}
+        config = {"mcpServers": {"phosphor": spec}}
         self.root.clipboard_clear()
         self.root.clipboard_append(json.dumps(config, ensure_ascii=False, indent=2))
-        self.status.set("已复制本项目的 stdio MCP 配置    ·    使用装有 mcp 1.x 的 Python 环境")
+        self.status.set("已复制本项目的 stdio MCP 配置")
 
     def build_home(self):
         self.right = right = tk.Frame(self.home_page, bg=PANEL, width=288)
@@ -477,7 +475,7 @@ class Editor:
         folder = filedialog.askdirectory(
             title="选择含 manifest.lua 的项目",
             mustexist=True,
-            initialdir=ROOT / "package/devkit/examples" if example else Path.home(),
+            initialdir=DEVKIT / "examples" if example else Path.home(),
         )
         if folder:
             self.register(folder)
@@ -492,7 +490,7 @@ class Editor:
             messagebox.showerror("导入失败", str(error))
 
     def create(self):
-        parent = filedialog.askdirectory(title="选择项目存放目录", mustexist=True)
+        parent = filedialog.askdirectory(title="选择项目存放目录", initialdir=Path.home(), mustexist=True)
         if not parent:
             return
         name = simpledialog.askstring("新建项目", "项目 ID（小写英文开头，可含数字与连字符）")
@@ -593,7 +591,7 @@ class Editor:
             return
         try:
             path = Path(name)
-            if path.suffix.lower() != ".json" or (ROOT / "package") in path.resolve().parents:
+            if path.suffix.lower() != ".json" or CONTENT in path.resolve().parents:
                 raise ValueError("请打开已生成的独立测试报告")
             with path.open("rb") as stream:
                 data = json.loads(stream.read(2 * 1024**2))
@@ -724,6 +722,12 @@ class Editor:
     def update_detail(self):
         entries = self.entries()
         state, changes = self.states.get(self.project, ("读取中", {}))
+        if INSTALLED:
+            from installed_tools import versions
+            try:
+                state += "    ·    " + versions(self.project)[0]
+            except (OSError, ValueError, KeyError) as error:
+                state += "    ·    " + str(error)
         self.subtitle.set(f"{state}   ·   {len(entries)} 个文件")
         self.assets.update_files(entries)
         # 就地更新树节点，保留展开状态、当前选择和滚动位置。
@@ -810,6 +814,14 @@ class Editor:
         project = self.project
         if not project and not creating:
             return
+        if INSTALLED and not creating:
+            from installed_tools import versions
+            try:
+                label, mismatch = versions(project)
+            except (OSError, ValueError, KeyError) as error:
+                label, mismatch = str(error), True
+            if mismatch and not messagebox.askyesno("SDK 不一致", label + "\n仍使用本机安装版继续？"):
+                return
         if not creating and self.source.get() == "当前工作区" and self.editor.rows != self.editor.saved:
             if not self.editor.confirm():
                 return
@@ -1053,9 +1065,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cart", "--project", type=Path, help="导入并打开项目目录")
     parser.add_argument("--preview", action="store_true", help="打开后预览")
+    parser.add_argument("--new", metavar="ID", help="在 --project 指定的父目录建项")
+    parser.add_argument("--preview-out", type=Path, help="预览当前工作区到 PNG 后退出")
     args = parser.parse_args()
     root = tk.Tk()
+    if args.new:
+        try:
+            args.cart = create_project(args.cart or Path.home(), args.new)
+        except Exception as error:
+            messagebox.showerror("新建失败", str(error))
+            raise SystemExit(2) from error
     editor = Editor(root, initial=args.cart)
+    if args.preview_out:
+        root.update()
+        if not editor.project:
+            raise SystemExit(2)
+        image, _, _ = preview(False, editor.project, editor.runtime)
+        with args.preview_out.open("xb") as out:
+            image.save(out, format="PNG")
+        editor.close()
+        return
     if args.preview and editor.project:
         editor.capture()
     root.mainloop()

@@ -5,17 +5,15 @@ import json
 import os
 from pathlib import Path
 import shutil
-import sys
 import subprocess
 from tempfile import TemporaryDirectory
 import zipfile
 
 from game_resources import embed, icons
 
-# 打包后的工作台放在仓库 build/，PyInstaller 临时展开目录不含项目。
-ROOT = (Path(sys.executable) if getattr(sys, "frozen", False) else Path(__file__)).resolve().parents[1]
-BUILD = ROOT / "build"
-OUT = BUILD / "tests-out" / "exports"
+from product_paths import BIN as BUILD, ROOT, INSTALLED, CONTENT, WORK, OFL
+
+OUT = WORK / "exports"
 
 
 def execute(*args, cwd=BUILD):
@@ -28,6 +26,8 @@ def execute(*args, cwd=BUILD):
 
 
 def notices():
+    if INSTALLED:
+        return (ROOT / "licenses/runtime.txt").read_text(encoding="utf8")
     vendor = ROOT / "extern"
     texts = []
     for path in ("glfw-3.5.1.bin.WIN64/LICENSE.md", "miniaudio/LICENSE",
@@ -40,6 +40,7 @@ def notices():
     texts.append("Fonts\nProggyCleanTT by Tristan Grimmer\n"
                  "Source Han Sans SC Normal © 2014-2021 Adobe. SIL Open Font License 1.1\n"
                  "http://scripts.sil.org/OFL")
+    texts.append(OFL.read_text(encoding="utf8"))
     return "\n\n".join(texts)
 
 
@@ -75,7 +76,7 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
     config = dict(title=title, cell=cell, lang=lang, fullscreen=fullscreen, custom_icon=bool(icon))
     source = Path(source)
     if not source.exists() and len(source.parts) == 1:
-        source = ROOT / "package/carts" / source
+        source = CONTENT / "carts" / source
     source = source.resolve(strict=True)
     cli = runtime / "phosphor-cli.exe"
     player = runtime / "phosphor_player.exe"
@@ -106,8 +107,8 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
         state = json.loads((tmp / "state.json").read_text(encoding="utf8"))
         exe = tmp / (name + ".exe")
         shutil.copyfile(player, exe)
-        font_dir = (ROOT / "package" if runtime == BUILD else runtime) / "theme/font/default"
-        default_icon = ROOT / "package/theme/icon/phos_icon.jpg"
+        font_dir = (CONTENT if runtime == BUILD else runtime) / "theme/font/default"
+        default_icon = CONTENT / "theme/icon/phos_icon.jpg"
         png, ico = icons(icon or default_icon)
         license_file = ROOT / "LICENSE"
         if single:
