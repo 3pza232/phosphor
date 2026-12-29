@@ -33,6 +33,44 @@ TEST(raster_alpha_clipping_and_extreme_coordinates) {
     CHECK_EQ(int(r.image().at(4, 1).a), 0);
 }
 
+TEST(raster_opaque_blend_matches_general_formula) {
+    // 参考公式保留未约分的 alpha 分母，覆盖全部透明度与明暗两个方向的舍入边界。
+    for (unsigned alpha = 0; alpha <= 255; ++alpha) {
+        for (unsigned value = 0; value <= 255; ++value) {
+            Pixel dest{0, 255, uint8_t(255 - value), 255};
+            dest.over({uint8_t(value), uint8_t(value), uint8_t(value), uint8_t(alpha)});
+            auto reference = [&](unsigned bg) {
+                return (value * alpha * 255 + bg * 255 * (255 - alpha) + 65025 / 2) / 65025;
+            };
+            CHECK_EQ(unsigned(dest.r), reference(0));
+            CHECK_EQ(unsigned(dest.g), reference(255));
+            CHECK_EQ(unsigned(dest.b), reference(255 - value));
+            CHECK_EQ(int(dest.a), 255);
+        }
+    }
+}
+
+TEST(raster_clipped_blit_matches_individual_pixels) {
+    Raster src(8, 4), actual(5, 3), expected(5, 3);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 8; ++x)
+            src.plot(x, y, {uint8_t(x * 30), uint8_t(y * 40), 190, uint8_t(x % 3 * 127)});
+    for (bool flip : {false, true}) for (int x : {-4, -1, 0, 3}) for (int opacity : {0, 1, 127, 255}) {
+        actual.clear({20, 10, 80, 150});
+        expected.clear({20, 10, 80, 150});
+        actual.blit(src, x, -1, 1, flip, uint8_t(opacity), 1, 1, 6, 3);
+        for (int j = 0; j < 3; ++j) for (int i = 0; i < 6; ++i) {
+            auto p = src.image().at(1 + (flip ? 5 - i : i), 1 + j);
+            p.a = uint8_t((p.a * opacity + 127) / 255);
+            expected.plot(x + i, j - 1, p);
+        }
+        for (size_t i = 0; i < expected.image().data.size(); ++i) {
+            auto a = actual.image().data[i], b = expected.image().data[i];
+            CHECK(a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a);
+        }
+    }
+}
+
 TEST(raster_sheet_flip_scale_clipping) {
     Raster src(3, 2), dst(4, 2);
     src.plot(1, 1, {255,0,0,255});

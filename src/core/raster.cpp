@@ -14,6 +14,15 @@ void Pixel::over(Pixel src) {
         *this = src;
         return;
     }
+    // 实底上的半透明叠加仍是实底。分子分母约去 255 后按原规则取最近整数，
+    // 让编译器将热路径中的三次可变除法换成常数除法。
+    if (a == 255) {
+        auto blend = [alpha = unsigned(src.a)](unsigned s, unsigned d) {
+            return static_cast<uint8_t>((s * alpha + d * (255 - alpha) + 127) / 255);
+        };
+        *this = {blend(src.r, r), blend(src.g, g), blend(src.b, b), 255};
+        return;
+    }
     const unsigned front = src.a * 255u, back = a * (255u - src.a), sum = front + back;
     auto mix_channel = [&](unsigned s, unsigned d) {
         return static_cast<uint8_t>((s * front + d * back + sum / 2) / sum);
@@ -46,7 +55,7 @@ void Raster::plot(int x, int y, Pixel color, bool additive) {
 }
 
 void Raster::rect(int x, int y, int w, int h, Pixel color) {
-    if (w <= 0 || h <= 0 || x >= width() || y >= height()) return;
+    if (!color.a || w <= 0 || h <= 0 || x >= width() || y >= height()) return;
     const int right = std::min<int64_t>(width(), int64_t(x) + w);
     const int bottom = std::min<int64_t>(height(), int64_t(y) + h);
     const int left = std::max(0, x);
@@ -240,18 +249,28 @@ void Raster::blit(const Raster& src, int x, int y, int scale, bool flip, uint8_t
     if (&src == this || scale < 1 || scale > 16 || sx < 0 || sy < 0 || w <= 0 || h <= 0 ||
         sx > src.width() - w || sy > src.height() - h)
         throw std::invalid_argument("blit expects another canvas, valid frame and scale 1..16");
-    if (x >= width() || y >= height() || x <= -w * scale || y <= -h * scale) return;
+    if (!opacity || x >= width() || y >= height() || x <= -w * scale || y <= -h * scale) return;
     // 瓦片常用原尺寸复制。先求可见区，整张图只做一次边界检查。
     const int left = std::max(0, -x / scale), top = std::max(0, -y / scale);
     const int right = std::min(w, (width() - x + scale - 1) / scale);
     const int bottom = std::min(h, (height() - y + scale - 1) / scale);
-    if (scale == 1 && !flip && opacity == 255) {
+    if (scale == 1) {
         for (int j = top; j < bottom; ++j) {
             auto* dst = &image_.data[(y + j) * width() + x + left];
-            const auto* from = &src.image().at(sx + left, sy + j);
-            for (int n = 0; n < right - left; ++n) {
-                if (from[n].a == 255) dst[n] = from[n];
-                else if (from[n].a) dst[n].over(from[n]);
+            const auto* row = &src.image().at(sx, sy + j);
+            if (!flip && opacity == 255) {
+                for (int i = left; i < right; ++i) {
+                    if (row[i].a == 255) dst[i - left] = row[i];
+                    else if (row[i].a) dst[i - left].over(row[i]);
+                }
+                continue;
+            }
+            // 原尺寸的翻转和透明度只影响取样，不需要为每个像素重复裁剪矩形。
+            for (int i = left; i < right; ++i) {
+                auto pixel = row[flip ? w - 1 - i : i];
+                if (!pixel.a) continue;
+                if (opacity != 255) pixel.a = static_cast<uint8_t>((pixel.a * opacity + 127) / 255);
+                dst[i - left].over(pixel);
             }
         }
         return;
