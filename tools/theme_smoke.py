@@ -39,15 +39,17 @@ def capture(skin, boot, frames, label):
 def check_cart(skin, game, keys):
     path = OUT / f"{skin}-{game}.png"
     with Host(config=config(skin), cart="carts/" + game,
-              extra=("--seed", "1")) as host:
+              log_path=str(path.with_suffix(".log")), extra=("--seed", "1")) as host:
         host.step(35)
-        host.send("cart.reload")
+        reload = host.send("cart.reload")
+        if not reload["ok"]:
+            raise RuntimeError(f"{game} on {skin}: reload failed: {reload}")
         host.step(35)
         for key in keys:
             host.key(key)
         host.step(8)
         if not host.state().get("debug"):
-            raise RuntimeError(f"{game} did not load")
+            raise RuntimeError(f"{game} on {skin}: missing game state\n{host.stderr_text()[-1500:]}")
         bars = {"crawl": 3, "runner": 1}.get(game)
         if bars and len(re.findall(r"\[[#-]+\]", host.screen_text())) != bars:
             raise RuntimeError(f"{game} on {skin}: clipped sidebar bars")
