@@ -119,6 +119,28 @@ def create_project(parent, name):
     return target
 
 
+def player_token(pid):
+    """旁观只认本次进程。Windows 退出后可能立即复用 PID。"""
+    if os.name != "nt" or not 0 < pid <= 0xFFFFFFFF:
+        return ""
+    import ctypes as ct
+    from ctypes import wintypes as w
+
+    kernel = ct.WinDLL("kernel32")
+    kernel.OpenProcess.restype = w.HANDLE
+    process = w.HANDLE(kernel.OpenProcess(0x1000, False, w.DWORD(pid)))
+    if not process:
+        return ""
+    try:
+        times = [w.FILETIME() for _ in range(4)]
+        if not kernel.GetProcessTimes(process, *(ct.byref(t) for t in times)):
+            return ""
+        created = times[0].dwHighDateTime << 32 | times[0].dwLowDateTime
+        return f"player:{pid}:{created}"
+    finally:
+        kernel.CloseHandle(process)
+
+
 def record(action):
     @wraps(action)
     def tracked(self, *args, **kwargs):
@@ -138,6 +160,7 @@ def record(action):
                 keys = " → ".join(response["keys"]) or "无按键"
                 result = f"{response['frames']} 帧    ·    {keys[:96]}"
             elif action.__name__ == "play":
+                artifact = player_token(response.pid)
                 result = "已启动"
             return response
         except Exception:

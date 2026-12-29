@@ -4,6 +4,8 @@ import ctypes as ct
 from ctypes import wintypes as w
 from pathlib import Path
 
+from project_sdk import player_token
+
 
 class Properties(ct.Structure):
     _fields_ = [("flags", w.DWORD), ("dest", w.RECT), ("src", w.RECT),
@@ -21,7 +23,7 @@ class Mirror:
         self.kernel.OpenProcess.restype = w.HANDLE
         self.user.GetAncestor.restype = w.HWND
 
-    def find(self):
+    def find(self, target=None):
         candidates = []
 
         @ct.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -35,13 +37,15 @@ class Mirror:
                 return True
             pid = w.DWORD()
             self.user.GetWindowThreadProcessId(hwnd, ct.byref(pid))
+            if target and target != player_token(pid.value):
+                return True
             proc = self.kernel.OpenProcess(0x1000, False, pid)
             if proc:
                 try:
                     buf, size = ct.create_unicode_buffer(32768), w.DWORD(32768)
                     if self.kernel.QueryFullProcessImageNameW(w.HANDLE(proc), 0, buf, ct.byref(size)):
                         path = Path(buf.value)
-                        if path in self.allowed:
+                        if path in self.allowed and (not target or path.name == "phosphor_player.exe"):
                             candidates.append((hwnd, path.name, pid.value))
                 finally:
                     self.kernel.CloseHandle(w.HANDLE(proc))
@@ -50,11 +54,14 @@ class Mirror:
         self.user.EnumWindows(check, 0)
         return candidates
 
-    def connect(self, canvas):
-        if self.thumb and self.user.IsWindow(self.source):
+    def connect(self, canvas, target=None):
+        if not target and self.thumb and self.user.IsWindow(self.source):
+            return True
+        candidates = self.find(target)
+        if target and self.thumb and any(hwnd.value == self.source.value for hwnd, _, _ in candidates):
             return True
         self.close()
-        for hwnd, name, pid in self.find():
+        for hwnd, name, pid in candidates:
             dest = self.user.GetAncestor(w.HWND(canvas.winfo_id()), 2)
             token = w.HANDLE()
             if self.dwm.DwmRegisterThumbnail(w.HWND(dest), hwnd, ct.byref(token)) == 0:

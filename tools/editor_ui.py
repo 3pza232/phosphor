@@ -290,21 +290,26 @@ class Tabs(ttk.Notebook):
     def __init__(self, parent, symbols):
         self.nav = tk.Frame(parent, bg=BG)
         self.nav.pack(fill="x", pady=(0, 12))
+        self.observation = tk.Frame(self.nav, bg=BG)
+        self.observation.pack(side="left")
+        self.tools = tk.Frame(self.nav, bg=BG)
+        self.tools.pack(side="right")
         self.symbols = symbols
         self.buttons = []
         super().__init__(parent)
         self.bind("<<NotebookTabChanged>>", lambda _: self.update_nav())
 
-    def add(self, child, text):
+    def add(self, child, text, *, tool=False):
         idx = len(self.buttons)
         super().add(child, text=text)
-        tab = tk.Frame(self.nav, bg=BG, cursor="hand2", takefocus=1)
-        tab.pack(side="left", padx=(0, 12))
+        tab = tk.Frame(self.tools if tool else self.observation, bg=BG, cursor="hand2", takefocus=1)
+        tab.pack(side="left", padx=(14, 0) if tool else (0, 18))
         marker = tk.Frame(tab, bg=BG, height=2)
         marker.pack(side="bottom", fill="x", pady=(9, 0))
         icon = label(tab, self.symbols[idx], fg=DIM, bg=BG, size=15, face="Segoe MDL2 Assets")
-        icon.pack(side="left", padx=(3, 7))
-        caption = label(tab, text, fg=DIM, bg=BG, size=14, bold=True)
+        if not tool:
+            icon.pack(side="left", padx=(3, 7))
+        caption = label(tab, text, fg=DIM, bg=BG, size=13 if tool else 14, bold=not tool)
         caption.pack(side="left", padx=(0, 3))
         self.buttons.append((icon, caption, marker))
         for widget in (tab, icon, caption, marker):

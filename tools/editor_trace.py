@@ -54,6 +54,8 @@ class TraceView(ttk.Frame):
         super().__init__(parent)
         self.photo = self.image = None
         self.steps = []
+        self.timer = None
+        self.bind("<Unmap>", self.stop_replay)
         top = ttk.Frame(self)
         top.pack(fill="x", pady=(0, 12))
         ttk.Button(top, text="←  开发记录", command=self.close).pack(side="left")
@@ -75,6 +77,8 @@ class TraceView(ttk.Frame):
         self.rows.configure(yscrollcommand=scroll.set)
         self.rows.pack(side="left", fill="both", expand=True)
         self.rows.bind("<<TreeviewSelect>>", self.select)
+        self.rows.bind("<ButtonPress>", self.stop_replay)
+        self.rows.bind("<KeyPress>", self.stop_replay)
         bar = ttk.Frame(self)
         bar.pack(fill="x", pady=(0, 8))
         self.caption = label(bar, bg=BG, fg=INK, bold=True)
@@ -83,6 +87,7 @@ class TraceView(ttk.Frame):
             bar, values=("实际画面", "参考画面", "差异高亮"), width=10, state="readonly"
         )
         self.layer.bind("<<ComboboxSelected>>", self.select)
+        self.layer.bind("<ButtonPress>", self.stop_replay)
         self.canvas = tk.Canvas(self, bg=DEEP, width=1, height=1, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda _: self.draw())
@@ -111,6 +116,7 @@ class TraceView(ttk.Frame):
         self.text.tag_configure("debug", foreground=DIM)
 
     def close(self):
+        self.stop_replay()
         self.place_forget()
         self.image = self.photo = None
         self.steps = []
@@ -119,7 +125,7 @@ class TraceView(ttk.Frame):
         self.text.delete("1.0", "end")
         self.text.configure(state="disabled")
 
-    def open(self, folder, stamp):
+    def open(self, folder, stamp, *, automatic=False):
         data = read_trace(folder)
         self.close()
         self.folder = folder
@@ -148,11 +154,31 @@ class TraceView(ttk.Frame):
         )
         self.place(x=0, y=0, relwidth=1, relheight=1)
         self.lift()
-        index = str(first if first is not None else len(self.steps) - 1)
+        # 无窗口验收通常在一次扫描内完成。只串看已经保存的帧，遇到失败直接定位。
+        captured = [i for i, step in enumerate(self.steps) if "screenshot" in step]
+        if automatic and first is None and captured:
+            self.replay(captured)
+            return
+        self.show_step(first if first is not None else len(self.steps) - 1)
+        if not automatic:
+            self.rows.focus_set()
+
+    def show_step(self, number):
+        index = str(number)
         self.rows.selection_set(index)
         self.rows.focus(index)
         self.rows.see(index)
-        self.rows.focus_set()
+
+    def stop_replay(self, event=None):
+        if self.timer is not None:
+            self.after_cancel(self.timer)
+            self.timer = None
+
+    def replay(self, captured):
+        self.timer = None
+        self.show_step(captured[0])
+        if len(captured) > 1:
+            self.timer = self.after(850, self.replay, captured[1:])
 
     def select(self, event):
         if not self.rows.selection():

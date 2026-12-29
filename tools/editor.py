@@ -9,6 +9,7 @@ import re
 import os
 from pathlib import Path
 import tempfile
+import time
 import wave
 import sys
 import tkinter as tk
@@ -22,7 +23,8 @@ from editor_export import BUILD, ROOT, ExportPanel
 from editor_map import MapEditor
 from editor_media import Media
 from editor_trace import TraceView
-from editor_art import SIGNAL, bezel
+from editor_art import SIGNAL
+from editor_follow import ARTIFACT, Follow, ScriptChange
 from editor_ui import (
     BG,
     DEEP,
@@ -41,7 +43,7 @@ from editor_ui import (
     plot_timings,
     theme,
 )
-from project_sdk import create_project, project_root, call
+from project_sdk import create_project, project_root, call, player_token
 from product_paths import WORK, INSTALLED, DEVKIT, CONTENT
 
 OUT = WORK
@@ -119,6 +121,8 @@ class Editor:
         self.launching = False
         self.mirror = Mirror(BUILD, CONTENT if INSTALLED else None)
         self.mirroring = False
+        self.follow = self.player_target = None
+        self.next_catalog = 0
         self.watch = Watch()
         self.pool = ThreadPoolExecutor(max_workers=1, initializer=lower_priority)
         self.busy = self.paused = self.closed = False
@@ -158,6 +162,7 @@ class Editor:
         label(header, "PHOSPHOR", face="Segoe UI", fg=INK, size=17, bold=True).pack(side="left")
         label(header, "Editor", face="Segoe UI", fg=DIM, size=17).pack(side="left", padx=(6, 20))
         self.back = Action(header, "项目总览", self.home, 113, "\ue72b", bg=PANEL, height=34)
+        self.follow_btn = Action(header, "跟随 Agent", self.toggle_follow, 128, "\ue7f4", bg=PANEL, height=34)
         self.pause_btn = Action(header, "暂停观察", self.toggle, 110, "\ue769", bg=PANEL, height=34)
         self.pause_btn.pack(side="right")
         self.light = label(header, textvariable=self.live, fg=MINT)
@@ -211,10 +216,11 @@ class Editor:
         stage = tk.Frame(self.tabs, bg=EDGE, padx=1, pady=1)
         code = tk.Frame(self.tabs, bg=PANEL)
         perf = ttk.Frame(self.tabs)
-        for frame, title in ((stage, "成果预览"), (code, "文件内容"), (perf, "性能报告")):
-            self.tabs.add(frame, text=title)
+        self.tabs.add(stage, text="游戏预览")
+        self.tabs.add(code, text="文件内容")
+        self.tabs.add(perf, text="性能报告", tool=True)
         self.assets = AssetView(self.tabs)
-        self.tabs.add(self.assets, text="资源占用")
+        self.tabs.add(self.assets, text="资源占用", tool=True)
         self.media = Media(self.tabs, self.status.set)
         self.editor = MapEditor(self.tabs, self.status.set, lambda: self.schedule(1))
         activity = ttk.Frame(self.tabs)
@@ -230,8 +236,8 @@ class Editor:
         ):
             self.activity.heading(key, text=name)
             self.activity.column(key, width=width, anchor="w")
-        self.tabs.add(self.media, text="媒体")
-        self.tabs.add(self.editor, text="地图")
+        self.tabs.add(self.media, text="媒体", tool=True)
+        self.tabs.add(self.editor, text="地图", tool=True)
         scroller = ttk.Scrollbar(activity, command=self.activity.yview)
         self.activity.configure(yscrollcommand=scroller.set)
         scroller.pack(side="right", fill="y")
@@ -251,12 +257,13 @@ class Editor:
         self.mirror_btn = Action(info, "旁观窗口", self.toggle_mirror, 100, "\ue7f4", bg=PANEL, height=29)
         self.mirror_btn.pack(side="left", padx=8)
         label(info, textvariable=self.origin, fg=DIM, size=12).pack(side="left", fill="x", expand=True)
-        self.screen = tk.Canvas(bezel(stage), width=1, height=1, bg=DEEP, highlightthickness=0)
-        self.screen.pack(fill="both", expand=True, padx=18, pady=15)
+        self.screen = tk.Canvas(stage, width=1, height=1, bg=DEEP, highlightthickness=0)
+        self.screen.pack(fill="both", expand=True)
         self.screen.bind("<Configure>", lambda e: self.draw())
         self.screen.bind("<Unmap>", lambda e: self.mirror.close())
         self.screen.bind("<Map>", lambda e: self.draw())
         self.screen.bind("<Double-Button-1>", lambda e: self.expand())
+        self.screen.tag_bind("preview", "<Button-1>", lambda _: self.capture())
         self.code = tk.Text(
             code,
             bg=PANEL,
@@ -505,6 +512,7 @@ class Editor:
             return
         if self.project and not self.editor.confirm():
             return
+        self.stop_follow()
         if self.mirroring:
             self.toggle_mirror()
         self.media.clear()
@@ -513,6 +521,7 @@ class Editor:
         self.editor.project = self.project = None
         self.detail.pack_forget()
         self.back.pack_forget()
+        self.follow_btn.pack_forget()
         self.home_page.pack(fill="both", expand=True)
         self.paths = self.library.paths()
         self.refresh_home()
@@ -523,11 +532,13 @@ class Editor:
         if project not in self.paths or not (project / "manifest.lua").is_file():
             self.status.set("项目不可用，请检查路径或从总览移除")
             return
+        self.stop_follow()
         self.home_page.pack_forget()
         if self.large:
             self.expand()
         self.detail.pack(fill="both", expand=True)
         self.back.pack(side="left")
+        self.follow_btn.pack(side="left", padx=8)
         self.project = self.editor.project = project
         self.source.set("当前工作区")
         self.caption.set(project.name)
@@ -634,7 +645,9 @@ class Editor:
         except (ValueError, KeyError, TypeError, AttributeError, OSError) as err:
             self.status.set("无法读取报告    " + str(err)[:70])
 
-    def schedule(self, delay=INTERVAL):
+    def schedule(self, delay=None):
+        if delay is None:
+            delay = 600 if self.follow else INTERVAL
         if self.timer:
             self.root.after_cancel(self.timer)
         self.timer = None if self.closed or self.paused else self.root.after(delay, self.refresh)
@@ -667,15 +680,28 @@ class Editor:
         self.timer = None
         if self.busy or self.paused:
             return
-        paths = list(self.paths)
+        paths, follow = list(self.paths), self.follow
+        full = not follow or time.monotonic() >= self.next_catalog
+
+        def scan():
+            # 仅当前项目加快扫描，项目库和 Git 维持普通刷新周期。
+            data = catalog(paths, self.git_cache) if full else None
+            return data, follow.scan(data) if follow else None
 
         def done(result):
-            if paths == self.paths:
-                self.receive(result)
-            else:
-                self.root.after_idle(lambda: self.schedule(1))
+            if paths != self.paths or self.paused:
+                return
+            data, event = result
+            if data is not None:
+                self.next_catalog = time.monotonic() + INTERVAL / 1000
+                self.receive(data)
+            if follow and follow is self.follow and follow.project == self.project:
+                if event and self.can_follow():
+                    self.follow_event(event)
+                elif self.player_target:
+                    self.draw()
 
-        self.submit(lambda: catalog(paths, self.git_cache), done)
+        self.submit(scan, done)
 
     def receive(self, data):
         if self.paused:
@@ -767,7 +793,7 @@ class Editor:
         for stamp, op, desc, *extra in getattr(self, "operations", {}).get(self.project, []):
             title = "SDK   验收" if op == "SDK   scenario" else op
             row = self.activity.insert("", "end", values=(stamp, title, desc))
-            if extra and re.fullmatch(r"[0-9]{8}-[0-9]{6}-[a-z0-9_]{8}", extra[0]):
+            if extra and ARTIFACT.fullmatch(extra[0]):
                 self.artifacts[row] = (extra[0], stamp, desc, op)
                 self.activity.item(row, tags=("failed" if "失败" in desc else "frame",))
         for stamp, event in self.events:
@@ -782,10 +808,15 @@ class Editor:
         if not self.project or row not in self.artifacts:
             return
         folder, stamp, desc, op = self.artifacts[row]
+        self.detach_player()
+        self.open_record(folder, stamp, desc, op, automatic=False)
+
+    def open_record(self, folder, stamp, desc, op, *, automatic):
         directory = self.project / ".phosphor" / folder
         if op == "SDK   scenario":
             try:
-                self.trace.open(directory, stamp)
+                self.trace.open(directory, stamp, automatic=automatic)
+                self.tabs.select(6)
                 self.status.set("历史验收    ·    上下键切换步骤")
             except (OSError, ValueError, RuntimeError):
                 self.status.set("验收记录已清理或不可读")
@@ -825,6 +856,7 @@ class Editor:
         if not creating and self.source.get() == "当前工作区" and self.editor.rows != self.editor.saved:
             if not self.editor.confirm():
                 return
+        self.detach_player()
         self.launching = True
         self.status.set(
             "正在初始化 Git 项目 …" if creating else f"正在读取 {project.name}   /   {self.source.get()} …"
@@ -922,7 +954,70 @@ class Editor:
 
         self.launch(prepare, show_dialog)
 
+    def detach_player(self):
+        if self.player_target:
+            self.player_target = None
+            self.mirror.close()
+            self.draw()
+
+    def stop_follow(self):
+        self.follow = None
+        self.trace.stop_replay()
+        self.detach_player()
+        self.follow_btn.primary = False
+        self.follow_btn.rename("跟随 Agent", "\ue7f4")
+
+    def toggle_follow(self):
+        if self.follow:
+            self.stop_follow()
+            self.status.set("已停止跟随    ·    保留当前视图")
+        elif self.project:
+            if self.paused:
+                self.toggle()
+            if self.mirroring:
+                self.toggle_mirror()
+            self.follow = Follow(self.project)
+            self.follow_btn.primary = True
+            self.follow_btn.rename("停止跟随", "\ue71a")
+            self.status.set("只读跟随当前项目    ·    等待 Lua 修改或 SDK 试玩")
+        self.schedule(1)
+        self.draw()
+
+    def can_follow(self):
+        return not (
+            self.launching or self.trial or self.editor.rows != self.editor.saved
+            or (self.export_dialog and self.export_dialog.root.winfo_exists())
+        )
+
+    def follow_event(self, event):
+        self.trace.stop_replay()
+        self.detach_player()
+        if isinstance(event, ScriptChange):
+            self.text(event.text)
+            for tag, fg, bg in (("+", "#99e5c3", "#183732"), ("-", "#ffaca9", "#40272f"),
+                                ("@", "#98c9ff", "#213347")):
+                self.code.tag_configure(tag, foreground=fg, background=bg)
+                self.code.tag_raise(tag)
+            for n, line in enumerate(event.text.splitlines()[2:], 3):
+                if line.startswith(("+", "-", "@@")):
+                    self.code.tag_add(line[0], f"{n}.0", f"{n}.end+1c")
+            self.code.yview_moveto(0)
+            self.tabs.select(1)
+            if self.tree.exists(event.path.as_posix()):
+                self.tree.see(event.path.as_posix())
+            self.status.set(f"工作区变更    ·    {event.count} 个脚本    ·    显示最近一项")
+        elif event.kind == "play":
+            self.player_target = event.target
+            self.tabs.select(0)
+            self.draw()
+            self.status.set("SDK 试玩    ·    只读旁观，不转发输入")
+        else:
+            self.open_record(event.target, event.stamp, event.description,
+                             "SDK   " + event.kind, automatic=True)
+
     def toggle_mirror(self):
+        if self.follow:
+            self.stop_follow()
         self.mirroring = not self.mirroring
         self.mirror_btn.rename(
             "停止旁观" if self.mirroring else "旁观窗口", "\ue71a" if self.mirroring else "\ue7f4"
@@ -1006,10 +1101,20 @@ class Editor:
         w, h = c.winfo_width(), c.winfo_height()
         c.delete("all")
         self.photo = None
-        if self.mirroring and c.winfo_ismapped() and not self.paused:
-            if self.mirror.connect(c):
+        if (self.mirroring or self.player_target) and c.winfo_ismapped() and not self.paused:
+            if self.mirror.connect(c, self.player_target):
                 self.mirror.position(c)
-                self.origin.set("实时旁观    /    " + self.mirror.name + "    ·    与左侧所选项目无关")
+                scope = "当前项目    /    SDK 试玩" if self.player_target else "手动旁观    /    未限定项目"
+                self.origin.set(f"{scope}    ·    {self.mirror.name}")
+                return
+            if self.player_target:
+                pid = int(self.player_target.split(":")[1])
+                if player_token(pid) != self.player_target:
+                    self.player_target = None
+                    self.show(None, "SDK 试玩已结束    ·    继续跟随当前项目")
+                    return
+                self.origin.set("当前项目    /    SDK 试玩窗口尚未就绪或已退出")
+                c.create_text(w / 2, h / 2, fill=DIM, text="等待当前项目的试玩画面", font=(UI, -15))
                 return
             self.origin.set("等待本仓库中已打开的游戏窗口，不会自动启动游戏")
             c.create_text(w / 2, h / 2, fill=INK, text="正在等待游戏窗口", font=("Microsoft YaHei UI", 14))
@@ -1020,11 +1125,14 @@ class Editor:
                 c.create_text(
                     w / 2, h / 2 - 42, text="\ue7f4", font=("Segoe MDL2 Assets", -34), fill="#728293"
                 )
-                c.create_text(w / 2, h / 2 + 1, text="预览游戏", font=(UI, -18, "bold"), fill=INK)
+                title = "正在跟随当前项目" if self.follow else "预览游戏"
+                hint = "等待 Lua 修改、SDK 预览或试玩" if self.follow else "F5 生成预览    ·    F6 独立试玩"
+                c.create_text(w / 2, h / 2 + 1, text=title, font=(UI, -18, "bold"), fill=INK)
                 c.create_text(
-                    w / 2, h / 2 + 34, text="F5 生成预览    ·    F6 独立试玩", font=(UI, -13), fill=DIM
+                    w / 2, h / 2 + 34, text=hint, font=(UI, -13), fill=DIM
                 )
-                c.tag_bind("all", "<Button-1>", lambda _: self.capture())
+                if not self.follow:
+                    c.addtag_all("preview")
             return
         ratio = min(w / self.image.width, h / self.image.height)
         size = tuple(max(1, round(n * ratio)) for n in self.image.size)
@@ -1033,6 +1141,7 @@ class Editor:
         c.create_image(w / 2, h / 2, image=self.photo)
 
     def toggle(self):
+        self.stop_follow()
         self.paused = not self.paused
         self.pause_btn.rename(
             "继续观察" if self.paused else "暂停观察", "\ue768" if self.paused else "\ue769"

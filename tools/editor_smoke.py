@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 
 from editor import Editor, BUILD, ROOT, OUT
-from project_sdk import Project
+from project_sdk import Project, player_token
 from editor_watch import Watch, catalog, files, git
 
 EXAMPLES = ROOT / "package/devkit/examples"
@@ -44,6 +44,75 @@ def close_window(pid):
         return True
 
     return not user.EnumWindows(match, 0)
+
+
+def check_follow(view, project, scan):
+    sdk = Project(project)
+    path = project / "main.lua"
+    view.tabs.select(0)
+    view.toggle_follow()
+    scan()
+    assert not view.trace.winfo_ismapped() and view.tabs.index("current") == 0
+    with path.open("a", encoding="utf8") as script:
+        script.write("\n-- follow this change\n")
+    scan()
+    assert view.tabs.index("current") == 0
+    scan()
+    assert view.tabs.index("current") == 1
+    assert "+-- follow this change" in view.code.get("1.0", "end")
+    assert view.code.tag_ranges("+") and view.code["state"] == "disabled"
+    before = files(project)
+    with patch("editor.preview", side_effect=AssertionError("跟随不得启动游戏")):
+        sdk.preview(12, ["right"])
+        scan()
+        assert view.tabs.index("current") == 0 and "right" in view.origin.get()
+        assert view.image.size == (640, 360)
+        sdk.scenario([{"keys": ["a"], "capture": True}, {"frames": 3, "expect": {"mode": "wrong"}}])
+        scan()
+        assert view.tabs.index("current") == 6 and view.trace.rows.selection() == ("1",)
+        assert len(view.trace.steps) == 2
+        view.trace.close()
+        sdk.scenario([{"keys": ["right"], "capture": True}, {"keys": ["a"], "capture": True}])
+        scan()
+        assert view.trace.rows.selection() == ("0",) and view.trace.timer
+        deadline = time.monotonic() + 3
+        while view.trace.timer and time.monotonic() < deadline:
+            view.root.update()
+            time.sleep(.01)
+        assert view.trace.rows.selection() == ("1",) and view.trace.image
+        view.trace.close()
+        view.tabs.select(1)
+        with (project / ".phosphor/events.jsonl").open("a", encoding="utf8") as log:
+            log.write(json.dumps(["date", "SDK   preview", "invalid", "../outside"]) + "\n")
+        scan()
+        assert view.tabs.index("current") == 1
+    player = sdk.play()
+    try:
+        token = player_token(player.pid)
+        end = time.monotonic() + 15
+        while time.monotonic() < end and not view.mirror.find(token):
+            view.root.update()
+            time.sleep(.05)
+        scan()
+        assert token and view.player_target == token and view.tabs.index("current") == 0
+        assert view.mirror.thumb and str(player.pid) in view.origin.get(), view.origin.get()
+        assert not view.mirror.find(token + "0")
+        assert [pid for _, _, pid in view.mirror.find(token)] == [player.pid]
+        view.toggle_follow()
+        assert not view.mirror.thumb and not view.player_target and player.poll() is None
+    finally:
+        if player.poll() is None and not close_window(player.pid):
+            player.terminate()
+        player.wait(timeout=10)
+    assert files(project) == before
+    view.tabs.select(1)
+    sdk.preview()
+    scan()
+    assert view.tabs.index("current") == 1
+    view.toggle_follow()
+    scan()
+    view.home()
+    assert view.follow is None
 
 
 def observe(carts, examples, base, project):
@@ -237,6 +306,8 @@ def observe(carts, examples, base, project):
         scan()
         scan()
         assert {e.action for _, e in view.events} == {"新增", "修改", "删除"}
+        (project / "stage.lua").rename(path)
+        check_follow(view, project, scan)
         assert not errors, errors
     finally:
         view.close()

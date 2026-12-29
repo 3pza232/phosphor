@@ -110,6 +110,27 @@ class Library:
             self.db.execute("DELETE FROM projects WHERE path=?", (str(project),))
 
 
+def sdk_events(project):
+    """最新记录在前。读取冲突返回 None，保留跟随器已有的游标。"""
+    log = project / ".phosphor/events.jsonl"
+    try:
+        if not log.exists():
+            return []
+        if log.is_file() and log.resolve() == log:
+            data = shared_read(log, 1024 * 1024)
+            parsed = (json.loads(line) for line in data.splitlines()[-100:])
+            return [
+                tuple(row)
+                for row in parsed
+                if isinstance(row, list)
+                and len(row) in (3, 4)
+                and all(isinstance(x, str) and len(x) <= 200 for x in row)
+            ][::-1]
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return None
+    return None
+
+
 def catalog(projects, cache=None):
     found, states, operations = {}, {}, {}
     pending = {}
@@ -125,20 +146,9 @@ def catalog(projects, cache=None):
         except (ValueError, OSError) as error:
             states[project] = (str(error)[:40], {})
             continue
-        log = project / ".phosphor/events.jsonl"
-        try:
-            if log.is_file() and log.resolve() == log:
-                data = shared_read(log, 1024 * 1024)
-                parsed = (json.loads(line) for line in data.splitlines()[-100:])
-                operations[project] = [
-                    tuple(row)
-                    for row in parsed
-                    if isinstance(row, list)
-                    and len(row) in (3, 4)
-                    and all(isinstance(x, str) and len(x) <= 200 for x in row)
-                ][::-1]
-        except (OSError, ValueError, TypeError, RuntimeError):
-            pass
+        recent = sdk_events(project)
+        if recent is not None:
+            operations[project] = recent
         # 常态扫描只比对元数据，Git 状态在实际改动时刷新，纯暂存/提交操作定期补查。
         if cache is not None and project in cache:
             last, previous, state = cache[project]
