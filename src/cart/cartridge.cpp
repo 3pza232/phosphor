@@ -287,10 +287,26 @@ bool Cartridge::assemble(const std::string& entry, HostContext& host) {
                       "cart");
 
     // 卡带内模块加载：只允许读取本包内的 .lua，模块可拆分为多个文件
-    lua_["require"] = [this, &host](const std::string& name) -> sol::object {
-        if (host.cart != this) return sol::nil;  // 虚拟机关闭阶段不再访问模块缓存
-        return load_module(name);
+    lua_["require"] = [this, &host](const std::string& name) {
+        std::string error;
+        sol::object value = sol::nil;
+        if (host.cart == this) value = load_module(name, error);  // 关闭阶段不访问模块缓存
+        return std::make_pair(std::move(value), std::move(error));
     };
+    // C++ 栈退干净后再由 Lua 抛错。避免逐层抛 C++ 异常、重复打印堆栈。
+    auto wrapper = lua_.safe_script(R"(
+        local read, raise = require, error
+        function require(name)
+            local value, message = read(name)
+            if message ~= "" then raise(message, 0) end
+            return value
+        end
+    )", &sol::script_pass_on_error, "@phos/require");
+    if (!wrapper.valid()) {
+        sol::error err = wrapper;
+        error_ = err.what();
+        return false;
+    }
 
     register_host_api(lua_, host);
 
@@ -298,7 +314,8 @@ bool Cartridge::assemble(const std::string& entry, HostContext& host) {
     {
         lua_guard::BudgetScope entry_guard;
         auto loaded = lua_.safe_script(*entry_src, &sol::script_pass_on_error,
-                                       "@" + info_.id + "/" + entry);
+                                       "@" + info_.id + "/" + entry, sol::load_mode::text);
+        entry_src.reset();
         if (!loaded.valid()) {
             sol::error err = loaded;
             error_ = "cart '" + info_.id + "' entry script error: " + err.what();
@@ -320,33 +337,61 @@ bool Cartridge::assemble(const std::string& entry, HostContext& host) {
     return true;
 }
 
-sol::object Cartridge::load_module(const std::string& name) {
-    if (auto it = module_cache_.find(name); it != module_cache_.end()) return it->second;
-
-    // 模块名 → 包内路径（"ui.panel" → "ui/panel.lua"）
+sol::object Cartridge::load_module(const std::string& name, std::string& error) {
     std::string path = name;
     std::replace(path.begin(), path.end(), '.', '/');
+    std::replace(path.begin(), path.end(), '\\', '/');
+    if (path.empty() || path.find("//") != std::string::npos) return sol::nil;
+    if (auto it = module_cache_.find(path); it != module_cache_.end()) return it->second;
 
+    // foo.lua 优先于 foo/init.lua。后者与显式 require("foo.init") 共用实例。
+    const std::string request = path;
     auto source = files_.read(path + ".lua");
-    if (!source) source = files_.read(path + "/init.lua");
+    if (!source) {
+        path += "/init";
+        if (auto it = module_cache_.find(path); it != module_cache_.end())
+            return module_cache_.emplace(request, it->second).first->second;
+        source = files_.read(path + ".lua");
+    }
     if (!source) {
         log::warn("[cart] module not found: " + name);
-        return sol::nil;  // 返回 nil 让调用方自然报错，避免跨 C++ 帧长跳转
+        return sol::nil;  // 保留可选模块探测语义。
     }
 
-    lua_guard::BudgetScope budget;
-    auto result = lua_.safe_script(*source, &sol::script_pass_on_error,
-                                   "@" + info_.id + "/" + path + ".lua");
-    if (!result.valid()) {
-        sol::error err = result;
-        log::warn("[cart] module error in " + name + ": " + std::string(err.what()));
+    // 限制嵌套的 C++ / Lua 调用栈。失败路径也要出栈，允许 pcall 后重试。
+    if (std::find(loading_.begin(), loading_.end(), path) != loading_.end()) {
+        error = "circular require: " + path + ".lua";
         return sol::nil;
     }
+    if (loading_.size() >= 32) {
+        error = "require depth exceeds 32: " + path;
+        return sol::nil;
+    }
+    loading_.push_back(path);
+    struct Pop {
+        std::vector<std::string>& stack;
+        ~Pop() { stack.pop_back(); }
+    } pop{loading_};
 
-    sol::object value = result;
-    if (!value.valid() || value == sol::nil)
-        value = sol::make_object(lua_.lua_state(), true);  // 无返回值视为加载成功
-    module_cache_[name] = value;
+    lua_guard::BudgetScope budget;
+    // 编译后立即释放源码，避免嵌套 require 同时保留整条调用链的文件。
+    // 两条路径都在栈顶留下一个值。只让最外层受保护的入口生成 traceback。
+    lua_State* state = lua_.lua_state();
+    const auto chunk = "@" + info_.id + "/" + path + ".lua";
+    const int loaded = luaL_loadbufferx(state, source->data(), source->size(), chunk.c_str(), "t");
+    source.reset();
+    if (loaded != LUA_OK || lua_pcall(state, 0, 1, 0) != LUA_OK) {
+        const char* message = lua_tostring(state, -1);
+        error = message && *message ? message : "module failed: " + path + ".lua";
+        lua_pop(state, 1);
+        return sol::nil;
+    }
+    sol::object value(state, -1);
+    lua_pop(state, 1);
+    if (value == sol::nil)
+        value = sol::make_object(state, true);
+    module_cache_.emplace(path, value);
+    if (path != request) module_cache_.emplace(request, value);
     return value;
 }
 

@@ -1237,7 +1237,7 @@ phos.input.capture_mouse(false) -- 切回菜单时调用
 -- 持续按住（在 update 中查询） --
 phos.input.down("left")  / "right" / "up" / "down"
 phos.input.down("a")     / "b"     / "x"  / "y"
-phos.input.duration("right")   -- 已按住的秒数（松开 = 0）：长按类手感不必自己攒计时
+phos.input.duration("right")   -- 按逻辑帧累计的秒数，松开为 0，重复按下不重置
 phos.input.keys()              -- 主机见过的所有键名（写"按任意键改绑定"时遍历它）
 phos.input.down("start") / "select"
 -- 键盘专属的四颗：空格 / 逗号 / 句点 / 退格（不映射到任何动作键）

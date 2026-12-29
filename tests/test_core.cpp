@@ -2647,6 +2647,32 @@ TEST(frame_composition_decisions) {
     CHECK(frame_cpu_overlay(view) == nullptr);
 }
 
+TEST(input_hold_repeats_focus_and_reload) {
+    Input input;
+    const auto count = input.names().size();
+    input.set_key("unknown", false);
+    CHECK(input.names().size() == count && input.duration("unknown") == 0);
+    for (int i = 0; i < 100000; ++i) input.next_frame();
+    for (int i = 0; i < kLogicFps; ++i) {
+        input.set_key("dash", true);
+        CHECK(input.pressed("dash") == (i == 0));
+        input.next_frame();
+    }
+    CHECK(input.duration("dash") == 1.0f);
+    input.set_key("dash", false);
+    input.set_key("dash", true);
+    CHECK(input.duration("dash") == 0 && input.pressed("dash") && input.released("dash"));
+    input.next_frame();
+    input.release_all();
+    input.release_all();
+    CHECK(!input.down("dash") && input.released("dash") && input.duration("dash") == 0);
+    input.next_frame();
+    CHECK(!input.released("dash"));
+    input.set_key("a", true);
+    input.reset_session();
+    CHECK(input.names().size() == count && !input.down("a") && !input.released("a"));
+}
+
 TEST(pointer_edges_and_frame_reset) {
     Input input;
     input.pointer = {2.5, 3, 4, -6, 1, true, true, true};

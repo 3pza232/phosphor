@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+from perf_budget import peak_working_set
 from phos import Host, HostError
 
 SEED = 17
@@ -22,7 +23,12 @@ function init()
 end
 function update(dt)
     ticks = ticks + 1
-    if input.down("right") then x = x + 1 end
+    if input.down("right") then
+        assert(math.abs(input.duration("right") - (ticks - 1) / 60) < 1e-5)
+        x = x + 1
+    else
+        assert(input.duration("right") == 0)
+    end
     if input.pressed("right") then edges = edges + 1 end
     if input.released("right") then released = true end
     if input.pressed("a") then
@@ -124,6 +130,89 @@ end
         assert not host.state()["debug"]["rules"]["released"]
 
 
+def modules(root):
+    cart = root / "modules"
+    (cart / "ui").mkdir(parents=True)
+    (cart / "manifest.lua").write_text(
+        'return {id="modules",name="Modules",entry="main.lua",phos_api=16}', encoding="utf8")
+    (cart / "ui/init.lua").write_text('return require("ui.panel")', encoding="utf8")
+    (cart / "ui/panel.lua").write_text('return {}', encoding="utf8")
+    (cart / "empty.lua").write_text('error("", 0)', encoding="utf8")
+    (cart / "nontext.lua").write_text('error({})', encoding="utf8")
+    (cart / "falsy.lua").write_text('return false, 2', encoding="utf8")
+    (cart / "cycle.lua").write_text('require("cycle")', encoding="utf8")
+    (cart / "retry.lua").write_text('if not tried then tried=true error("retry") end', encoding="utf8")
+    (cart / "main.lua").write_text("""
+local ui = require("ui")
+assert(type(ui) == "table" and ui == require("ui.init"))
+assert(ui == require("ui.panel") and ui == require("ui/panel"))
+assert(not pcall(require, "cycle"))
+assert(not pcall(require, "empty") and not pcall(require, "nontext"))
+assert(require("falsy") == false and require("falsy") == false)
+assert(not pcall(require, "retry") and require("retry") == true)
+assert(require("optional") == nil)
+function debug_state() return {loaded=true} end
+""", encoding="utf8")
+    assert player(cart, [(1, "")], root / "modules.json")[0]["loaded"]
+    with Host(cart=str(cart), log_path=str(root / "modules.log"),
+              extra=("--save-dir", str(root / "module-saves"))) as host:
+        host.step(1)
+        assert host.state()["debug"]["loaded"]
+        (cart / "ui/init.lua").write_text("local x = )", encoding="utf8")
+        failed = host.send("cart.reload")
+        assert not failed["ok"] and "ui/init.lua" in str(failed), failed
+        (cart / "ui/init.lua").write_text('return require("ui/panel")', encoding="utf8")
+        assert host.send("cart.load", path=str(cart))["ok"]
+
+    # 深层错误不可逐层累积 traceback，输出量应与一次短堆栈相当。
+    for index in range(33):
+        (cart / f"m{index}.lua").write_text(f'return require("m{index+1}")', encoding="utf8")
+    (cart / "main.lua").write_text('require("m0")', encoding="utf8")
+    process = subprocess.run(
+        ["./phosphor_player.exe", "--headless", "--mute", "--offline", "--cart", cart,
+         "--save-dir", root / "module-saves", "--frames", "1"],
+        capture_output=True, timeout=10)
+    assert process.returncode and b"require depth exceeds 32" in process.stderr, process.stderr[:300]
+    assert len(process.stderr) < 8192, len(process.stderr)
+
+
+def print_failures(root):
+    # 打印后面的实参报错时，前面已经转换的文本也必须释放。
+    cart = root / "printing"
+    cart.mkdir()
+    (cart / "manifest.lua").write_text(
+        'return {id="printing",name="Printing",entry="main.lua",phos_api=16}', encoding="utf8")
+    (cart / "main.lua").write_text("""
+local bad = setmetatable({}, {__tostring=function() error("expected conversion failure") end})
+local text = string.rep("x", 65536)
+local count = 0
+function update()
+    if phos.input.down("a") then
+        for i=1,16 do
+            assert(not pcall(print, text, bad))
+            count = count + 1
+        end
+        collectgarbage("collect")
+        if count == 512 then print("recovered", count, true, nil) end
+    end
+end
+function debug_state() return {count=count} end
+""", encoding="utf8")
+    output = root / "print.log"
+    with Host(cart=str(cart), log_path=str(root / "stderr.log"),
+              extra=("--log", str(output), "--save-dir", str(root / "print-saves"))) as host:
+        host.step(2)
+        before = peak_working_set(host.pid)
+        host.inject_key("a", 32)
+        host.step(32)
+        assert host.state()["debug"]["count"] == 512
+        after = peak_working_set(host.pid)
+        if before is not None and after is not None:
+            print(f"512 failed conversions, peak working set growth {after - before:.2f} MiB")
+            assert after - before < 16, (before, after)
+    assert b"[cart] recovered\t512\ttrue\tnil" in output.read_bytes()
+
+
 def compare_scenes(root):
     # 同键开关、冻结、恢复和二次进入。先等插卡闪烁结束，再操作需要绘制的场景 UI。
     cart = Path("devkit/examples/scene")
@@ -151,5 +240,7 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=out) as folder:
         compare(Path(folder))
         failed_session(Path(folder))
+        modules(Path(folder))
+        print_failures(Path(folder))
         compare_scenes(Path(folder))
     print("Shell / Player input, simulation, scenes, RNG and save reload OK")

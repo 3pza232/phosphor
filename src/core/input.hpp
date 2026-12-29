@@ -2,7 +2,7 @@
 
 #include "core/defaults.hpp"
 
-#include <algorithm>
+#include <cstdint>
 #include <array>
 #include <optional>
 #include <string>
@@ -72,18 +72,12 @@ bool action_state(const Input& input, std::string_view name,
 /// 使用方式：每帧末尾调用 next_frame() 推进边沿检测。
 ///
 /// **键是名字，不是枚举**：内置十颗先注册，之后任何名字（"space"/"k"/"z"/"f1"/"1"…）
-/// 在第一次被按到或第一次被查询时自动登记。卡带想要新键、甚至想做"自定义按键"，
+/// 在第一次被按到时自动登记。卡带想要新键、甚至想做"自定义按键"，
 /// 都不需要动主机代码，更不需要重编译——主机不认识"这个键是干嘛的"，
 /// 它只知道"有个键叫这个名字，现在是按下还是松开"。
 class Input {
 public:
-    Input() : names_(kBuiltinKeyNames.begin(), kBuiltinKeyNames.end()) {
-        cur_.assign(names_.size(), false);
-        prev_.assign(names_.size(), false);
-        down_at_.assign(names_.size(), -1.0f);  // 内置键是预注册的，不走 slot()
-        down_edge_.assign(names_.size(), false);
-        up_edge_.assign(names_.size(), false);
-    }
+    Input() : names_(kBuiltinKeyNames.begin(), kBuiltinKeyNames.end()), keys_(names_.size()) {}
 
     /// 注入输入（键盘回调、agent 控制通道共用此入口）
     void set_key(std::string_view name, bool down);
@@ -91,22 +85,10 @@ public:
     /// 注入一段输入文本（UTF-8，可含多字节字符；退格以 '\b' 表示）
     void push_text(std::string text);
 
-    bool down(std::string_view name) const { return at(name, cur_); }
-    /// 边沿判定含**帧内锁存**（见 set_key）：一次"按下又松开"若整好落在同一逻辑帧里，
-    /// 帧末 cur_ 已回到 false、prev_ 也是 false，仅凭 cur/prev 会整个漏掉这次点按。
-    /// 多源输入（键盘回调、控制通道注入）都可能在一帧内完成一次点按，故用锁存兜住。
-    bool pressed(std::string_view name) const {
-        const int i = find(name);
-        if (i < 0) return false;
-        const size_t k = static_cast<size_t>(i);
-        return (cur_[k] && !prev_[k]) || down_edge_[k];
-    }
-    bool released(std::string_view name) const {
-        const int i = find(name);
-        if (i < 0) return false;
-        const size_t k = static_cast<size_t>(i);
-        return (!cur_[k] && prev_[k]) || up_edge_[k];
-    }
+    bool down(std::string_view name) const { return state(name).down; }
+    /// 一帧内按下又松开时，两条边沿都保留到帧末。
+    bool pressed(std::string_view name) const { return state(name).pressed; }
+    bool released(std::string_view name) const { return state(name).released; }
 
     bool down(Key key) const { return down(key_name(key)); }
     bool pressed(Key key) const { return pressed(key_name(key)); }
@@ -136,11 +118,9 @@ public:
 
     void next_frame() {
         pointer.dx = pointer.dy = pointer.wheel = 0;
-        prev_ = cur_;
-        std::fill(down_edge_.begin(), down_edge_.end(), false);
-        std::fill(up_edge_.begin(), up_edge_.end(), false);
+        for (auto& key : keys_) key.pressed = key.released = false;
         text_.clear();
-        clock_ += 1.0f / static_cast<float>(kLogicFps);
+        ++frame_;
     }
     void release_all();
     /// 换卡时丢弃整段输入历史，不能让上一局的按键在下一局产生松开事件。
@@ -150,20 +130,17 @@ public:
 private:
     /// 查已有槽位，没有返回 -1（查询不该有副作用，否则"读一下状态"会造出新键）
     int find(std::string_view name) const;
-    /// 取槽位，没有就建（登记会同步扩容 cur_/prev_）
-    int slot(std::string_view name);
-    bool at(std::string_view name, const std::vector<bool>& set) const {
-        const int i = find(name);
-        return i >= 0 && set[static_cast<size_t>(i)];
-    }
+    struct KeyState {
+        std::uint64_t since = 0;
+        bool down = false;
+        bool pressed = false;
+        bool released = false;
+    };
+    KeyState state(std::string_view name) const;
 
     std::vector<std::string> names_;
-    std::vector<bool> cur_{};
-    std::vector<bool> prev_{};
-    std::vector<bool> down_edge_{};  // 本帧是否"按下过"（含帧内按下即松开）
-    std::vector<bool> up_edge_{};    // 本帧是否"松开过"（含帧内按下即松开）
-    std::vector<float> down_at_{};  // 每个键最近一次按下的时刻（<0 = 松着）
-    float clock_ = 0.0f;            // 逻辑帧时钟（见 next_frame）
+    std::vector<KeyState> keys_;
+    std::uint64_t frame_ = 0;
     std::string text_;
 };
 

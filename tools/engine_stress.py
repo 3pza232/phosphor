@@ -44,10 +44,17 @@ def main():
     parser.add_argument("--repeat", type=int, choices=range(1, 11), default=3)
     parser.add_argument("--baseline", type=Path, help="核对同一环境的游戏状态和截图，打印 P95 变化")
     parser.add_argument("--json", type=Path, help="保存报告")
+    parser.add_argument("--max-player-bytes", type=int, help="当前工具链的 Player 文件字节上限")
     args = parser.parse_args()
     baseline = json.loads(args.baseline.read_bytes()) if args.baseline else None
     OUT.mkdir(parents=True, exist_ok=True)
-    results = {}
+    size = (BUILD / "phosphor_player.exe").stat().st_size
+    previous = (baseline or {}).get("player_bytes")
+    change = f" ({size - previous:+,})" if previous else ""
+    print(f"Player {size:,} bytes{change}")
+    if args.max_player_bytes is not None and size > args.max_player_bytes:
+        parser.error(f"Player 超过 {args.max_player_bytes:,} 字节的预算")
+    results = {"player_bytes": size}
     for name in ("idle", "layers", "particles", "collision"):
         runs = []
         for _ in range(args.repeat):

@@ -58,32 +58,34 @@ int Input::find(std::string_view name) const {
     return -1;
 }
 
-int Input::slot(std::string_view name) {
-    const int found = find(name);
-    if (found >= 0) return found;
-    names_.emplace_back(name);
-    cur_.push_back(false);
-    prev_.push_back(false);
-    down_at_.push_back(-1.0f);
-    down_edge_.push_back(false);
-    up_edge_.push_back(false);
-    return static_cast<int>(names_.size() - 1);
+Input::KeyState Input::state(std::string_view name) const {
+    const int i = find(name);
+    return i < 0 ? KeyState{} : keys_[static_cast<size_t>(i)];
 }
 
 void Input::set_key(std::string_view name, bool down) {
     if (name.empty()) return;
-    const size_t index = static_cast<size_t>(slot(name));
-    // 边沿锁存：无论这一帧内又松开多快，"按过 / 松过"都记下，帧末由 next_frame 清
-    if (down && !cur_[index]) down_edge_[index] = true;
-    if (!down && cur_[index]) up_edge_[index] = true;
-    cur_[index] = down;
-    down_at_[index] = down ? clock_ : -1.0f;
+    const int i = find(name);
+    if (i < 0) {
+        if (!down) return;
+        names_.emplace_back(name);
+        keys_.emplace_back();
+    }
+    auto& key = i < 0 ? keys_.back() : keys_[static_cast<size_t>(i)];
+    if (key.down == down) return;
+    key.down = down;
+    if (down) {
+        key.pressed = true;
+        key.since = frame_;
+    } else {
+        key.released = true;
+    }
 }
 
 float Input::duration(std::string_view name) const {
-    const int index = find(name);
-    if (index < 0 || down_at_[static_cast<size_t>(index)] < 0.0f) return 0.0f;
-    return clock_ - down_at_[static_cast<size_t>(index)];
+    const auto key = state(name);
+    // 先减整数帧再转秒，长时间运行后仍能精确区分相邻两帧。
+    return key.down ? static_cast<float>(frame_ - key.since) / kLogicFps : 0.0f;
 }
 
 void Input::push_text(std::string text) {
@@ -92,16 +94,17 @@ void Input::push_text(std::string text) {
 
 std::string Input::any_pressed() const {
     for (size_t i = 0; i < names_.size(); ++i)
-        if ((cur_[i] && !prev_[i]) || down_edge_[i]) return names_[i];
+        if (keys_[i].pressed) return names_[i];
     return {};
 }
 
 void Input::release_all() {
     pointer.dx = pointer.dy = pointer.wheel = 0;
-    std::fill(cur_.begin(), cur_.end(), false);
-    std::fill(down_at_.begin(), down_at_.end(), -1.0f);
-    std::fill(down_edge_.begin(), down_edge_.end(), false);
-    std::fill(up_edge_.begin(), up_edge_.end(), false);
+    for (auto& key : keys_) {
+        key.released |= key.down;
+        key.down = false;
+        key.pressed = false;
+    }
 }
 
 void Input::reset_session() {
@@ -109,16 +112,11 @@ void Input::reset_session() {
     pointer = {};
     pointer.focused = focused;
     text_.clear();
-    clock_ = 0;
+    frame_ = 0;
     // 保留内置键和向量容量，丢弃运行时注册的虚拟键。
     const size_t count = kBuiltinKeyNames.size();
     names_.resize(count);
-    cur_.resize(count);
-    prev_.assign(count, false);
-    down_at_.resize(count);
-    down_edge_.resize(count);
-    up_edge_.resize(count);
-    release_all();
+    keys_.assign(count, KeyState{});
 }
 
 bool action_state(const Input& input, std::string_view name,

@@ -1029,7 +1029,7 @@ function phos.input.released(key) end
 ---@return string
 function phos.input.key_name(key) end
 
----该键已按住的秒数（松开或没按过 = 0）。按逻辑帧累计。
+---该键已按住的秒数（松开或没按过 = 0）。按逻辑帧累计，重复按下不会重新计时。
 ---"按住越走越快"这类手感用它，不必自己攒计时
 ---@param key string
 ---@return number

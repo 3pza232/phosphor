@@ -23,19 +23,29 @@ std::string cart_id_of(const std::string& cart_path) {
     return p.stem().string();
 }
 
-std::optional<std::string> read_disk_file(const std::filesystem::path& path) {
-    namespace fs = std::filesystem;
+std::optional<std::size_t> disk_size(const std::filesystem::path& path) {
     std::error_code ec;
-    if (!fs::is_regular_file(path, ec)) return std::nullopt;
-    const std::uintmax_t bytes = fs::file_size(path, ec);
-    if (ec || bytes > kMaxAssetBytes) {
+    if (!std::filesystem::is_regular_file(path, ec)) return std::nullopt;
+    const auto bytes = std::filesystem::file_size(path, ec);
+    if (ec || bytes > SIZE_MAX) return std::nullopt;
+    return static_cast<std::size_t>(bytes);
+}
+
+std::optional<std::string> read_disk_file(const std::filesystem::path& path) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) return std::nullopt;
+    // 用同一个打开的文件测长和读取，避免原子替换时拿旧长度截断新脚本。
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    const std::streamoff bytes = in.tellg();
+    if (bytes < 0) return std::nullopt;
+    if (static_cast<std::uintmax_t>(bytes) > kMaxAssetBytes) {
         log::warn("asset too large, refusing to read: " + path.string());
         return std::nullopt;
     }
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return std::nullopt;
     std::string data(static_cast<size_t>(bytes), '\0');
-    if (!in.read(data.data(), static_cast<std::streamsize>(data.size()))) return std::nullopt;
+    in.seekg(0);
+    if (!in.read(data.data(), static_cast<std::streamsize>(bytes)) ||
+        in.peek() != std::char_traits<char>::eof() || in.bad()) return std::nullopt;
     return data;
 }
 
@@ -123,19 +133,13 @@ std::optional<std::size_t> CartFiles::size(const std::string& inner_path) const 
     if (inner_path != "manifest.lua") {
         const std::string over = mod_override(cart_id_, inner_path);
         if (!over.empty()) {
-            std::error_code ec;
-            if (fs::is_regular_file(over, ec)) return static_cast<std::size_t>(fs::file_size(over, ec));
+            if (auto bytes = disk_size(over)) return bytes;
         }
     }
-    if (!archive_) {
-        std::error_code ec;
-        const fs::path p = fs::path(cart_path_) / inner_path;
-        if (!fs::is_regular_file(p, ec)) return std::nullopt;
-        return static_cast<std::size_t>(fs::file_size(p, ec));
-    }
+    if (!archive_) return disk_size(fs::path(cart_path_) / inner_path);
     std::lock_guard<std::mutex> lock(archive_->mutex);
     mz_zip_archive_file_stat stat{};
-    if (archive_->locate(inner_path, stat) < 0) return std::nullopt;
+    if (archive_->locate(inner_path, stat) < 0 || stat.m_uncomp_size > SIZE_MAX) return std::nullopt;
     return static_cast<std::size_t>(stat.m_uncomp_size);
 }
 

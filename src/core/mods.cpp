@@ -31,6 +31,7 @@ std::string mod_override(const std::string& target_id, const std::string& rel_pa
     if (target_id.empty() || rel_path.empty()) return {};
     std::lock_guard<std::mutex> lock(registry().override_mutex);
     const std::map<std::string, std::string>& overrides = registry().overrides;
+    if (overrides.empty()) return {};
     const auto it = overrides.find(target_id + "/" + rel_path);
     return it == overrides.end() ? std::string() : it->second;
 }

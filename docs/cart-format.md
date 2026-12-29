@@ -133,7 +133,7 @@ end
 | 可用 | 说明 |
 |------|------|
 | `math` `string` `table` `utf8` | 完整可用 |
-| `print` | 汇入主机日志（带 `[cart]` 前缀，`--log` 时落盘）；**从不写 stdout** |
+| `print` | 汇入主机日志（带 `[cart]` 前缀，`--log` 时落盘），不写 stdout。参数转换失败时整行不写入，错误可由 `pcall` 捕获 |
 | `pcall` `xpcall` `error` `assert` `type` 等基础函数 | 可用 |
 | `os.*` | **不可用**（沙箱未开 `os` 库）；需要时间用 `phos.sys.time()` |
 | **`os.exit` `os.remove` `io.*` `load` 等** | **不可用**（文件与系统访问被禁止） |
@@ -159,8 +159,9 @@ local P      = require("ui.panel")         -- ui/panel.lua
 local Tool   = require("lib/util/init")    -- lib/util/init.lua
 ```
 
-- 每个模块只在首次 require 时执行一次，返回值被缓存
-- 模块返回表即可作为接口；无返回值视为加载成功（返回 true）
+- 入口和模块使用 Lua 文本源码。优先查找同名 `.lua`，其次查找目录下的 `init.lua`。例如 `ui.panel` 和 `ui/panel` 共用缓存。若只存在 `ui/init.lua`，`ui` 和 `ui.init` 也共用缓存。
+- 成功后缓存第一个返回值，包括 `false`。没有返回值或返回 `nil` 时缓存 `true`。缺失模块仍记录警告并返回 `nil`。
+- 模块语法错误、执行错误、循环引用或同时嵌套超过 32 层会向调用方报错。可通过 `pcall(require, "name")` 捕获。失败的模块不写入缓存，重试时会再次执行。失败前对其他对象的修改不会自动回滚。
 - 只能读**本包内**的文件，越界路径一律拒绝（与资源访问同一套规则）
 - 一种卡带内部结构（以 SNAKE 为例）：
 

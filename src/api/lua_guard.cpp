@@ -29,16 +29,24 @@ void budget_hook(lua_State* state, lua_Debug*) {
 
 int log_print(lua_State* state) {
     const char* tag = static_cast<const char*>(lua_touserdata(state, lua_upvalueindex(1)));
-    std::string line;
     const int count = lua_gettop(state);
+    // __tostring 可能通过 lua_error 跳出本帧。先让 Lua 栈持有所有转换结果，
+    // 全部成功后才创建需要 C++ 析构的字符串。关闭日志也保留转换的副作用。
+    for (int i = 1; i <= count; ++i) {
+        luaL_tolstring(state, i, nullptr);
+        lua_replace(state, i);
+    }
+    if (!log::active()) return 0;
+    std::string line = "[";
+    line += tag ? tag : "script";
+    line += "] ";
     for (int i = 1; i <= count; ++i) {
         size_t length = 0;
-        const char* text = luaL_tolstring(state, i, &length);
+        const char* text = lua_tolstring(state, i, &length);
         if (i > 1) line += '\t';
-        line.append(text ? text : "", text ? length : 0);
-        lua_pop(state, 1);
+        line.append(text, length);
     }
-    log::info(std::string("[") + (tag ? tag : "script") + "] " + line);
+    log::info(line);
     return 0;
 }
 

@@ -146,7 +146,7 @@ private:
     bool assemble(const std::string& entry, HostContext& host);
     bool call_guard(const char* phase, sol::protected_function& fn);
     /// 卡带内模块加载：require("music") → music.lua 或 music/init.lua（带缓存）
-    sol::object load_module(const std::string& name);
+    sol::object load_module(const std::string& name, std::string& error);
 
     HostContext* host_ = nullptr;
     sol::state lua_;
@@ -154,6 +154,7 @@ private:
     SceneStack scenes_;
     sol::table observe_;  ///< phos.observe 登记的表（同上：晚于 lua_ 声明，先于它销毁）
     std::map<std::string, sol::object> module_cache_;  // 声明在 lua_ 之后：先于 state 析构
+    std::vector<std::string> loading_;  // 当前 require 链，按实际文件识别递归
     sol::protected_function init_fn_;
     sol::protected_function update_fn_;
     sol::protected_function draw_fn_;
