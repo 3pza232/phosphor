@@ -1,55 +1,29 @@
 # 发布检查
 
-> 开发门禁是 `tools/run_checks.py`（每次提交跑）；这里是**发布前**的硬检查与人工项。
-> 在仓库根执行 `cmake --preset dev`、`cmake --build --preset dev`，再执行 `python tools/release_check.py`。验收后用 `python tools/package_release.py` 打包同一份可执行文件。
+正式交付包含 `dist/PHOSPHOR-Setup-<版本>-x64.exe` 和同名 `.sha256`。便携 SDK ZIP 保留在 `build/tests-out/sdk/`。项目导出的游戏 ZIP、广告包和单卡不放在仓库 `dist/`。
 
-打包时只收录源码清单中的内容文件。运行副本若缺失或内容有差异，打包会停止并报告路径。
+## 准备
 
-## 自动检查（release_check.py）
+在仓库根创建[维护环境](installation.md)，使用 Inno Setup 7 x64。可将 [Inno Setup](https://jrsoftware.org/isdl.php) 以便携模式安装到 `build/inno`，或将 `ISCC` 设为编译器绝对路径。参考 [Web 和 Android 工具链](export-targets.md) 配置 `build/web` 和 `build/android/<ABI>`。在可使用 Emscripten、NDK、Android SDK、JDK 17 和桌面工具链的终端执行。
 
-- 构建产物存在（`phosphor-shell.exe`、`phosphor_tests.exe` 均在指定构建目录中）。
-- `--version` 可读，且当前版本出现在 `CHANGELOG.md`。
-- 工作树干净（`--allow-dirty` 可跳过）。
-- 发行清单和离线文档链接、无头门禁、`--check-api`、`--check-packs --root package`、文本基线、像素基线。
-- 性能预算只报告（机器负载会影响绝对值，不作为发布门槛）。
+```powershell
+cmake --preset dev
+cmake --build --preset dev -j 6
+$py = (Resolve-Path build/venv/Scripts/python.exe).Path
+& $py tools/release_check.py --gui
+& $py tools/package_release.py --rehearse
+```
 
-## 构建矩阵（人工/CI）
+- `release_check.py` 查版本、CHANGELOG、CLI、工作树、源码清单、离线链接、CTest、便携 SDK 迁移与 MCP、完整门禁、API、内容包、文本和像素基线。性能只报告。`--allow-dirty` 仅用于开发排查。日志在 `build/tests-out/release/`。
+- `--rehearse` 允许未提交改动，完成交叉构建刷新、冻结、组装、真实安装和卸载，只更新 `build/tests-out/release/`。加 `--headless` 可跳过 GUI 试运行。普通 CI 验证 CTest、SDK、MCP 与无头门禁，手动触发的工作流增加无头 Setup 演练。
+- 开发期间可以单独运行 `tools/stage_product.py` 和 `tools/install_smoke.py <安装树> --android` 排查资源。`--runtime` 复用旧冻结目录只适合调试。演练和正式打包始终重新冻结。
 
-| 配置 | 命令 | 说明 |
-|---|---|---|
-| Release（发行） | `cmake --preset release && cmake --build --preset release` | 产物在 `build/`，供本地运行，只构建运行目标 |
-| Dev（测试） | `cmake --preset dev` | Release，含单测 |
-| Sanity（容器断言） | `cmake --preset sanity` | Release + PHOSPHOR_SANITY：容器边界断言/栈保护，慢 |
-| 内容同步 | `python tools/package_smoke.py` | 在临时目录检查同步保护、打包过滤、断链与替换失败 |
-| Debug（断言） | `cmake --preset debug && cmake --build --preset debug` | `.cache/build/debug/`：NDEBUG 关掉、assert 生效，跑一遍单测/门禁 |
+## 正式交付
 
-发布目录必须包含：`phosphor-shell.exe`、`carts/ theme/ devkit/ mods/ docs/`、`lib*.dll`（如有）；打包见下节。
-发行包根目录的 `README.md` 取自 `package/README.md`，只链接随包文件。许可证和更新记录取自仓库根的 `LICENSE`、`CHANGELOG.md`。
-打包和发布检查都会按交付清单核对本地行内链接与标题锚点。仓库门禁另查源码文档链接、API 世代和模块依赖表。
-CI 和 release_check 默认使用无头门禁。本地在仓库根运行 `python tools/release_check.py --gui` 可同时检查窗口与 Editor。结果和各阶段日志位于 `build/tests-out/release/`，提交号及工作树在检查前后都要一致。
-
-## 版本与交付
-
-- GitHub Release 的唯一自制附件是 `dist/phosphor-<版本>-win64.zip`。每张出厂卡带以 `carts/<id>/` 目录交付，含清单、Lua 源码和运行资源，不重复附带 `.phos`。单卡导出仅用于独立分享或测试。
-- 主机版本取自 `src/core/version.hpp`。新增能力时升次版本，修复版升补丁版本。API 世代用于判断最低主机能力，卡带版本用于标识单个游戏，两者独立于主机版本。
-- 将未发行记录归入对应版本，提交后在干净工作树构建并验收。解压核实后用 `v<版本>` 标记同一提交，保留已发布的历史标签和包。旧 ZIP 归档到 `.cache/releases/<版本>/`。
-- 在仓库验证单卡时显式指定 `--out build/tests-out/<专项>/<id>.phos`。发行包用户可在解压目录使用默认导出路径。
-
-## 打包（发行 zip）
-
-把 `build/` 里的运行包收成一个可直接分发的 zip（只读收集，不改 `build/`；输出在 `dist/`）：
-
-    python tools/package_release.py                           # dist/phosphor-<version>-win64.zip
-    python tools/package_release.py --rehearse               # 仅更新 build/tests-out/release/ 中的演练 ZIP
-
-- 收：`phosphor-shell.exe`、构建目录根的 `*.dll`（如有）、`carts/ theme/ devkit/ mods/ docs/`。
-- 不收：`tests/`、`saves/`、`config.json`、`recent.txt`、日志/临时物、`*.a`、CMake 产物、仓库构建脚本。控制客户端 `tools/phos.py` 以 `devkit/phos.py` 交付。白名单收集天然排除，写完 zip 还会再核对一遍。
-- zip 根含 `README.txt`（玩法与包内容）与 `MANIFEST.txt`（逐文件字节数 + SHA-256）；脚本打印 zip 总大小与 SHA-256。
-- 版本默认读 `src/core/version.hpp`，并跑 `phosphor-shell.exe --version` 对表；不一致直接失败（避免发出旧构建）。
-- 默认不覆盖同名 ZIP。临时包在目标所在卷生成，检查文件列表、CRC、字节数和逐文件 SHA-256 全部通过后才发布。显式指定 `--force` 可替换同名包。校验失败保留旧包。
-- `dist/` 仅保留当前主机发行 ZIP。Editor、CLI 和独立播放器不随主机打包，卡带目录排除 Git、Agent 指引、MCP 配置、`dev/` 与 `.phosphor/` 等开发文件。旧版包中的程序名以该包说明为准。
-
-发布时把脚本打印的 zip SHA-256 贴进 Release 说明，供下载者核对。
+1. 版本取自 `src/core/version.hpp`。Lua API 世代、主机版本和单卡版本分别维护。更新 CHANGELOG 后提交，确认工作树干净。
+2. 执行 `& $py tools/package_release.py`。它重新构建并运行含 GUI 的发布门禁，从白名单组装安装树并核对内容副本、`version.json`、离线链接、逐文件大小和 SHA-256。共享工具只从新冻结目录收集，Android 只收 Java 入口和两个去符号的运行库。
+3. 通过安装树验收后编译 Setup。使用同一 EXE 做[隔离实装](installation.md#隔离验证)，安装文件与原清单逐项对照。日志保存在 `build/tests-out/setup/logs-*/`。验收期间提交变化、工作树变脏、安装树或 EXE 变化均中断交付。
+4. 同卷暂存并验证 SHA-256 后写入 `dist/`。正式同名文件拒绝覆盖。核对 `Get-FileHash` 后才将旧包归档到 `.cache/releases/<版本>/`。在打包提交创建 `v<版本>`，不移动旧标签。打包不会推送或上传文件。
 
 ## 人工验收
 

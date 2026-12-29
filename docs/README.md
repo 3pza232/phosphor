@@ -1,6 +1,6 @@
 # PHOSPHOR 发行文档
 
-本目录随主机发行。开发指南也包含供源码仓库和独立 SDK 用户使用的步骤。仅有主机 ZIP 时请从[发行包开发](devkit.md#发行包开发)开始。引擎实现与导出工具链文档位于源码仓库的 `docs/engine/`。
+本目录随主机发行。开发指南也包含供源码仓库和独立 SDK 用户使用的步骤。安装后请从[发行包开发](devkit.md#发行包开发)开始。引擎实现与导出工具链文档位于源码仓库的 `docs/engine/`。
 
 ## 我是来玩游戏的
 
@@ -24,10 +24,14 @@
 
 | 目录 | 是什么 |
 |---|---|
-| `phosphor-shell.exe` | 主机本体。绿色免安装，双击即可 |
-| `carts/` | 出厂卡带；也是可以直接读的范例 |
-| `devkit/template/` | `phosphor-shell --new` 复制的就是它 |
-| `devkit/phos.lua` | 编辑器补全用的 API 定义（VSCode 挂上就有提示） |
-| `theme/` | 皮肤、色板、启动动画、音效、字体 |
-| `mods/` | 覆盖层：不改原文件就能替换卡带与主题里的内容 |
+| `shell/phosphor-shell.exe` | 游戏机 |
+| `editor/phosphor-editor.exe` | 开发工作台 |
+| `cli/` | CLI、独立播放器与 MCP |
+| `sdk/runtime/` | Editor、项目命令和 MCP 共用的运行环境 |
+| `sdk/project/`、`sdk/web/`、`sdk/android/` | 项目文件与实验导出运行库 |
+| `shell/carts/` | 出厂卡带；也是可以直接读的范例 |
+| `sdk/devkit/template/` | `phosphor-shell --new` 复制的就是它 |
+| `sdk/devkit/phos.lua` | 编辑器补全用的 API 定义（VSCode 挂上就有提示） |
+| `shell/theme/` | 皮肤、色板、启动动画、音效、字体 |
+| `shell/mods/` | 覆盖层：不改原文件就能替换卡带与主题里的内容 |
 | `docs/` | 就是本目录 |

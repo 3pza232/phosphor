@@ -409,28 +409,24 @@ phosphor/
 
 ## 四、程序包（分发形态）结构
 
-下图包含解压后的目录和首次使用时生成的文件。完整交付清单见 ZIP 根目录的 `MANIFEST.txt`。
+Setup 从单独组装的安装树复制文件。完整清单见安装根目录的 `MANIFEST.txt`。`version.json` 记录提交、产品版本和 API 世代。
 
-```
+```text
 PHOSPHOR/
-├── phosphor-shell.exe
-├── （运行所需 dll）
-├── theme/                 # 内容区（出厂默认包随发行版提供），每个子文件夹有 README.txt 引导
-│   ├── skin/     皮肤与机台配置
-│   ├── cabinet/  像素机壳与开孔
-│   ├── boot/     启动动画
-│   ├── shelf/    卡带架样式（内容区绘制脚本）
-│   ├── palette/  显像管配色与 CRT 参数
-│   ├── sound/    音效包
-│   ├── font/     字体方案（default 方案含中文思源黑体）
-│   └── icon/     Shell 及播放器图标
-├── carts/                 # 卡带存放处（卡带架扫描这里）
-├── devkit/                # 模板卡带 / phos.lua 注解（创作卡带用）
-├── mods/                  # 覆盖层 Mod
-├── saves/                 # 运行时生成，ZIP 不含个人存档
-├── docs/                  # 使用文档（API 参考等）
-└── config.json            # 运行时写入的机台配置
+├── shell/                 游戏机、carts、theme、mods
+├── editor/                原生 Editor 入口
+├── cli/                   CLI、Player、原生 MCP 入口
+├── sdk/
+│   ├── devkit/            卡带模板、示例、Lua 注解、Python 控制客户端
+│   ├── project/           项目级启动器与验收计划
+│   ├── runtime/           Editor、项目命令与 MCP 共享的冻结工具
+│   ├── web/               JS、Wasm 与页面模板
+│   └── android/           Java 入口与两种 ABI 运行库
+├── docs/                  离线使用文档
+└── licenses/              第三方许可
 ```
+
+原生程序由 `platform/paths` 确定位置。Python 使用 `tools/product_paths.py`，从冻结入口自身推导安装根。`%LOCALAPPDATA%\PHOSPHOR` 保存个人数据、项目库和固定 MCP 入口。启动器按用户登记启动共享运行环境，MCP 一次绑定一个项目。详见[维护与安装](installation.md)。
 
 外观包由 `src/pack/` 扫描；机壳、启动动画和卡带架分别由 `src/app/` 下的
 `cabinet_playback`、`boot_sequence` 和 `shelf_playback` 接入。扫描成功不保证脚本能运行。

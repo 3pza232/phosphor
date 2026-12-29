@@ -1,12 +1,20 @@
-# PHOSPHOR 游戏机
+# PHOSPHOR 2.0
 
-完整解压到可写目录，双击 `phosphor-shell.exe`。用方向键选卡，Enter 启动，Esc 暂停或返回。
-迁移到另一台电脑时请一起复制 `saves/` 和 `config.json`。
+从开始菜单打开 **PHOSPHOR Shell**，用方向键选卡，Enter 启动，Esc 暂停或返回。个人卡带、存档和设置在 `%LOCALAPPDATA%\PHOSPHOR\shell`。安装目录中的文件可能在升级和修复时被替换。
 
-- [操作、设置与存档](docs/playing.md)
-- [机壳、主题与字体](docs/content-packs.md)
-- [用随包模板创建第一张卡带](docs/devkit.md#发行包开发)
+从 **PHOSPHOR Editor** 新建或导入项目。项目目录可交给 Agent，关闭 Editor 后仍可用 CLI 与 MCP。若安装时勾选了 PATH，在新终端执行以下命令。未勾选时使用安装目录下 `cli\phosphor-cli.exe` 的完整路径。
+
+```powershell
+phosphor-cli doctor
+phosphor-cli project --project "$HOME" new --id mygame
+Set-Location "$HOME/mygame"
+phosphor-cli project test
+phosphor-cli project config --format codex
+```
+
+- [安装版开发、MCP、旧版迁移与导出](docs/devkit.md#发行包开发)
+- [操作、设置与存档](docs/playing.md) · [机壳、主题与字体](docs/content-packs.md)
 - [卡带格式](docs/cart-format.md) · [Lua API](docs/api-reference.md) · [自动化控制](docs/agent-interface.md)
 - [版本记录](CHANGELOG.md) · [许可证](LICENSE)
 
-本包可直接运行、检查和打包卡带。独立 Editor、便携 SDK 及源码仓库里的构建脚本需另行获取。
+重新运行 Setup 可在原目录修复。换位置请先卸载，再安装到新目录。卸载保留项目和个人数据。程序文件清单见 `MANIFEST.txt`，第三方许可见 `licenses/`。

@@ -18,9 +18,9 @@
 `cmake --preset dev` 和 `cmake --build --preset dev`，启动 `build/phosphor-shell.exe`。
 发行只用 `python tools/package_release.py`，不要复制整个运行目录。
 
-- `dist/` 只保留当前主机发行 ZIP。出厂卡带统一以 `carts/<id>/` 源码目录随 ZIP 交付。
+- `dist/` 只保留当前 Windows Setup 与同名 `.sha256`。出厂卡带以 `shell/carts/<id>/` 源码目录交付。
   单卡试包用 `--out build/tests-out/<专项>/<id>.phos`，不要在仓库的 dist/ 另放单卡。
-  旧发行包归档到 `.cache/`。正式发布前更新主机版本和 CHANGELOG，标签指向打包提交。
+  实装验收通过后把旧发行包归档到 `.cache/releases/<版本>/`。正式发布前更新主机版本和 CHANGELOG，标签指向打包提交。
 - 截图、日志和临时验证脚本放 `build/tests-out/<专项>/`，玩家存档用 `build/saves/`。
   测试通过 `--save-dir` 和 `--recent` 隔离，避免污染玩家数据。
 - `.cache/` 中的历史副本不参与构建和搜索。不要将它们当作源码或运行入口。

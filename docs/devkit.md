@@ -1,6 +1,6 @@
 # 做一张卡带
 
-发行包自带模板、示例、接口注解和 Python 控制客户端。使用解压后的主机可直接从[发行包开发](#发行包开发)开始。
+发行包自带模板、示例、接口注解和 Python 控制客户端。安装后可直接从[发行包开发](#发行包开发)开始。
 
 ## 在源码仓库开发
 
@@ -19,7 +19,7 @@ python tools/cart_verify.py --cart mygame --keys right a --expect play
 
 ## 独立项目与 MCP
 
-在 Windows 上准备 Git 和 Python 3.10+。如果使用独立 SDK，请解压后进入 SDK 根目录，从下面的第三行开始执行。如果使用源码仓库，请从仓库根目录执行全部命令。两种方式都可以在关闭 Shell 和 Editor 时开发游戏。
+本节的命令适用于源码或便携 SDK。安装版请直接看[发行包开发](#发行包开发)。源码与便携版在 Windows 上准备 Git 和 Python 3.10+。如果使用独立 SDK，请解压后进入 SDK 根目录，从下面的第三行开始执行。如果使用源码仓库，请从仓库根目录执行全部命令。两种方式都可以在关闭 Shell 和 Editor 时开发游戏。
 
 ```powershell
 cmake --preset dev
@@ -96,7 +96,7 @@ Editor「复制 MCP 配置」优先采用上述环境变量，未指定时使用
 
 ## PHOSPHOR Editor
 
-在仓库的 `build/` 中启动 `phosphor-editor.exe`。首次使用时项目库为空。要从源码运行或重新打包，先构建上述 SDK，再用带 Tk 的 Python 执行以下命令。
+安装版从开始菜单打开 PHOSPHOR Editor。首次使用时项目库为空。要从源码运行或重新打包，先构建上述 SDK，再用带 Tk 的 Python 执行以下命令。
 
 ```powershell
 python -m pip install Pillow Send2Trash fonttools pyinstaller
@@ -104,7 +104,7 @@ python tools/package_editor.py
 ./build/phosphor-editor.exe --project package/devkit/examples/bankshot --preview
 ```
 
-也可直接运行 `python tools/editor.py`。Editor 打包时内置 CLI、独立播放器及字体的快照，更新引擎后需重新打包。请保留源码仓库和共享 SDK，新建项目、MCP 及各平台导出会使用它们。Editor 单独构建，不随主机 ZIP 分发。
+也可直接运行 `python tools/editor.py`。Editor 打包时内置 CLI、独立播放器及字体的快照，更新引擎后需重新打包。请保留源码仓库和共享 SDK，新建项目、MCP 及各平台导出会使用它们。以上要求仅适用于源码版工作台。Setup 使用随附的共享运行环境。
 
 **项目总览**只列出用户新建和导入的目录，列表保存在 `%LOCALAPPDATA%/PHOSPHOR/projects.sqlite`。右侧显示 Git 变化和本次会话的文件动态。单击选中项目，双击或按 Enter 进入工作区。双击右侧动态可定位文件。右键「从总览移除」保留磁盘文件。「删除项目」要求输入项目名，整个目录及 Git 历史将送到系统回收站。SDK 仓库内的示例等受保护目录只允许移除。
 
@@ -145,7 +145,7 @@ local walls = phos.collision.grid(rows, "#")
 
 ## 导出独立游戏
 
-在 Editor 中打开项目，选择「当前工作区」或「Git 已提交」，点击「导出游戏」。Windows 可选单个 EXE 或游戏 ZIP。「Web 网页」的「导出格式」可选普通单 HTML、Google Ads ZIP 或 AppLovin HTML。「Android」生成双架构调试 APK。Web 和 Android 需先准备各自的运行库，构建与验收步骤见源码仓库的 `docs/engine/export-targets.md`。
+在 Editor 中打开项目，选择「当前工作区」或「Git 已提交」，点击「导出游戏」。Windows 可选单个 EXE 或游戏 ZIP。「Web 网页」的「导出格式」可选普通单 HTML、Google Ads ZIP 或 AppLovin HTML。「Android」生成双架构调试 APK。Setup 内置 Web 和 Android 运行库。源码维护者需先准备各自的运行库，构建与验收步骤见源码仓库的 `docs/engine/export-targets.md`。
 
 ### Windows x64
 
@@ -188,23 +188,51 @@ Esc 暂停或恢复，卡带主动接管 Esc 时由卡带处理。F2 切换静�
 
 ## 发行包开发
 
-```bash
-phosphor-shell --new mygame --id mygame --name "My Game" --author "你"   # 只给名字：建到 carts/ 下
-phosphor-shell --cart carts/mygame                       # 改完存盘直接跑，卡带不需要编译
-phosphor-shell --pack carts/mygame                       # 产出 dist/mygame.phos
-phosphor-shell --check-cart carts/mygame                 # 不运行它，先静态检查一遍
+运行 Windows x64 Setup，选择安装位置。开始菜单提供 Shell、Editor 和离线文档。桌面快捷方式及将开发命令加入当前用户 PATH 均可选。勾选 PATH 后请新开终端。也可在 PowerShell 中直接使用 `& "$env:LOCALAPPDATA\Programs\PHOSPHOR\cli\phosphor-cli.exe"`，自定义位置时换成实际路径。
+
+```powershell
+phosphor-cli doctor --json
+phosphor-cli project --project "$HOME" new --id mygame
+Set-Location "$HOME/mygame"
+phosphor-cli project info
+phosphor-cli project check
+phosphor-cli project preview --frames 90 --keys right a
+phosphor-cli project test
+phosphor-cli project play
+phosphor-cli project pack
 ```
 
-新卡带内置接收信号的短局范例。右移一次再按 A 可接到第一枚信号。Start 暂停，结束后按 A 重开。
+`new` 的父目录必须已存在。完整项目包含初始 Git 提交、`AGENTS.md` 和验收计划。`phosphor-cli --new ./mycart` 只创建普通卡带。模板中右移再按 A 接收第一枚信号。项目命令与 MCP 不需要启动 Editor 或 Shell，也无需另装 Python。查看 Git 状态和已提交快照需另装 Git。
+
+### 给 Agent 接入项目
+
+在项目根运行 `phosphor-cli project config --format codex`，核对后将输出合并到受信任项目的 `.codex/config.toml`。Claude Code 使用 `phosphor-cli project config --format claude` 输出的 JSON，合并到项目 `.mcp.json`。Editor 的复制按钮提供同一 JSON。命令只打印配置，不修改客户端。具体授权和可用范围请参阅 [Codex MCP](https://developers.openai.com/codex/mcp/) 和 [Claude Code MCP](https://code.claude.com/docs/en/mcp)。
+
+一个 stdio 服务绑定一个项目。其他客户端可用 `%LOCALAPPDATA%\PHOSPHOR\bin\phosphor-mcp.exe --project "项目绝对路径"`，工具见[独立项目与 MCP](#独立项目与-mcp)。配置中的路径属于本机，项目移动或换电脑后重新生成。仅迁移安装程序时，用户目录下的固定入口会指向新位置，重启客户端即可。
+
+### SDK 与旧版迁移
+
+1. CLI 与 MCP 先看 `PHOSPHOR_SDK`，然后是 `PHOSPHOR_SDKS` 加 `dev/sdk.version`，再看 `dev/sdk.local`。使用绝对路径，选择本机可信的安装根、`sdk/` 或便携 SDK 根。显式选择失效时停止。以上均不存在时使用当前安装，项目的 Python 启动器通过用户登记定位。版本要求与 CLI 不符时先修正配置。Editor 手动操作默认使用本机安装版，发现差异会提示。
+2. 旧项目在项目根执行 `phosphor-cli project repair` 预览。确认后追加 `--apply`，更新 `dev/phos.py` 并移除本机 `sdk.local` 覆盖。原文件留在同目录的唯一 `.bak` 文件中，必要时手动还原。请勿提交含本机路径的备份。
+3. 旧绿色版先关闭主机，执行 `phosphor-cli project --project "D:\旧版" migrate`。核对后追加 `--apply`。保留原件，跳过已有目标和重定向。根据旧清单识别改过的卡带、外观包和 Mod，按包复制到 `%LOCALAPPDATA%\PHOSPHOR\shell`。没有清单时与本机出厂资源比较。存档、截图、设置和最近记录逐文件复制。
+4. 修复或升级时关闭所有入口和 MCP，在原目录重新运行 Setup。换址请先卸载再装。项目、个人数据及 `%LOCALAPPDATA%\PHOSPHOR\projects.sqlite` 保留。勿在安装清单管理的文件中直接开发。
+
+### 从命令行导出
+
+在项目根运行 `phosphor-cli project export --target exe`，目标还可用 `zip`、`web`、`google`、`applovin` 或 `android`。默认输出在 `%LOCALAPPDATA%\PHOSPHOR\exports`，用 `--out` 指向项目外的新文件。AppLovin 需加 `--store-url` 指定商店地址。Web 与试玩广告为实验目标，请在实际容器复测。Android 仅生成双架构调试 APK，另需设置 `ANDROID_HOME`，安装 Platform 35、Build Tools 35+ 和 JDK 17（bin 加入 PATH）。调试密钥保存在个人目录 `PHOSPHOR\android`，不用于商店发布。
 
 ## 发行包调试
 
-在 `phosphor-shell.exe` 所在目录将下面的代码保存为 `check.py`，用 Python 3.10 或更高版本执行 `python check.py`。控制客户端只依赖标准库，默认创建临时配置、存档和最近记录。改成自己的卡带时一并调整按键和断言。
+在可写工作目录将下面的代码保存为 `check.py`，用 Python 3.10 或更高版本执行 `python check.py`。控制客户端只依赖标准库，默认创建临时配置、存档和最近记录。改成自己的卡带时一并调整按键和断言。
 
 ```python
+import os, sys
+from pathlib import Path
+home = Path(os.environ["LOCALAPPDATA"]) / "Programs/PHOSPHOR"  # 按实际安装位置修改
+sys.path.insert(0, str(home / "sdk"))
 from devkit.phos import Host
 
-with Host(cart="carts/bumble", extra=("--seed", "1")) as host:
+with Host(exe=str(home / "shell/phosphor-shell.exe"), cart="carts/bumble", extra=("--seed", "1")) as host:
     host.step(35)
     for _ in range(3):
         host.key("a")
@@ -215,7 +243,7 @@ with Host(cart="carts/bumble", extra=("--seed", "1")) as host:
     state = host.state()
     assert state["debug"]["mode"] == "win"
     print(state["cart"]["lua_mem_kb"], state["cart"]["draw_ms"])
-    host.send("screenshot", path="tests-out/bumble-win.png")
+    host.send("screenshot", path=str(Path("tests-out/bumble-win.png").absolute()))
 ```
 
 `Host` 负责启动和关闭主机、接收握手与跳过异步事件。用 `host.send` 调用[控制通道](agent-interface.md)的其他命令。将 `cart` 改成打包后的 `.phos` 路径可重复验证。模板和《蜂球》分别展示短局和多槽续玩，后者的 `journal.lua` 演示存档校验与批量提交。
@@ -255,7 +283,7 @@ phosphor-shell --cart carts/mygame                                    # 开窗�
 phosphor-shell --cart carts/mygame --headless --frames 300 --dump-screen   # 无头看一眼画面文本
 ```
 
-发行包直接运行 `carts/` 下的 Lua 文件。源码仓库中的长期改动写入 `package/carts/`。
+安装版直接运行个人 `carts/` 下的 Lua 文件。源码仓库中的长期改动写入 `package/carts/`。
 
 **5. 打包分发**
 
