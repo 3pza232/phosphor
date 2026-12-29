@@ -104,6 +104,12 @@ if(EMSCRIPTEN)
     return()
 endif()
 
+# 桌面程序与测试使用同一套静态运行库。只静态链接 libgcc 和 libstdc++
+# 仍可能依赖 libwinpthread-1.dll，用户环境没有 MinGW 的 bin 目录。
+if(MINGW)
+    add_link_options(-static)
+endif()
+
 # --- glad：OpenGL 3.3 Core 函数加载 ---
 add_library(glad STATIC ${EXTERN}/glad/src/glad.c)
 target_include_directories(glad PUBLIC ${EXTERN}/glad/include)
@@ -165,13 +171,6 @@ if(WIN32)
     target_link_libraries(phosphor-shell PRIVATE ws2_32 imm32)
 endif()
 
-# MinGW：静态链接运行时，产出免依赖 exe
-if(MINGW)
-    target_link_options(phosphor-cli PRIVATE -static-libgcc -static-libstdc++)
-    target_link_options(phosphor_player PRIVATE -static-libgcc -static-libstdc++)
-    target_link_options(phosphor-shell PRIVATE -static-libgcc -static-libstdc++)
-endif()
-
 # --- Windows 可执行文件资源：exe 图标 + 版本信息 ---
 # 窗口图标（glfwSetWindowIcon，运行时读 theme/icon/）与 exe 图标是**两件事**：
 # Explorer / 任务栏给 exe 显示的图标是**链接期嵌入的 Win32 资源**，只能用 .rc 烘焙。
@@ -216,9 +215,6 @@ if(WIN32)
     target_sources(editor-entry PRIVATE "${CMAKE_BINARY_DIR}/editor_icon.rc")
     foreach(entry IN ITEMS phosphor-mcp editor-entry)
         target_include_directories(${entry} PRIVATE src)
-        if(MINGW)
-            target_link_options(${entry} PRIVATE -static)
-        endif()
     endforeach()
 endif()
 
@@ -247,14 +243,8 @@ if(PHOSPHOR_BUILD_TESTS)
         target_compile_options(phosphor_tests PRIVATE -g)
     endif()
     target_link_libraries(phosphor_tests PRIVATE phos_shell miniz)  # .phos 容器读取（cart_files）
-    if(MINGW)
-        target_link_options(phosphor_tests PRIVATE -static-libgcc -static-libstdc++)
-    endif()
     add_executable(phosphor_engine_tests tests/engine_smoke.cpp)
     target_link_libraries(phosphor_engine_tests PRIVATE phos::engine)
-    if(MINGW)
-        target_link_options(phosphor_engine_tests PRIVATE -static-libgcc -static-libstdc++)
-    endif()
     enable_testing()
     add_test(NAME phosphor_engine COMMAND phosphor_engine_tests)
     add_test(NAME phosphor_unit COMMAND phosphor_tests)
