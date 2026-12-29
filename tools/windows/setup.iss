@@ -44,6 +44,10 @@ zh.Conflict=安装路径与现有文件或个人数据冲突。请选择空目�
 zhTW.Conflict=安裝路徑與現有檔案或個人資料衝突。請選擇空目錄。
 en.Conflict=Existing files or user data conflict with this location. Please select an empty folder.
 
+zh.Damaged=无法确认原安装文件归属。请先备份个人内容并卸载旧版，再重新安装。
+zhTW.Damaged=無法確認原安裝檔案歸屬。請先備份個人內容並解除安裝舊版，再重新安裝。
+en.Damaged=Cannot verify the previous installation manifest. Back up personal files and uninstall the old version before reinstalling.
+
 [Tasks]
 Name: "desktop"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 Name: "addpath"; Description: "{cm:AddPath}"; Flags: unchecked
@@ -59,6 +63,8 @@ Source: "{#Seed}"; DestDir: "{code:DataDir}\bin"; DestName: "install.ini"; Flags
 Filename: "{code:DataDir}\bin\install.ini"; Section: "PHOSPHOR"; Key: "Home"; String: "{app}"
 Filename: "{code:DataDir}\bin\install.ini"; Section: "PHOSPHOR"; Key: "SDK"; String: "{app}\sdk"
 Filename: "{code:DataDir}\bin\install.ini"; Section: "PHOSPHOR"; Key: "Version"; String: "{#Version}"
+
+Filename: "{code:DataDir}\bin\install.ini"; Section: "PHOSPHOR"; Key: "ManifestHash"; String: "{#ManifestHash}"
 
 [Icons]
 Name: "{code:MenuDir}\PHOSPHOR Shell"; Filename: "{app}\shell\phosphor-shell.exe"; WorkingDir: "{app}\shell"
@@ -141,24 +147,52 @@ begin
   Result := (Attr <> $FFFFFFFF) and ((Attr and $400) <> 0);
 end;
 
-{ 安装清单的前 77 个字符为摘要、空格和长度。旧清单仅作路径比对，不据此删除。 }
-function ManagedFilesSafe(Target: String; Upgrading: Boolean): Boolean;
+{ 2.0.0 没有登记清单摘要。升级旧版仍要求完整表头、结尾和核心文件记录。
+  清单仅用于识别路径，绝不据此删除文件。摘要用于发现意外损坏。 }
+function PreviousFiles(Target: String; Known: TStringList): Boolean;
 var
-  Lines, Previous: TArrayOfString;
+  Lines: TArrayOfString;
+  I, Count: Integer;
+  FileName, Digest, Row: String;
+begin
+  Result := False;
+  FileName := Target + 'MANIFEST.txt';
+  if not FileExists(FileName) or Redirected(FileName) then Exit;
+  Digest := GetIniString('PHOSPHOR', 'ManifestHash', '', Registration);
+  if (Digest <> '') and (CompareText(GetSHA256OfFile(FileName), Digest) <> 0) then Exit;
+  if not LoadStringsFromFile(FileName, Lines) then Exit;
+  Count := GetArrayLength(Lines);
+  if Count < 5 then Exit;
+  if (Pos('# PHOSPHOR ', Lines[0]) <> 1) or (Pos('# SHA-256', Lines[1]) <> 1) or
+     (Pos('# ', Lines[Count - 1]) <> 1) then Exit;
+  for I := 2 to Count - 2 do begin
+    Row := Lines[I];
+    if (Length(Row) <= 77) or (Copy(Row, 65, 2) <> '  ') or (Copy(Row, 76, 2) <> '  ') then Exit;
+    Known.Add(Copy(Row, 78, MaxInt));
+  end;
+  Known.Sorted := True;
+  Result := (Known.IndexOf('version.json') >= 0) and (Known.IndexOf('cli/phosphor-mcp.exe') >= 0);
+end;
+
+{ 安装清单的前 77 个字符为摘要、空格和长度。 }
+function CheckManagedFiles(Target: String; Upgrading: Boolean): String;
+var
+  Lines: TArrayOfString;
   Known: TStringList;
   I: Integer;
   Name, Path: String;
 begin
-  Result := False;
+  Result := CustomMessage('Conflict');
   if Redirected(RemoveBackslashUnlessRoot(Target)) or Redirected(Target + 'MANIFEST.txt') or
      Redirected(DataDir('')) or Redirected(DataDir('') + '\bin') or Redirected(Registration) or
      Redirected(DataDir('') + '\bin\phosphor-mcp.exe') then Exit;
   Known := TStringList.Create;
   try
-    if Upgrading and FileExists(Target + 'MANIFEST.txt') then begin
-      if not LoadStringsFromFile(Target + 'MANIFEST.txt', Previous) then Exit;
-      for I := 0 to GetArrayLength(Previous) - 1 do
-        if Length(Previous[I]) > 77 then Known.Add(Copy(Previous[I], 78, MaxInt));
+    if Upgrading then begin
+      if not PreviousFiles(Target, Known) then begin
+        Result := CustomMessage('Damaged');
+        Exit;
+      end;
     end;
     ExtractTemporaryFile('payload.txt');
     if not LoadStringsFromFile(ExpandConstant('{tmp}\payload.txt'), Lines) then Exit;
@@ -169,13 +203,13 @@ begin
       StringChangeEx(Path, '/', '\', True);
       Path := Target + Path;
       if DirExists(Path) or (FileExists(Path) and
-         (not Upgrading or ((Known.Count > 0) and (Known.IndexOf(Name) < 0)))) then Exit;
+         (not Upgrading or (Known.IndexOf(Name) < 0))) then Exit;
       while Length(Path) >= Length(Target) do begin
         if Redirected(Path) then Exit;
         Path := ExtractFileDir(Path);
       end;
     end;
-    Result := True;
+    Result := '';
   finally
     Known.Free;
   end;
@@ -199,8 +233,8 @@ begin
            DirExists(Target + 'cli') or DirExists(Target + 'editor') or
            FileExists(Target + 'version.json') or FileExists(Target + 'MANIFEST.txt')) then
     Result := CustomMessage('Conflict')
-  else if not ManagedFilesSafe(Target, CompareText(AddBackslash(Old), Target) = 0) then
-    Result := CustomMessage('Conflict');
+  else
+    Result := CheckManagedFiles(Target, CompareText(AddBackslash(Old), Target) = 0);
 end;
 
 { 仅在 Setup 自己添加过完整目录项时才移除。隔离验收用文件模拟用户 PATH。 }

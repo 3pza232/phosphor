@@ -118,7 +118,9 @@ def lifecycle(setup, stage, *, quick=False, prior=None, gui=True, android=False)
         if prior:
             home = box.local / "Programs/PHOSPHOR"
             install(prior, "previous", old=True)
-            assert value(registration, "PHOSPHOR", "Version") != source_version()
+            old_version = value(registration, "PHOSPHOR", "Version")
+            assert tuple(map(int, old_version.split("."))) < tuple(map(int, source_version().split(".")))
+            print(f"Upgrade {old_version} -> {source_version()}", flush=True)
             (box.data / "shell/saves").mkdir(parents=True)
             (box.data / "shell/saves/upgrade.sav").write_bytes(b"keep")
             install(setup, "upgrade")
@@ -144,6 +146,21 @@ def lifecycle(setup, stage, *, quick=False, prior=None, gui=True, android=False)
 
         execute(setup, "reject-parallel", "/DIR=" + str(base / "parallel"), fail=True)
         assert not (base / "parallel").exists()
+        # 旧清单丢失或被修改时，不能把同名文件当成可以覆盖的安装资源。
+        manifest = home / "MANIFEST.txt"
+        original = manifest.read_bytes()
+        assert value(registration, "PHOSPHOR", "ManifestHash") == sha256_of(manifest)
+        collision = home / "README.md"
+        readme = collision.read_bytes()
+        collision.write_bytes(b"my notes")
+        manifest.unlink()
+        execute(setup, "reject-missing-manifest", fail=True)
+        assert collision.read_bytes() == b"my notes" and not manifest.exists()
+        manifest.write_bytes(original.replace(b"SHA-256", b"SHA-257"))
+        execute(setup, "reject-changed-manifest", fail=True)
+        assert collision.read_bytes() == b"my notes"
+        manifest.write_bytes(original)
+        collision.write_bytes(readme)
         (home / "sdk/devkit/phos.lua").unlink()
         cli = home / "cli/phosphor-cli.exe"
         bad = subprocess.run([cli, "doctor", "--json"], cwd=box.cwd, env=box.env, capture_output=True)

@@ -9,7 +9,7 @@ import package_release as release
 
 
 def setup_publication(root):
-    from windows_release import publish
+    from windows_release import checked_previous, publish
 
     package = root / "setup.exe"
     destination = root / "dist"
@@ -19,7 +19,15 @@ def setup_publication(root):
     target = destination / package.name
     proof = target.with_suffix(".exe.sha256")
     assert proof.read_text(encoding="ascii") == f"{digest}  setup.exe\n"
+    assert checked_previous(target, root).read_bytes() == package.read_bytes()
     package.write_bytes(b"changed after testing")
+    package.with_suffix(".exe.sha256").write_bytes(proof.read_bytes())
+    try:
+        checked_previous(package, destination)
+    except release.PackageError:
+        pass
+    else:
+        raise AssertionError("未拒绝摘要不匹配的旧安装包")
     for rehearsal, expected in ((True, digest), (False, release.sha256_of(package))):
         try:
             publish(package, destination, expected, rehearsal)

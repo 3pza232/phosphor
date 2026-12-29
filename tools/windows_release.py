@@ -39,7 +39,7 @@ def compile_setup(work, root, version):
     if not subprocess.check_output([compiler, "--version"]).strip().startswith(b"7."):
         raise PackageError("需要 Inno Setup 7")
     subprocess.run([compiler, "-q", "-ni", f"-o{work}", f"-dStage={root}", f"-dSeed={seed}",
-                    f"-dVersion={version}", REPO / "tools/windows/setup.iss"], check=True, cwd=REPO)
+                    f"-dVersion={version}", f"-dManifestHash={sha256_of(root / 'MANIFEST.txt')}", REPO / "tools/windows/setup.iss"], check=True, cwd=REPO)
     return work / f"PHOSPHOR-Setup-{version}-x64.exe"
 
 
@@ -83,7 +83,20 @@ def publish(setup, destination, digest, rehearse):
     print(target, digest, flush=True)
 
 
-def release(rehearse, gui):
+def checked_previous(setup, work):
+    """只使用显式指定的本地旧版，在私有工作目录复核副本后才交给隔离测试。"""
+    if not setup.is_file() or setup.suffix.lower() != ".exe":
+        raise PackageError("旧版 Setup 路径无效")
+    proof = setup.with_suffix(".exe.sha256").read_text(encoding="ascii").strip()
+    candidate = work / "previous" / setup.name
+    candidate.parent.mkdir()
+    shutil.copyfile(setup, candidate)
+    if proof != f"{sha256_of(candidate)}  {setup.name}":
+        raise PackageError("旧版 Setup 校验失败")
+    return candidate
+
+
+def release(rehearse, gui, previous=None):
     commit = revision(not rehearse)
     version = source_version()
     dest = BUILD / "tests-out/release" if rehearse else REPO / "dist"
@@ -104,7 +117,7 @@ def release(rehearse, gui):
         check_manifest(root, commit)
         setup = compile_setup(work, root, version)
         digest = sha256_of(setup)
-        prior = upgrade_fixture(work, root)
+        prior = checked_previous(previous, work) if previous else upgrade_fixture(work, root)
         lifecycle(setup, root, prior=prior, gui=gui, android=True)
         check_manifest(root, commit)
         if revision(not rehearse) != commit:

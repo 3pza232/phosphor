@@ -206,12 +206,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rehearse", action="store_true", help="实装演练，允许工作树有改动，仅更新 tests-out")
     parser.add_argument("--headless", action="store_true", help="仅演练时可跳过真实 GUI 窗口")
+    parser.add_argument("--upgrade-from", type=Path, help="指定可信的旧版 PHOSPHOR Setup 和同名 .sha256，实测升级")
     args = parser.parse_args()
     if args.headless and not args.rehearse:
         parser.error("正式交付必须验收图形程序")
     if not __debug__:
         parser.error("发行检查不能禁用断言")
-    release(args.rehearse, not args.headless)
+    release(args.rehearse, not args.headless, args.upgrade_from)
 
 
 if __name__ == "__main__":

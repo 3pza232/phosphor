@@ -22,8 +22,9 @@ $py = (Resolve-Path build/venv/Scripts/python.exe).Path
 
 1. 版本取自 `src/core/version.hpp`。Lua API 世代、主机版本和单卡版本分别维护。更新 CHANGELOG 后提交，确认工作树干净。
 2. 执行 `& $py tools/package_release.py`。它重新构建并运行含 GUI 的发布门禁，从白名单组装安装树并核对内容副本、`version.json`、离线链接、逐文件大小和 SHA-256。共享工具只从新冻结目录收集，Android 只收 Java 入口和两个去符号的运行库。
-3. 通过安装树验收后编译 Setup。使用同一 EXE 做[隔离实装](installation.md#隔离验证)，安装文件与原清单逐项对照。日志保存在 `build/tests-out/setup/logs-*/`。验收期间提交变化、工作树变脏、安装树或 EXE 变化均中断交付。
-4. 同卷暂存并验证 SHA-256 后写入 `dist/`。正式同名文件拒绝覆盖。核对 `Get-FileHash` 后才将旧包归档到 `.cache/releases/<版本>/`。在打包提交创建 `v<版本>`，不移动旧标签。打包不会推送或上传文件。
+3. 有上一版实装包时，正式打包命令追加 `--upgrade-from dist/PHOSPHOR-Setup-2.0.0-x64.exe`（版本按实际替换）。只指定已信任、支持隔离测试的本地 PHOSPHOR Setup。需要同名 `.exe.sha256`，发行工具复制并校验后才运行。不指定时使用小型升级样本。
+4. 通过安装树验收后编译 Setup。使用同一 EXE 做[隔离实装](installation.md#隔离验证)，安装文件与原清单逐项对照。日志保存在 `build/tests-out/setup/logs-*/`。验收期间提交变化、工作树变脏、安装树或 EXE 变化均中断交付。
+5. 同卷暂存并验证 SHA-256 后写入 `dist/`。正式同名文件拒绝覆盖。核对 `Get-FileHash` 后才将旧包及校验文件归档到 `.cache/releases/<版本>/`。在打包提交创建 `v<版本>`，不移动旧标签。打包不会推送或上传文件。
 
 ## 人工验收
 
