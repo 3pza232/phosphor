@@ -16,11 +16,13 @@ from project_sdk import BIN, create_project
 from project_scenario import compare, compile_steps
 
 
-async def client(project):
+async def client(project, server=None):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
-    params = StdioServerParameters(command=sys.executable, args=[str(project / "dev/phos.py"), "mcp"])
+    params = StdioServerParameters(**(server or {
+        "command": sys.executable, "args": [str(project / "dev/phos.py"), "mcp"]
+    }))
     async with (
         stdio_client(params) as (reader, writer),
         ClientSession(reader, writer) as session,

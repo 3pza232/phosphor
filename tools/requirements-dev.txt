@@ -5,4 +5,5 @@ fonttools==4.69.1
 Send2Trash==2.2.0
 PyInstaller==6.22.3
 mcp==1.27.1
+dulwich==1.2.22
 playwright==1.66.1

@@ -37,16 +37,31 @@ def sdk_entry():
         home = read_setting("sdk.local")
         source = "dev/sdk.local"
         repair = "将 SDK 根目录的绝对路径写入 dev/sdk.local，或设置 PHOSPHOR_SDK"
+    if not home and not (here / "sdk.local").exists() and os.name == "nt":
+        import configparser
+        ini = configparser.ConfigParser(interpolation=None)
+        ini.read(Path(os.environ["LOCALAPPDATA"]) / "PHOSPHOR/bin/install.ini", encoding="utf-16")
+        home = ini.get("PHOSPHOR", "Home", fallback="")
+        source = "Setup"
     if not home:
         sys.exit(f"项目尚未配置 PHOSPHOR SDK。请{repair}。")
+    folder = Path(home)
+    if not folder.is_absolute():
+        sys.exit(f"{source} 需要 SDK 绝对路径。请{repair}。")
+    product = folder.parent if folder.name.lower() == "sdk" and (folder.parent / "version.json").is_file() else folder
+    if (product / "version.json").is_file():
+        cli = product / "cli/phosphor-cli.exe"
+        if not cli.is_file():
+            sys.exit(f"{source} 缺少 {cli}，请运行 Setup 修复。")
+        return [cli, "project"]
     entry = Path(home) / "tools/project_sdk.py"
     if not entry.is_file():
         sys.exit(
             f"PHOSPHOR SDK 可能已移动或不完整。根据 {source} 未找到入口 {entry}。\n"
             f"请{repair}。在项目根运行 python dev/phos.py info 验证，使用 MCP 时重启服务。"
         )
-    return entry
+    return [sys.executable, entry]
 
 
 if __name__ == "__main__":
-    sys.exit(subprocess.call([sys.executable, sdk_entry(), *sys.argv[1:], "--project", here.parent]))
+    sys.exit(subprocess.call([*sdk_entry(), *sys.argv[1:], "--project", here.parent]))

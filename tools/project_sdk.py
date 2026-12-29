@@ -8,19 +8,13 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 
+from product_paths import BIN, INSTALLED, SDK, TEMPLATE
 from project_scenario import compile_steps, evaluate
 
 PROJECT_FILES = ("AGENTS.md", "dev/phos.py", "dev/test.json", "README.txt")
-SDK = (
-    Path(sys.executable).resolve().parent.parent
-    if getattr(sys, "frozen", False)
-    else Path(__file__).resolve().parents[1]
-)
-BIN = SDK / "build"
 CREATE_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -49,6 +43,51 @@ def project_root(path):
     return root
 
 
+def init_repository(stage, name):
+    if INSTALLED:
+        from dulwich.config import StackedConfig
+        from dulwich.repo import Repo
+
+        # 只暂存模板生成的文件，不读取外部仓库或执行系统 Git 钩子。
+        files = [p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()
+                 and p != stage / "dev/sdk.local"]
+        config = StackedConfig([])
+        with Repo.init(str(stage), config=config, default_branch=b"main") as repo:
+            repo.hooks.clear()
+            tree = repo.get_worktree()
+            tree.stage(files, config=config)
+            identity = b"PHOSPHOR <editor@phosphor.invalid>"
+            tree.commit(message=("[cart] 初始化 " + name).encode(), committer=identity,
+                        author=identity, no_verify=True, sign=False, config=config)
+        return
+    git = [
+        "git",
+        "-c",
+        "core.hooksPath=NUL" if os.name == "nt" else "core.hooksPath=/dev/null",
+        "-c",
+        "commit.gpgSign=false",
+    ]
+    # 编辑器可能由另一个仓库的脚本启动，绝不沿用其工作树或暂存区。
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    call([*git, "init", "--quiet", "--template="], stage, env=env)
+    call([*git, "add", "--", "."], stage, env=env)
+    call(
+        [
+            *git,
+            "-c",
+            "user.name=PHOSPHOR",
+            "-c",
+            "user.email=editor@phosphor.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "[cart] 初始化 " + name,
+        ],
+        stage,
+        env=env,
+    )
+
+
 def create_project(parent, name):
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", name) or getattr(
         os.path, "isreserved", lambda n: Path(n).is_reserved()
@@ -58,7 +97,7 @@ def create_project(parent, name):
     target = parent / name
     if target.exists() or target.is_symlink():
         raise FileExistsError(f"目标目录已存在，请换一个项目 ID    {target}")
-    if not shutil.which("git"):
+    if not INSTALLED and not shutil.which("git"):
         raise RuntimeError("创建独立项目需要 Git")
     with tempfile.TemporaryDirectory(dir=parent, prefix=".phos-new-") as work:
         stage = Path(work) / name
@@ -69,35 +108,11 @@ def create_project(parent, name):
         dev = stage / "dev"
         dev.mkdir(exist_ok=True)
         for filename in PROJECT_FILES:
-            shutil.copyfile(SDK / "tools/project" / filename, stage / filename)
-        (dev / "sdk.local").write_text(str(SDK), encoding="utf8")
+            shutil.copyfile(TEMPLATE / filename, stage / filename)
+        if not INSTALLED:
+            (dev / "sdk.local").write_text(str(SDK), encoding="utf8")
         (stage / ".gitignore").write_text("/dev/sdk.local\n/.phosphor/\n__pycache__/\n", encoding="utf8")
-        git = [
-            "git",
-            "-c",
-            "core.hooksPath=NUL" if os.name == "nt" else "core.hooksPath=/dev/null",
-            "-c",
-            "commit.gpgSign=false",
-        ]
-        # 编辑器可能由另一个仓库的脚本启动，绝不沿用其工作树或暂存区。
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        call([*git, "init", "--quiet", "--template="], stage, env=env)
-        call([*git, "add", "--", "."], stage, env=env)
-        call(
-            [
-                *git,
-                "-c",
-                "user.name=PHOSPHOR",
-                "-c",
-                "user.email=editor@phosphor.invalid",
-                "commit",
-                "-q",
-                "-m",
-                "[cart] 初始化 " + name,
-            ],
-            stage,
-            env=env,
-        )
+        init_repository(stage, name)
         if target.exists():
             raise FileExistsError(str(target))
         stage.rename(target)
@@ -172,13 +187,13 @@ class Project:
         self.root = project_root(root)
         self.cli = runtime / "phosphor-cli.exe"
         self.player = runtime / "phosphor_player.exe"
+        self.api = ((runtime.parent / "sdk") if INSTALLED and runtime.name == "cli" else runtime) / "devkit/phos.lua"
         pin = required_version(self.root)
-        if pin:
-            actual = call([self.cli, "--version"], self.root).strip().removeprefix("PHOSPHOR CLI ")
-            if actual != pin:
-                raise ValueError(
-                    f"此项目要求 SDK {pin}，当前为 {actual}。请切换 PHOSPHOR_SDK 或 dev/sdk.local"
-                )
+        self.version = call([self.cli, "--version"], self.root).strip().removeprefix("PHOSPHOR CLI ")
+        if pin and self.version != pin:
+            raise ValueError(
+                f"此项目要求 SDK {pin}，当前为 {self.version}。请切换 PHOSPHOR_SDK 或 dev/sdk.local"
+            )
 
     def output(self):
         out = self.root / ".phosphor"
@@ -238,6 +253,9 @@ class Project:
         call([*self.offline_args(out, lang), "--seed", str(seed), *args], self.root)
         report = out / "state.json"
         data = evaluate(json.loads(report.read_text(encoding="utf8")), steps, captures, report, self.root)
+        data["sdk_version"] = self.version
+        if data.get("player_version", self.version) != self.version:
+            raise ValueError(f"Player {data['player_version']} 与 CLI {self.version} 不一致，请修复 SDK")
         report.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf8")
         return data
 
@@ -279,9 +297,14 @@ def serve(project):
     try:
         from mcp.server.fastmcp import FastMCP, Image
     except ImportError as error:
+        if INSTALLED:
+            raise RuntimeError(f"MCP 运行依赖缺失，请重新运行 Setup 修复。{error}") from error
         raise RuntimeError(
             '请在共享 Python 环境安装 MCP SDK，运行 python -m pip install "mcp>=1.27,<2"'
         ) from error
+    # 解析 FastMCP 的 lifespan 前向引用，再让 pydantic-settings 读取环境。
+    from mcp.server.fastmcp.server import Settings
+    Settings.model_rebuild()
     server = FastMCP("PHOSPHOR")
 
     @server.tool()
@@ -321,18 +344,30 @@ def serve(project):
     @server.tool()
     def api_reference(query: str) -> str:
         """按关键词搜索共享 Lua 接口注解。"""
-        lines = (BIN / "devkit/phos.lua").read_text(encoding="utf8").splitlines()
+        lines = project.api.read_text(encoding="utf8").splitlines()
         hits = [i for i, line in enumerate(lines) if query.lower() in line.lower()][:12]
         return "\n\n".join("\n".join(lines[max(i - 4, 0) : i + 2]) for i in hits)[:9000]
 
-    server.run(transport="stdio")
+    if not INSTALLED:
+        return server.run(transport="stdio")
+
+    # MCP 1.x 的临时 TextIOWrapper 会关闭底层管道。让冻结启动器仍能刷新原标准流。
+    import sys
+    out = sys.stdout
+    try:
+        with os.fdopen(os.dup(out.fileno()), "w", encoding="utf8") as stream:
+            sys.stdout = stream
+            server.run(transport="stdio")
+    finally:
+        sys.stdout = out
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument(
         "action", choices=("new", "check", "preview", "test", "play", "pack", "mcp", "info")
+        + (("repair", "config", "export", "migrate") if INSTALLED else ())
     )
     parser.add_argument("--id")
     parser.add_argument("--plan", type=Path, default=Path("dev/test.json"), help="项目内的 JSON 验收计划")
@@ -340,19 +375,24 @@ def main():
     parser.add_argument("--frames", type=int, default=60)
     parser.add_argument("--keys", nargs="*", default=[])
     parser.add_argument("--lang", choices=("zh", "en"), default="zh")
+    if INSTALLED:
+        from installed_tools import add_arguments, handle
+        add_arguments(parser)
     args = parser.parse_args()
+    if INSTALLED and handle(args):
+        return
     if args.action != "test" and args.seed is not None:
         parser.error("--seed 仅用于 test")
     if args.action == "new":
         print(create_project(args.project, args.id or ""))
         return
-    project = Project(args.project)
+    project = Project(args.project, getattr(args, "runtime", BIN))
     if args.action == "mcp":
         return serve(project)
     if args.action == "play":
         raise SystemExit(project.play().wait())
     if args.action == "info":
-        print(BIN / "devkit/phos.lua")
+        print(project.api)
         return
     if args.action == "test":
         plan = (project.root / args.plan).resolve(strict=True)
