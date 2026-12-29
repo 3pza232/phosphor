@@ -294,24 +294,26 @@ bool Cartridge::assemble(const std::string& entry, HostContext& host) {
 
     register_host_api(lua_, host);
 
-    lua_guard::BudgetScope entry_guard;
-    auto loaded = lua_.safe_script(*entry_src, &sol::script_pass_on_error,
-                                   "@" + info_.id + "/" + entry);
-    if (!loaded.valid()) {
-        sol::error err = loaded;
-        error_ = "cart '" + info_.id + "' entry script error: " + err.what();
-        return false;
+    // 顶层脚本和 init 是两次独立入口。嵌套的 require 仍受当前入口的截止时间约束。
+    {
+        lua_guard::BudgetScope entry_guard;
+        auto loaded = lua_.safe_script(*entry_src, &sol::script_pass_on_error,
+                                       "@" + info_.id + "/" + entry);
+        if (!loaded.valid()) {
+            sol::error err = loaded;
+            error_ = "cart '" + info_.id + "' entry script error: " + err.what();
+            return false;
+        }
+        auto grab = [this](const char* name) {
+            sol::object fn = lua_[name];
+            return fn.is<sol::protected_function>()
+                       ? fn.as<sol::protected_function>()
+                       : sol::protected_function();
+        };
+        init_fn_ = grab("init");
+        update_fn_ = grab("update");
+        draw_fn_ = grab("draw");
     }
-
-    auto grab = [this](const char* name) {
-        sol::object fn = lua_[name];
-        return fn.is<sol::protected_function>()
-                   ? fn.as<sol::protected_function>()
-                   : sol::protected_function();
-    };
-    init_fn_ = grab("init");
-    update_fn_ = grab("update");
-    draw_fn_ = grab("draw");
 
     if (init_fn_.valid())
         return call_guard("init", init_fn_);

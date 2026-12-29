@@ -174,12 +174,16 @@ static int run_check_api(const std::string& annotation_path, bool json) {
 #include <windows.h>
 
 /// GUI 子系统下双击启动无控制台；从终端启动时附加父终端，保留 CLI 输出。
-/// 注意：stdout 已被重定向（管道/文件）时不得附加，否则输出丢失。
+/// 任一输出已重定向时保留调用方的句柄。控制通道将 stdout 指向 NUL、stderr 指向日志。
 static void attach_parent_console() {
-    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
-    DWORD type = out ? GetFileType(out) : FILE_TYPE_UNKNOWN;
-    bool redirected = (type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK);
-    if (!redirected && AttachConsole(ATTACH_PARENT_PROCESS)) {
+    const auto redirected = [](DWORD stream) {
+        HANDLE handle = GetStdHandle(stream);
+        if (!handle || handle == INVALID_HANDLE_VALUE) return false;
+        const DWORD type = GetFileType(handle);
+        return type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK;
+    };
+    if (redirected(STD_OUTPUT_HANDLE) || redirected(STD_ERROR_HANDLE)) return;
+    if (AttachConsole(ATTACH_PARENT_PROCESS)) {
         std::freopen("CONOUT$", "w", stdout);
         std::freopen("CONOUT$", "w", stderr);
         std::freopen("CONIN$", "r", stdin);

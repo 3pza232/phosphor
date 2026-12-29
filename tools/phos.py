@@ -123,7 +123,9 @@ class Host:
         deadline = time.monotonic() + self.timeout
         while True:
             if self._proc.poll() is not None:
-                raise HostError(f"宿主启动即退出（码 {self._proc.returncode}）")
+                # 后续用例可能复用同一个日志路径，在此保留失败现场。
+                detail = self.stderr_text().strip()[-1500:]
+                raise HostError(f"宿主启动即退出（码 {self._proc.returncode}）\n{detail}".rstrip())
             try:
                 sock = socket.create_connection(("127.0.0.1", self.port), timeout=0.5)
                 break

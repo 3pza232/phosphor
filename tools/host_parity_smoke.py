@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from phos import Host
+from phos import Host, HostError
 
 SEED = 17
 # 按住方向键三帧，松开后两次独立确认。重新加载时应读回位置 3。
@@ -105,6 +105,11 @@ function init()
     error("expected init failure")
 end
 """, encoding="utf8")
+    try:
+        with Host(cart=str(broken), log_path=str(root / "startup.log")):
+            raise AssertionError("broken init accepted on startup")
+    except HostError as error:
+        assert "expected init failure" in str(error), error
     with Host(cart=str(root / "probe"), log_path=str(root / "failure.log"),
               extra=("--save-dir", str(root / "failure-saves"))) as host:
         host.step(2)
