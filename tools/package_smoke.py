@@ -1,10 +1,34 @@
 """验证内容同步、运行副本保护与发行清单。所有写操作均在临时目录内。"""
 
+import os
 import subprocess
 import tempfile
 from pathlib import Path
 
 import package_release as release
+
+
+def setup_publication(root):
+    from windows_release import publish
+
+    package = root / "setup.exe"
+    destination = root / "dist"
+    package.write_bytes(b"accepted build")
+    digest = release.sha256_of(package)
+    publish(package, destination, digest, False)
+    target = destination / package.name
+    proof = target.with_suffix(".exe.sha256")
+    assert proof.read_text(encoding="ascii") == f"{digest}  setup.exe\n"
+    package.write_bytes(b"changed after testing")
+    for rehearsal, expected in ((True, digest), (False, release.sha256_of(package))):
+        try:
+            publish(package, destination, expected, rehearsal)
+        except release.PackageError:
+            pass
+        else:
+            raise AssertionError("未拒绝摘要失效或覆盖正式安装程序")
+        assert release.sha256_of(target) == digest
+        assert proof.read_text(encoding="ascii") == f"{digest}  setup.exe\n"
 
 
 def main():
@@ -108,6 +132,8 @@ def main():
                 raise AssertionError("未拦截混入出厂目录的单卡包")
         finally:
             release.REPO = old
+        if os.name == "nt":
+            setup_publication(root)
     print("package sync OK")
 
 
