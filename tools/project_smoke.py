@@ -28,7 +28,16 @@ async def client(project, server=None):
         ClientSession(reader, writer) as session,
     ):
         await session.initialize()
-        names = {tool.name for tool in (await session.list_tools()).tools}
+        tools = (await session.list_tools()).tools
+        names = {tool.name for tool in tools}
+        # 比对真实的协议发现结果，防止文档和实际交付的 Python / 冻结服务各自演进。
+        docs = (Path(__file__).resolve().parents[1] / "docs/devkit.md").read_text(encoding="utf8")
+        table = docs.split("| MCP 工具 | 参数 | 结果 |", 1)[1].split("\n\n", 1)[0]
+        documented = {}
+        for line in table.strip().splitlines()[1:]:
+            _, name, params, *_ = line.split("|")
+            documented[name.strip(" `")] = set() if params.strip() == "无" else set(params.strip().split(", "))
+        assert documented == {t.name: set(t.inputSchema["properties"]) for t in tools}, documented
         assert names == {"check_cart", "preview_cart", "api_reference", "pack_cart", "test_cart"}
         for name, opts in (
             ("check_cart", {}),
@@ -57,6 +66,28 @@ async def client(project, server=None):
                 assert [part.type for part in result.content] == ["text", "image", "image"]
             elif name == "api_reference":
                 assert "gfx.canvas" in result.content[0].text
+        # 保留旧的完整协议。摘要只改变回传量，画面、断言与本地报告仍可追查。
+        async def brief(name, options):
+            response = await session.call_tool(name, options)
+            assert not response.isError and len(response.content) == 1, response.content[0].text
+            return json.loads(response.content[0].text)
+
+        state = await brief("preview_cart", {"image": False, "frames": 40, "keys": ["right"]})
+        assert state["screenshot"] is None and state["debug"]["pos"] == 5
+        result = await brief("test_cart", {"brief": True})
+        report = Path(result["report"])
+        full = json.loads(report.read_bytes())
+        assert result["ok"] and result["checks"] == 9 and not result["errors"]
+        assert "steps" not in result and Path(full["steps"][0]["screenshot"]).is_file()
+        complete = await session.call_tool("test_cart", {})
+        assert not complete.isError and len(complete.content) == 4
+        assert json.loads(complete.content[0].text)["checks"] == result["checks"]
+        size = len(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
+        print("MCP test text bytes (full / brief)", len(complete.content[0].text.encode()), size)
+        failed = await brief("test_cart", {"brief": True, "steps": [{"expect": {"score": 99}}] * 7})
+        assert not failed["ok"] and failed["failures"] == 7 and len(failed["errors"]) == 5
+        assert failed["errors"][0] == dict(step=1, frame=1, path="score", expected=99, actual=0)
+        assert len(json.loads(Path(failed["report"]).read_bytes())["steps"]) == 7
         print("MCP stdio / initialize / list / all tools OK")
 
 
@@ -183,6 +214,12 @@ def test(mcp):
             capture_output=True,
         )
         assert result.returncode == 2 and json.loads(result.stdout)["failures"] == 2
+        brief = launch("test", "--brief", "--seed", "7")
+        assert brief["ok"] and brief["seed"] == 7 and "steps" not in brief
+        assert json.loads(Path(brief["report"]).read_bytes())["checks"] == 9
+        failed = subprocess.run([sys.executable, "dev/phos.py", "test", "--brief", "--plan",
+                                 ".phosphor/failure.json"], cwd=project, capture_output=True)
+        assert failed.returncode == 2 and json.loads(failed.stdout)["failures"] == 2
         with ZipFile(launch("pack")["output"]) as archive:
             assert "main.lua" in archive.namelist()
             assert not any(n.startswith((".", "dev/", "AGENTS.md")) for n in archive.namelist())

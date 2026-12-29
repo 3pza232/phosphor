@@ -1,11 +1,44 @@
 """离线验收计划。只接受输入和观察值，不执行脚本或表达式。"""
 
+import json
 import math
 from pathlib import Path
 import re
 
 
 FIELDS = {"frames", "keys", "expect", "capture", "baseline", "tolerance", "max_pixels", "max_p95_ms"}
+
+
+def read_plan(root, name=Path("dev/test.json")):
+    """从项目内读取有限大小的计划。MCP 仅允许默认路径，CLI 可指定项目内的文件。"""
+    plan = (root / name).resolve(strict=True)
+    if root not in plan.parents or plan.suffix.lower() != ".json" or not plan.is_file():
+        raise ValueError("验收计划应为项目内的 JSON 文件")
+    with plan.open("rb") as stream:
+        raw = stream.read(262145)
+    if len(raw) > 262144:
+        raise ValueError("验收计划不能超过 256 KiB")
+    return json.loads(raw.decode("utf-8-sig"))
+
+
+def summary(report):
+    """只投影报告，不重新计算判定。限制异常值长度，完整错误仍可从本地报告查阅。"""
+    def concise(value):
+        if isinstance(value, (list, dict)):
+            return f"<{type(value).__name__}, {len(value)} items>"
+        if isinstance(value, str) and len(value) > 160:
+            return value[:160] + "…"
+        return value
+
+    result = {key: report[key] for key in ("ok", "checks", "failures", "frames", "seed", "report")}
+    result["errors"] = []
+    for index, step in enumerate(report["steps"], 1):
+        for error in step["errors"]:
+            detail = {key: concise(value) for key, value in error.items()}
+            result["errors"].append(dict(step=index, frame=step["frame"], **detail))
+            if len(result["errors"]) == 5:
+                return result
+    return result
 
 
 def compile_steps(steps):

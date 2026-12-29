@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from product_paths import BIN, INSTALLED, SDK, TEMPLATE
-from project_scenario import compile_steps, evaluate
+from project_scenario import compile_steps, evaluate, read_plan, summary
 
 PROJECT_FILES = ("AGENTS.md", "dev/phos.py", "dev/test.json", "README.txt")
 CREATE_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -134,7 +134,7 @@ def record(action):
             elif isinstance(response, dict) and response.get("ok") is False:
                 result = "检查未通过"
             elif action.__name__ == "preview":
-                artifact = Path(response["screenshot"]).parent.name
+                artifact = Path(response["screenshot"]).parent.name if response["screenshot"] else ""
                 keys = " → ".join(response["keys"]) or "无按键"
                 result = f"{response['frames']} 帧    ·    {keys[:96]}"
             elif action.__name__ == "play":
@@ -262,12 +262,14 @@ class Project:
         return data
 
     @record
-    def preview(self, frames=60, keys=(), lang="zh"):
+    def preview(self, frames=60, keys=(), lang="zh", *, image=True):
         if not 1 <= frames <= 3600 or len(keys) * 2 > frames or lang not in ("zh", "en"):
             raise ValueError("需要 1..3600 帧，每次按键占两帧，语言为 zh 或 en")
         out = self.output()
         args = self.offline_args(out, lang)
-        args.extend(["--frames", str(frames), "--screenshot", out.relative_to(self.root) / "frame.png"])
+        args.extend(["--frames", str(frames)])
+        if image:
+            args.extend(["--screenshot", out.relative_to(self.root) / "frame.png"])
         for key in keys:
             if not re.fullmatch("[a-z0-9_]{1,24}", key):
                 raise ValueError("无效的键名")
@@ -275,7 +277,7 @@ class Project:
         call(args, self.root)
         return dict(
             json.loads((out / "state.json").read_text(encoding="utf8")),
-            screenshot=str(out / "frame.png"),
+            screenshot=str(out / "frame.png") if image else None,
             frames=frames,
             keys=list(keys),
         )
@@ -295,75 +297,6 @@ class Project:
         )
 
 
-def serve(project):
-    try:
-        from mcp.server.fastmcp import FastMCP, Image
-    except ImportError as error:
-        if INSTALLED:
-            raise RuntimeError(f"MCP 运行依赖缺失，请重新运行 Setup 修复。{error}") from error
-        raise RuntimeError(
-            '请在共享 Python 环境安装 MCP SDK，运行 python -m pip install "mcp>=1.27,<2"'
-        ) from error
-    # 解析 FastMCP 的 lifespan 前向引用，再让 pydantic-settings 读取环境。
-    from mcp.server.fastmcp.server import Settings
-    Settings.model_rebuild()
-    server = FastMCP("PHOSPHOR")
-
-    @server.tool()
-    def check_cart() -> dict:
-        """静态校验当前卡带并返回带行号的错误与警告。"""
-        return project.check()
-
-    @server.tool()
-    def preview_cart(frames: int = 60, keys: list[str] | None = None, lang: str = "zh"):
-        """离线运行，依次按下并松开按键，返回观察状态和末帧图像。"""
-        state = project.preview(frames, keys or [], lang)
-        return [json.dumps(state, ensure_ascii=False), Image(path=state["screenshot"])]
-
-    @server.tool()
-    def test_cart(steps: list[dict], seed: int = 1, lang: str = "zh"):
-        """同局分段验收。每步 frames 默认 1，keys 是该段持续按住的键，省略表示松开全部键。
-        expect 是 phos.observe 的路径和值，如 {"score":1,"player.hp":3}。带断言的步骤和末步
-        默认截图，可用 capture 覆盖。baseline 为 dev/golden 下的 PNG 名（不含扩展名），tolerance 和
-        max_pixels 指定 RGB 通道容差和差异像素上限。max_p95_ms 可指定逻辑步耗时上限。
-        最多 64 步、3600 帧、12 张截图。检查返回的 ok 和各步 errors。
-        """
-        trace = project.scenario(steps, seed, lang)
-        images = []
-        for row in trace["steps"]:
-            if "screenshot" in row:
-                frame = Path(row["screenshot"])
-                images.append(Image(path=str(frame)))
-                if row.get("visual", {}).get("changed", 0) > row.get("visual", {}).get("max_pixels", 0):
-                    images.append(Image(path=str(frame.with_suffix(".diff.png"))))
-        return [json.dumps(trace, ensure_ascii=False), *images]
-
-    @server.tool()
-    def pack_cart() -> dict:
-        """打包当前项目到唯一的 .phosphor 子目录，不覆盖已有文件。"""
-        return project.pack()
-
-    @server.tool()
-    def api_reference(query: str) -> str:
-        """按关键词搜索共享 Lua 接口注解。"""
-        lines = project.api.read_text(encoding="utf8").splitlines()
-        hits = [i for i, line in enumerate(lines) if query.lower() in line.lower()][:12]
-        return "\n\n".join("\n".join(lines[max(i - 4, 0) : i + 2]) for i in hits)[:9000]
-
-    if not INSTALLED:
-        return server.run(transport="stdio")
-
-    # MCP 1.x 的临时 TextIOWrapper 会关闭底层管道。让冻结启动器仍能刷新原标准流。
-    import sys
-    out = sys.stdout
-    try:
-        with os.fdopen(os.dup(out.fileno()), "w", encoding="utf8") as stream:
-            sys.stdout = stream
-            server.run(transport="stdio")
-    finally:
-        sys.stdout = out
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--project", type=Path, default=Path.cwd())
@@ -373,6 +306,7 @@ def main():
     )
     parser.add_argument("--id")
     parser.add_argument("--plan", type=Path, default=Path("dev/test.json"), help="项目内的 JSON 验收计划")
+    parser.add_argument("--brief", action="store_true", help="test 只输出摘要和前五处错误，完整报告仍保存在项目内")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--frames", type=int, default=60)
     parser.add_argument("--keys", nargs="*", default=[])
@@ -381,6 +315,8 @@ def main():
         from installed_tools import add_arguments, handle
         add_arguments(parser)
     args = parser.parse_args()
+    if args.brief and args.action != "test":
+        parser.error("--brief 仅用于 test")
     if INSTALLED and handle(args):
         return
     if args.action != "test" and args.seed is not None:
@@ -390,6 +326,8 @@ def main():
         return
     project = Project(args.project, getattr(args, "runtime", BIN))
     if args.action == "mcp":
+        from project_mcp import serve
+
         return serve(project)
     if args.action == "play":
         raise SystemExit(project.play().wait())
@@ -397,14 +335,7 @@ def main():
         print(project.api)
         return
     if args.action == "test":
-        plan = (project.root / args.plan).resolve(strict=True)
-        if (
-            project.root not in plan.parents
-            or plan.suffix.lower() != ".json"
-            or plan.stat().st_size > 262144
-        ):
-            raise ValueError("验收计划应为项目内不超过 256 KiB 的 JSON 文件")
-        steps = json.loads(plan.read_text(encoding="utf-8-sig"))
+        steps = read_plan(project.root, args.plan)
         result = project.scenario(steps, 1 if args.seed is None else args.seed, args.lang)
     elif args.action == "preview":
         result = project.preview(args.frames, args.keys, args.lang)
@@ -412,7 +343,10 @@ def main():
         result = project.pack()
     else:
         result = project.check()
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if args.brief:
+        print(json.dumps(summary(result), ensure_ascii=False, separators=(",", ":")))
+    else:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     if not result.get("ok", True):
         raise SystemExit(2)
 

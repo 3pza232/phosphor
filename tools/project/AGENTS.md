@@ -8,10 +8,12 @@ SDK 搬迁后先运行 python dev/phos.py info，按提示检查生效的路径�
 
 - python dev/phos.py check 静态检查
 - python dev/phos.py preview --frames 90 --keys right a 离线按键并返回截图和状态
-- python dev/phos.py test 按 dev/test.json 在同一局内分段检查状态。修改玩法后同步更新测试。每步 keys 表示持续按住的键，省略即全部松开。frames 默认 1。expect 按 phos.observe 路径断言，失败查看对应步骤的 errors 与截图
+- python dev/phos.py test --brief 按 dev/test.json 在同一局内分段检查状态。修改玩法后同步更新测试。每步 keys 表示持续按住的键，省略即全部松开。frames 默认 1。expect 按 phos.observe 路径断言，失败查看对应步骤的 errors 与截图
 - 画面验收可用 baseline 指定 dev/golden/ 下已确认的 PNG 文件名（不含扩展名，需要 Pillow）。不可自动改写基线。max_p95_ms 可选，先在稳定环境下测量
 - python dev/phos.py play 启动独立窗口
 - python dev/phos.py pack 打包单卡
 - python dev/phos.py mcp 启动可选的 stdio MCP，工具包括 check_cart、preview_cart、test_cart、pack_cart 和 api_reference
+
+使用 MCP 优先 test_cart(brief=true)，省略 steps 复用 dev/test.json。只需状态时用 preview_cart(image=false)。失败先看 errors，按需读 report 指向的完整 JSON 和截图。
 
 preview 的按键按顺序从第一帧开始，每键按下一帧，松开一帧。按玩法调整输入并检查 debug 状态。输出和存档隔离在 .phosphor/。不要提交该目录或 dev/sdk.local。更换机器后设置 PHOSPHOR_SDK 指向解压后的 SDK 或共享源码根目录。使用 MCP 时需为共享 Python 安装 mcp 1.x。普通命令只用 Python 标准库。

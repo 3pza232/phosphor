@@ -29,6 +29,7 @@ def contents(work):
             "LICENSE",
             "tools/project_sdk.py",
             "tools/project_scenario.py",
+            "tools/project_mcp.py",
             "tools/product_paths.py",
             "build/phosphor-cli.exe",
             "build/phosphor_player.exe",

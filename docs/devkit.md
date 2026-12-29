@@ -41,13 +41,13 @@ python dev/phos.py pack
 - `preview` 从第一帧起依次按下和松开各键，每键占两帧，返回状态 JSON 和末帧截图路径。预览、独立试玩与打包各用 `.phosphor/` 下的独立输出目录。该目录可在退出运行器后清理。旧项目可直接从 SDK 根运行 `python tools/project_sdk.py --project <项目目录> check` 等命令。建议在旧项目的 Git 忽略规则中加入 `/.phosphor/`。
 - 普通命令只需 Python 标准库。启用 MCP 时，在共享 Python 环境一次性安装 `python -m pip install "mcp>=1.27,<2"`。在 Editor 的「开发记录」点击「复制 MCP 配置」，按客户端要求添加 stdio 服务，或让客户端在项目根目录运行 `python dev/phos.py mcp`。如有多个 Python 环境，将配置中的 `python` 改为安装了 MCP 的解释器绝对路径。每个进程绑定一个项目，换项目时切换配置并重启服务。
 
-| MCP 工具 | 结果 |
-|---|---|
-| `check_cart` | 校验错误与警告 |
-| `api_reference` | 按关键词查找 Lua 接口注解 |
-| `preview_cart` | 按帧数、按键和语言离线运行，返回状态和 PNG |
-| `test_cart` | 在同一局中推进多个步骤，返回每步状态、断言差异和按步骤排列的截图 |
-| `pack_cart` | 在项目输出目录生成独立的 `.phos` |
+| MCP 工具 | 参数 | 结果 |
+|---|---|---|
+| `check_cart` | 无 | 校验错误与警告 |
+| `api_reference` | query | 按关键词查找 Lua 接口注解 |
+| `preview_cart` | frames, keys, lang, image | 按帧数、按键和语言离线运行，返回状态和 PNG。仅查状态传 `image=false`，跳过 PNG 编码与传输 |
+| `test_cart` | steps, seed, lang, brief | 省略 steps 复用 dev/test.json。brief=true 返回摘要，默认返回每步状态、差异和截图 |
+| `pack_cart` | 无 | 在项目输出目录生成独立的 `.phos` |
 
 源码修改与 Git 提交由 Agent 的常规开发工具负责。MCP 不提供任意命令执行或项目删除接口。可在源码仓库根运行 `python tools/project_smoke.py --mcp` 验证真实 stdio 会话。
 
@@ -60,6 +60,8 @@ python dev/phos.py pack
 Editor「复制 MCP 配置」优先采用上述环境变量，未指定时使用编辑器所在仓库。它直接引用 SDK 脚本的绝对路径。该路径失效时，项目启动器不会运行，需要在 Editor 中重新复制并更新客户端配置。Editor 自己的 F5、F6 和导出仍使用编辑器随附的运行时。SDK 版本与卡带清单中的最低 `phos_api` 世代分别管理。
 
 ### 分段试玩与自动验收
+
+日常回归优先使用 `python dev/phos.py test --brief`，安装版使用 `phosphor-cli project test --brief`。MCP 调用 `test_cart` 只传 `{"brief":true}` 即可执行项目计划。摘要包含通过与否、检查数、失败总数、帧数、种子、完整报告路径和前五处错误（步号从 1 开始）。长值仅作提示。摘要不随响应传输图片，完整报告和计划要求的截图仍保留在本地。需要逐步状态和图片时省略 `brief`。CLI 断言失败仍返回退出码 2。
 
 新项目自带 `dev/test.json`。旧项目可以自行添加计划。运行 `python dev/phos.py test --plan dev/test.json --seed 7`，或直接把步骤数组作为 MCP `test_cart` 的 `steps` 参数。下面的计划适用于默认模板。
 
