@@ -11,7 +11,7 @@
 | Shell · `phosphor-shell.exe` | 机壳、卡带架、输入设备、玩家存档、系统菜单和调试台 | 装配共享引擎模块，保留发行包的建卡、检查和打包命令。运行不依赖 Editor |
 | Engine · `phos::engine` | 卡带加载、Lua API、模拟、绘制和资源生命周期 | 由宿主注入服务。独立 Player、Web、Android 可直接使用 `Runtime`，无需链接 Shell |
 | 卡带 · 项目目录或 `.phos` | 清单、脚本、资源、规则和观察状态 | 以 `phos_api` 声明最低能力。只通过 Lua 接口使用宿主能力，游戏运行不依赖 Git、Python 或项目路径 |
-| Editor · `phosphor-editor.exe` | 项目库、文件树、媒体预览、地图编辑与导出 | 按需调用共享 CLI 和 Player。观察已运行的 Shell 只是可选功能，不参与游戏主循环 |
+| Editor · `phosphor-editor.exe` | 项目库、只读跟随、文件树、媒体预览、地图编辑与导出 | 按需调用共享 CLI 和 Player。观察已运行的 Shell 只是可选功能，不参与游戏主循环 |
 
 `phos_commands` 承载 Shell 和 `phosphor-cli` 共用的卡带命令。`phosphor-sdk` 构建目标组合 CLI、Player 和内容同步，不依赖 Shell。Python SDK 与每项目一个的 stdio MCP 服务复用这些命令，见[项目说明](../devkit.md#独立项目与-mcp)。项目只跟踪轻量启动器，SDK 路径、运行结果和 Editor 项目列表均属于本机状态。
 
@@ -21,6 +21,8 @@
 
 桌面程序和[独立卡带运行库](embedding.md)共用 `phos::engine`。`engine/Runtime` 是供外部程序选择的单卡宿主。
 桌面 `app/` 与独立 Runtime 共用 [cart_frame](../../src/engine/cart_frame.hpp)。每个游戏逻辑步先收取网络事件、同步场景音频暂停、推进时钟并清空各层，再更新世界和栈顶场景，最后绘制世界与场景。任一层冻结世界时仍更新栈顶场景。出错后宿主立即结束该卡带会话。分隔线和提示使用同一绘制函数，字符视图与独立顶层各自传入内容区原点。
+
+Editor 的[跟随扫描](../../tools/editor_follow.py)只在后台线程持有当前项目的脚本基线。主线程只接收有上限的事件批次，检查项目和跟随会话身份后才更新[时间线](../../tools/editor_timeline.py)。固定视图只影响自动导航。只读回看直接加载已有记录，不走手动试玩或导出路径。详见[跟随 Agent](../devkit.md#跟随-agent)。
 
 Shell 管理机壳、全局帧号、装卡闪烁和分段计时。Runtime 管理单局帧号与离屏图像。装卡时 Shell 可以跳过个别绘制帧，因此游戏规则必须在 update 内推进。[双宿主对照](../../tools/host_parity_smoke.py) 在接管时钟后重载卡带，逐段检查输入、随机数、存档、暂停与场景恢复。
 `player/` 是直接使用 `engine/Runtime` 的第二个桌面入口。窗口、路径与 OpenGL 后端由两个桌面入口共享 `phos_desktop`，单卡入口不链接机壳、控制通道或主机调试台。

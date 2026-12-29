@@ -241,11 +241,17 @@ def git_states(projects):
         # 从仓库根查询，porcelain v1 -z 的名称始终相对仓库根。只请求待刷新的项目。
         paths = [project.relative_to(root).as_posix() for project in changes]
         try:
-            raw = git(root, "status", "--porcelain=v1", "--no-renames", "-z", "-uall", "--", *paths)
+            ignored = set()
+            raw = git(root, "status", "--porcelain=v1", "--no-renames", "--ignored=matching",
+                      "-z", "-uall", "--", *paths)
             for row in raw.split(b"\0"):
                 if not row:
                     continue
                 path = root / row[3:].decode("utf8")
+                if row.startswith(b"!! "):
+                    # Git 可能只给出被忽略的上级目录，不能把整个项目标成干净。
+                    ignored.add(path)
+                    continue
                 # 一个文件可以同时属于父项目和内嵌卡带。按路径组件匹配，避免同名前缀串项目。
                 for parent in path.parents:
                     if parent in changes:
@@ -258,6 +264,8 @@ def git_states(projects):
             continue
         for project, files_changed in changes.items():
             label = f"Git   {len(files_changed)} 项变更" if files_changed else "Git   干净"
+            if not files_changed and not ignored.isdisjoint((project, *project.parents)):
+                label = "Git   已忽略"
             states[project] = (label, files_changed)
     return states
 

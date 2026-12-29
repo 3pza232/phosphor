@@ -1,0 +1,107 @@
+"""单次跟随会话的时间线。只保留差异文本与 SDK 记录引用，不缓存图片或窗口。"""
+
+from time import strftime
+import tkinter as tk
+from tkinter import font
+
+from editor_follow import HISTORY_LIMIT, TEXT_BUDGET, ScriptChange
+from editor_ui import Action, DIM, EDGE, INK, MINT, PANEL, SURFACE, UI, ScrollRows, fit_tail, label
+
+
+class Timeline(ScrollRows):
+    def __init__(self, parent, header, browse, toggle):
+        self.panel = tk.Frame(parent, bg=PANEL)
+        bar = tk.Frame(self.panel, bg=PANEL)
+        bar.pack(fill="x", padx=15, pady=(15, 9))
+        label(bar, "本次跟随", size=15, bold=True, fg=INK).pack(side="left")
+        self.indicator = label(bar, size=12)
+        self.indicator.pack(side="right")
+        super().__init__(self.panel, browse)
+        self.pitch = 54
+        self.configure(height=4 * self.pitch)
+        self.pack(fill="x")
+        tk.Frame(self.panel, bg=EDGE, height=1).pack(fill="x")
+        self.button = Action(header, "固定视图", toggle, 132, bg=PANEL, height=34)
+        self.face = font.Font(self, family=UI, size=-13)
+        self.pinned = False
+        self.unread = 0
+        self.bind("<Double-1>", self.click)
+
+    def start(self, before):
+        self.panel.pack(fill="x", before=before)
+        self.button.pack(side="left")
+        self.set_pin(False)
+
+    def clear(self):
+        self.button.pack_forget()
+        self.panel.pack_forget()
+        self.populate([], reset=True)
+        self.pinned = False
+        self.unread = 0
+
+    def set_pin(self, pinned):
+        self.pinned = pinned
+        if not pinned:
+            self.unread = 0
+            if self.rows:
+                self.selection_set(0)
+        self.indicator.configure(text="固定视图" if pinned else "自动切换", fg=DIM if pinned else MINT)
+        self.button.primary = pinned
+        suffix = f"  +{self.unread}" if self.unread else ""
+        self.button.rename("回到最新" + suffix if pinned else "固定视图", "")
+
+    def push(self, events):
+        stamp = strftime("%H:%M:%S")
+        batch = [(stamp, event) for event in events]
+        rows = []
+        remaining = TEXT_BUDGET
+        for row in (batch + self.rows)[:HISTORY_LIMIT]:
+            if isinstance(row[1], ScriptChange):
+                remaining -= len(row[1].text.encode("utf8"))
+                if remaining < 0:
+                    break
+            rows.append(row)
+        selected = 0
+        if self.pinned:
+            self.unread += len(batch)
+            selected = self.selected + len(batch) if self.selected >= 0 else -1
+            if self.top:
+                self.top += len(batch)
+            self.set_pin(True)
+        self.populate(rows, selected if selected < len(rows) else -1, reset=not self.pinned)
+
+    def click(self, event):
+        self.focus_set()
+        self.pick(self.top + event.y // self.pitch)
+
+    def paint(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w < 40:
+            return
+        if not self.rows:
+            self.create_text(16, 25, anchor="w", text="等待脚本变更或 SDK 活动", fill=DIM, font=self.face)
+            return
+        for i in range(self.top, min(len(self.rows), self.top + self.count)):
+            stamp, event = self.rows[i]
+            y = (i - self.top) * self.pitch
+            if isinstance(event, ScriptChange):
+                name, title, color = "脚本变更", event.path.as_posix(), "#9bc3ff"
+            else:
+                name = {"play": "实时试玩", "scenario": "分步验收", "preview": "游戏预览"}[event.kind]
+                title, color = event.description, MINT
+            if i == self.selected or i == self.hover:
+                self.create_rectangle(0, y, w, y + self.pitch, fill="#233945" if i == self.selected else SURFACE, width=0)
+            if i:
+                self.create_line(19, y, 19, y + 12, fill="#435567")
+            if i + 1 < len(self.rows):
+                self.create_line(19, y + 20, 19, y + self.pitch, fill="#435567")
+            self.create_oval(16, y + 13, 22, y + 19, fill=color, width=0)
+            self.create_text(34, y + 16, anchor="w", text=name, fill=color, font=(UI, -12))
+            self.create_text(w - 16, y + 16, anchor="e", text=stamp, fill=DIM, font=("Consolas", -12))
+            title = fit_tail(self.face, " ".join(title.split()), w - 48)
+            self.create_text(34, y + 36, anchor="w", text=title, fill=INK, font=self.face)
+        if len(self.rows) > self.count:
+            y = self.winfo_height() * self.top / len(self.rows)
+            h = self.winfo_height() * self.count / len(self.rows)
+            self.create_rectangle(w - 4, y, w, y + h, fill="#485669", width=0)

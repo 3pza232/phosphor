@@ -117,6 +117,20 @@ def label(parent, text="", *, size=13, fg=SOFT, bg=PANEL, bold=False, face=UI, *
     )
 
 
+def fit_tail(face, text, width):
+    """按实际字体宽度保留路径末尾，兼容中文和高 DPI。"""
+    if face.measure(text) <= width:
+        return text
+    low, high = 0, len(text)
+    while low + 1 < high:
+        middle = (low + high) // 2
+        if face.measure("…" + text[-middle:]) <= width:
+            low = middle
+        else:
+            high = middle
+    return "…" + text[len(text) - low:]
+
+
 class Action(tk.Canvas):
     def __init__(self, parent, title, command, width, symbol="", primary=False, bg=BG, height=38):
         super().__init__(
@@ -157,12 +171,12 @@ class Action(tk.Canvas):
         self.delete("all")
         w, h = int(self["width"]), int(self["height"])
         fill = (
-            ("#a2ead4" if self.hover else SIGNAL)
+            ("#9de5d1" if self.hover else SIGNAL)
             if self.primary
-            else ("#394759" if self.hover else "#273443")
+            else ("#303e4f" if self.hover else "#222d39")
         )
         fg = VOID if self.primary else INK
-        edge = MINT if self.focus_get() == self else fill if self.primary else "#435061"
+        edge = MINT if self.focus_get() == self else fill if self.primary else "#354353"
         self.create_rectangle(1, 1, w - 1, h - 1, fill=fill, outline=edge)
         if self.symbol:
             self.create_text(21, h / 2, text=self.symbol, fill=fg, font=("Segoe MDL2 Assets", -15))
@@ -171,7 +185,7 @@ class Action(tk.Canvas):
         )
 
 
-class Rows(tk.Canvas):
+class ScrollRows(tk.Canvas):
     """文件动态列表只绘制可见行。"""
 
     def __init__(self, parent, callback):
@@ -233,6 +247,11 @@ class Rows(tk.Canvas):
         return (self.selected,) if 0 <= self.selected < len(self.rows) else ()
 
     def paint(self):
+        raise NotImplementedError
+
+
+class Rows(ScrollRows):
+    def paint(self):
         self.delete("all")
         w, h = self.winfo_width(), self.winfo_height()
         if w < 20:
@@ -287,7 +306,7 @@ class Rows(tk.Canvas):
 class Tabs(ttk.Notebook):
     """自绘导航与原生页面共用选择状态。"""
 
-    def __init__(self, parent, symbols):
+    def __init__(self, parent, symbols, on_browse):
         self.nav = tk.Frame(parent, bg=BG)
         self.nav.pack(fill="x", pady=(0, 12))
         self.observation = tk.Frame(self.nav, bg=BG)
@@ -297,6 +316,7 @@ class Tabs(ttk.Notebook):
         self.symbols = symbols
         self.buttons = []
         super().__init__(parent)
+        self.on_browse = on_browse
         self.bind("<<NotebookTabChanged>>", lambda _: self.update_nav())
 
     def add(self, child, text, *, tool=False):
@@ -312,11 +332,16 @@ class Tabs(ttk.Notebook):
         caption = label(tab, text, fg=DIM, bg=BG, size=13 if tool else 14, bold=not tool)
         caption.pack(side="left", padx=(0, 3))
         self.buttons.append((icon, caption, marker))
+
+        def browse(event):
+            self.on_browse()
+            self.select(idx)
+
         for widget in (tab, icon, caption, marker):
-            widget.bind("<Button-1>", lambda e: self.select(idx))
+            widget.bind("<Button-1>", browse)
             widget.bind("<Enter>", lambda e: self.update_nav(idx))
             widget.bind("<Leave>", lambda e: self.update_nav())
-        tab.bind("<Return>", lambda e: self.select(idx))
+        tab.bind("<Return>", browse)
         tab.bind("<FocusIn>", lambda e: self.update_nav(idx))
         tab.bind("<FocusOut>", lambda e: self.update_nav())
         self.update_nav()

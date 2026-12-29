@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 
 from editor import Editor, BUILD, ROOT, OUT
+from editor_follow import HISTORY_LIMIT, TEXT_BUDGET, ScriptChange
 from project_sdk import Project, player_token
 from editor_watch import Watch, catalog, files, git
 
@@ -61,6 +62,40 @@ def check_follow(view, project, scan):
     assert view.tabs.index("current") == 1
     assert "+-- follow this change" in view.code.get("1.0", "end")
     assert view.code.tag_ranges("+") and view.code["state"] == "disabled"
+    # 同一轮里有两份脚本和多次预览。SDK 结果优先，手动回看期间继续接收。
+    new_file = project / "helper.lua"
+    new_file.write_text("return 123", encoding="utf8")
+    with path.open("a", encoding="utf8") as script:
+        script.write("\n-- simultaneous edit\n")
+    sdk.preview(4, ["a"])
+    sdk.preview(5, ["right"])
+    scan()
+    scan()
+    timeline = view.timeline
+    assert len(timeline.rows) == 5 and "right" in view.origin.get()
+    assert {e.path.name for _, e in timeline.rows[2:4]} == {"helper.lua", "main.lua"}
+    assert "123" in next(e.text for _, e in timeline.rows[2:4] if e.path.name == "helper.lua")
+    timeline.pick(4)
+    saved = view.code.get("1.0", "end")
+    assert timeline.pinned and "+-- follow this change" in saved
+    new_file.unlink()
+    scan()
+    scan()
+    assert "删除" in timeline.rows[0][1].text and timeline.unread == 1
+    assert timeline.selected == 5 and view.code.get("1.0", "end") == saved
+    sdk.preview(6, ["a"])
+    scan()
+    assert timeline.unread == 2 and view.tabs.index("current") == 1
+    view.toggle_pin()
+    assert not timeline.pinned and timeline.unread == 0 and view.tabs.index("current") == 0
+    assert "6 帧" in view.origin.get()
+    # 手动点导航后，不能被新事件强制切页。
+    view.tabs.buttons[1][1].event_generate("<Button-1>", x=3, y=3)
+    sdk.preview(7, ["right"])
+    scan()
+    assert timeline.pinned and view.tabs.index("current") == 1
+    view.toggle_pin()
+    assert "7 帧" in view.origin.get()
     before = files(project)
     with patch("editor.preview", side_effect=AssertionError("跟随不得启动游戏")):
         sdk.preview(12, ["right"])
@@ -111,8 +146,18 @@ def check_follow(view, project, scan):
     assert view.tabs.index("current") == 1
     view.toggle_follow()
     scan()
+    assert not timeline.rows
+    timeline.push([ScriptChange(path, "x", 1)] * (HISTORY_LIMIT + 5))
+    assert len(timeline.rows) == HISTORY_LIMIT
+    timeline.push([ScriptChange(path, "界" * 32000, 1)] * HISTORY_LIMIT)
+    assert sum(len(e.text.encode("utf8")) for _, e in timeline.rows) <= TEXT_BUDGET
     view.home()
-    assert view.follow is None
+    assert view.follow is None and not timeline.rows and not timeline.panel.winfo_manager()
+    view.listing.selection_set(str(project))
+    view.open_selected(follow=True)
+    scan()
+    assert view.follow and view.project == project and not timeline.rows
+    view.home()
 
 
 def observe(carts, examples, base, project):
@@ -339,6 +384,8 @@ def check_git_batch(project, carts):
             cache.clear()
             assert catalog(projects[1:], cache)[1][projects[2]] == states[projects[2]]
             assert call.call_count == 4 and project not in cache
+        (Path(tmp) / ".gitignore").write_text("/demo/\n", encoding="utf8")
+        assert catalog([projects[1]])[1][projects[1]] == ("Git   已忽略", {})
 
 
 def run():

@@ -13,7 +13,7 @@ import time
 import wave
 import sys
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
@@ -23,6 +23,7 @@ from editor_export import BUILD, ROOT, ExportPanel
 from editor_map import MapEditor
 from editor_media import Media
 from editor_trace import TraceView
+from editor_timeline import Timeline
 from editor_art import SIGNAL
 from editor_follow import ARTIFACT, Follow, ScriptChange
 from editor_ui import (
@@ -39,6 +40,7 @@ from editor_ui import (
     AssetView,
     Rows,
     Tabs,
+    fit_tail,
     label,
     plot_timings,
     theme,
@@ -180,7 +182,8 @@ class Editor:
         self.left = left = tk.Frame(self.detail, bg=PANEL, width=256)
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
-        title = tk.Frame(left, bg=PANEL)
+        self.tree_title = title = tk.Frame(left, bg=PANEL)
+        self.timeline = Timeline(left, header, self.browse_event, self.toggle_pin)
         title.pack(fill="x", padx=15, pady=15)
         label(title, "项目文件", size=15, bold=True, fg=INK).pack(side="left")
         label(title, "打开目录 ↗", fg=MINT, cursor="hand2").pack(side="right")
@@ -211,7 +214,7 @@ class Editor:
             anchor="w"
         )
         label(bar, textvariable=self.subtitle, fg=DIM, size=12, bg=BG).pack(anchor="w", pady=(3, 0))
-        self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9\ue8b7\ue91b\ue707\ue9f9")
+        self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9\ue8b7\ue91b\ue707\ue9f9", self.pin_view)
         self.tabs.pack(fill="both", expand=True)
         stage = tk.Frame(self.tabs, bg=EDGE, padx=1, pady=1)
         code = tk.Frame(self.tabs, bg=PANEL)
@@ -286,6 +289,9 @@ class Editor:
             )
             self.code.configure(**{key + "scrollcommand": scroll.set})
         self.code.pack(fill="both", expand=True)
+        for widget in (self.code, self.trace.rows, self.trace.layer, self.trace.text, self.activity):
+            for gesture in ("<ButtonPress-1>", "<KeyPress>", "<MouseWheel>"):
+                widget.bind(gesture, self.pin_view, add="+")
         self.perf_ui(perf)
         self.home()
         if initial:
@@ -366,6 +372,9 @@ class Editor:
         self.listing.bind("<Double-1>", self.open_row)
         self.listing.bind("<Return>", lambda _: self.open_selected())
         self.listing.bind("<Button-3>", self.context)
+        self.path_face = font.Font(self.root, family=UI, size=-14)
+        self.listing.bind("<Configure>", lambda _: self.root.after_idle(self.fit_paths))
+        self.listing.bind("<ButtonRelease-1>", lambda _: self.root.after_idle(self.fit_paths))
         self.empty = tk.Frame(home, bg=PANEL)
         center = tk.Frame(self.empty, bg=PANEL)
         center.place(relx=0.5, rely=0.47, anchor="center")
@@ -382,16 +391,24 @@ class Editor:
         )
         self.home_scroll = ttk.Scrollbar(home, command=self.listing.yview)
         self.listing.configure(yscrollcommand=self.home_scroll.set)
-        label(home, "双击进入项目    ·    右键打开目录、移除或删除项目", bg=BG, fg=DIM).pack(
-            side="bottom", anchor="w", pady=(16, 0)
-        )
+        self.home_actions = bottom = tk.Frame(home, bg=BG)
+        Action(bottom, "进入并跟随", lambda: self.open_selected(follow=True), 138, "\ue7f4", True).pack(side="right")
+        Action(bottom, "进入项目", self.open_selected, 110, "\ue72a").pack(side="right", padx=8)
+        label(bottom, "右键管理项目    ·    双击直接进入", bg=BG, fg=DIM).pack(side="left")
+
+    def fit_paths(self):
+        width = self.listing.column("path", "width") - 24
+        for row in self.listing.get_children():
+            self.listing.set(row, "path", "  " + fit_tail(self.path_face, row, width))
 
     def refresh_home(self):
         self.count.configure(text=f"项目总览    {len(self.paths)}")
         if self.paths:
             self.home_title.pack(fill="x", pady=(0, 22))
+            self.home_actions.pack(side="bottom", fill="x", pady=(16, 0))
         else:
             self.home_title.pack_forget()
+            self.home_actions.pack_forget()
         if not self.paths:
             self.listing.pack_forget()
             self.home_scroll.pack_forget()
@@ -403,10 +420,11 @@ class Editor:
         for row in self.listing.get_children():
             if Path(row) not in self.paths:
                 self.listing.delete(row)
+        latest = {}
+        for (project, _), (stamp, _) in (self.watch.stable or {}).items():
+            latest[project] = max(stamp, latest.get(project, 0))
         for idx, path in enumerate(self.paths):
-            updated = max(
-                (m for (p, _), (m, _) in (self.watch.stable or {}).items() if p == path), default=0
-            )
+            updated = latest.get(path, 0)
             date = datetime.fromtimestamp(updated / 1e9).strftime("%m-%d  %H:%M") if updated else "—"
             state = self.states.get(path, ("读取中", {}))[0]
             values = ("  " + path.name, "  " + str(path), "  " + state, date)
@@ -416,6 +434,10 @@ class Editor:
                 self.listing.move(str(path), "", idx)
             else:
                 self.listing.insert("", idx, iid=str(path), values=values, tags=tags)
+
+        self.fit_paths()
+        if not self.listing.selection():
+            self.listing.selection_set(str(self.paths[0]))
 
     def context(self, event):
         row = self.listing.identify_row(event.y)
@@ -474,9 +496,11 @@ class Editor:
             self.enter(Path(row))
             return "break"
 
-    def open_selected(self):
+    def open_selected(self, *, follow=False):
         if self.listing.selection():
             self.enter(Path(self.listing.selection()[0]))
+            if follow and self.project:
+                self.toggle_follow()
 
     def import_project(self, example=False):
         folder = filedialog.askdirectory(
@@ -519,6 +543,9 @@ class Editor:
         self.trace.close()
         self.editor.reset()
         self.editor.project = self.project = None
+        self.image = self.photo = None
+        self.screen.delete("all")
+        self.text("")
         self.detail.pack_forget()
         self.back.pack_forget()
         self.follow_btn.pack_forget()
@@ -691,13 +718,17 @@ class Editor:
         def done(result):
             if paths != self.paths or self.paused:
                 return
-            data, event = result
+            data, events = result
             if data is not None:
                 self.next_catalog = time.monotonic() + INTERVAL / 1000
                 self.receive(data)
             if follow and follow is self.follow and follow.project == self.project:
-                if event and self.can_follow():
-                    self.follow_event(event)
+                if events:
+                    if not self.can_follow():
+                        self.pin_view()
+                    self.timeline.push(events)
+                    if not self.timeline.pinned:
+                        self.follow_event(events[0])
                 elif self.player_target:
                     self.draw()
 
@@ -722,14 +753,19 @@ class Editor:
         self.events = (
             [(now(), event) for event in reversed(new) if event.project in self.paths] + self.events
         )[:200]
-        changed = first or new or previous != states or operations != getattr(self, "operations", {})
+        old_operations = getattr(self, "operations", {})
         self.operations = operations
-        if changed:
+        if first or new or previous != states:
             self.update_history()
-            if self.project:
-                self.update_detail()
-            else:
+            if not self.project:
                 self.refresh_home()
+        project = self.project
+        if project:
+            # SDK 日志更新不需要重建文件树和资源统计。其他项目变化也不打断当前浏览。
+            if first or previous.get(project) != states.get(project) or any(e.project == project for e in new):
+                self.update_detail()
+            elif operations.get(project) != old_operations.get(project):
+                self.update_activity(states.get(project, ("", {}))[1])
         self.live.set("●   观察中     " + now())
         if self.mirroring:
             self.draw()
@@ -788,6 +824,9 @@ class Editor:
                     self.tree.delete(key)
 
         prune("")
+        self.update_activity(changes)
+
+    def update_activity(self, changes):
         self.activity.delete(*self.activity.get_children())
         self.artifacts = {}
         for stamp, op, desc, *extra in getattr(self, "operations", {}).get(self.project, []):
@@ -807,6 +846,7 @@ class Editor:
     def show_artifact(self, row):
         if not self.project or row not in self.artifacts:
             return
+        self.pin_view()
         folder, stamp, desc, op = self.artifacts[row]
         self.detach_player()
         self.open_record(folder, stamp, desc, op, automatic=False)
@@ -845,6 +885,7 @@ class Editor:
         project = self.project
         if not project and not creating:
             return
+        self.pin_view()
         if INSTALLED and not creating:
             from installed_tools import versions
             try:
@@ -960,11 +1001,33 @@ class Editor:
             self.mirror.close()
             self.draw()
 
+    def pin_view(self, event=None):
+        if self.follow and not self.timeline.pinned:
+            self.trace.stop_replay()
+            self.timeline.set_pin(True)
+            self.status.set("视图已固定    ·    新活动仍会出现在左侧")
+
+    def toggle_pin(self):
+        if not self.timeline.pinned:
+            self.pin_view()
+        elif not self.can_follow():
+            self.status.set("请先完成当前操作并保存地图")
+        else:
+            self.timeline.set_pin(False)
+            if self.timeline.rows:
+                self.follow_event(self.timeline.rows[0][1])
+            else:
+                self.status.set("已恢复自动跟随")
+
+    def browse_event(self, index):
+        self.pin_view()
+        self.follow_event(self.timeline.rows[index][1], automatic=False)
+
     def stop_follow(self):
         self.follow = None
+        self.timeline.clear()
         self.trace.stop_replay()
         self.detach_player()
-        self.follow_btn.primary = False
         self.follow_btn.rename("跟随 Agent", "\ue7f4")
 
     def toggle_follow(self):
@@ -977,8 +1040,8 @@ class Editor:
             if self.mirroring:
                 self.toggle_mirror()
             self.follow = Follow(self.project)
-            self.follow_btn.primary = True
-            self.follow_btn.rename("停止跟随", "\ue71a")
+            self.timeline.start(self.tree_title)
+            self.follow_btn.rename("停止跟随", "\ue711")
             self.status.set("只读跟随当前项目    ·    等待 Lua 修改或 SDK 试玩")
         self.schedule(1)
         self.draw()
@@ -989,7 +1052,7 @@ class Editor:
             or (self.export_dialog and self.export_dialog.root.winfo_exists())
         )
 
-    def follow_event(self, event):
+    def follow_event(self, event, *, automatic=True):
         self.trace.stop_replay()
         self.detach_player()
         if isinstance(event, ScriptChange):
@@ -1005,7 +1068,7 @@ class Editor:
             self.tabs.select(1)
             if self.tree.exists(event.path.as_posix()):
                 self.tree.see(event.path.as_posix())
-            self.status.set(f"工作区变更    ·    {event.count} 个脚本    ·    显示最近一项")
+            self.status.set(f"工作区变更    ·    同批 {event.count} 个脚本    ·    {event.path.as_posix()}")
         elif event.kind == "play":
             self.player_target = event.target
             self.tabs.select(0)
@@ -1013,7 +1076,7 @@ class Editor:
             self.status.set("SDK 试玩    ·    只读旁观，不转发输入")
         else:
             self.open_record(event.target, event.stamp, event.description,
-                             "SDK   " + event.kind, automatic=True)
+                             "SDK   " + event.kind, automatic=automatic)
 
     def toggle_mirror(self):
         if self.follow:
@@ -1031,6 +1094,7 @@ class Editor:
     def capture(self):
         if self.mirroring:
             self.toggle_mirror()
+        self.detach_player()
         use_git = self.source.get() == "Git 已提交"
 
         def ready(project, result):
@@ -1067,6 +1131,7 @@ class Editor:
         selection = self.tree.selection()
         if not selection or not self.project:
             return
+        self.pin_view()
         name = Path(selection[0])
         path = self.project / name
         if path.resolve() != path or not path.is_file():

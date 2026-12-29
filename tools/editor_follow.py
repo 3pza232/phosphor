@@ -11,6 +11,8 @@ from editor_watch import Watch, files, sdk_events, shared_read, signature
 ARTIFACT = re.compile(r"[0-9]{8}-[0-9]{6}-[a-z0-9_]{8}")
 PLAYER = re.compile(r"player:[0-9]{1,10}:[0-9]{1,20}")
 MAX_SOURCE = 128 * 1024
+HISTORY_LIMIT = 24
+TEXT_BUDGET = 512 * 1024
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,7 @@ class Follow:
         self.watch = Watch()
         self.sources = {}
         self.recent = None
+        self.pending = []
 
     def scan(self, catalog=None):
         if catalog is None:
@@ -86,26 +89,30 @@ class Follow:
             events = operations.get(self.project)
         if Path("manifest.lua") not in listing:
             return None
-        latest = None
+        records = []
         if events is not None:
-            # 开启或切换项目时只建基线，日志暂时不可读时不重播旧记录。
+            # 日志倒序，找到上次的游标为止。日志短暂消失时不能重播旧的试玩。
             if self.recent is not None:
                 for row in events:
                     if row in self.recent:
                         break
-                    latest = activity(row)
-                    if latest:
-                        break
-            self.recent = set(events)
+                    event = activity(row)
+                    if event:
+                        records.append(event)
+            if events or self.recent is None:
+                self.recent = set(events)
 
         current = {(self.project, k): v for k, v in listing.items()}
         initial = self.watch.stable is None
-        if latest:
-            # 同一轮的验收结果优先，下一轮不能再跳回验收前的修改。
-            self.watch = Watch()
         changes = self.watch.poll(current)
-        if not initial and not changes and not latest:
+        # 同一轮刚写完脚本又做了验收，最多等一次稳定性复查。
+        if records and not self.pending and not changes and self.watch.stable != current:
+            self.pending = records[:HISTORY_LIMIT]
             return None
+        records.extend(self.pending)
+        self.pending = []
+        if not initial and not changes:
+            return records[:HISTORY_LIMIT]
         previous = self.sources
         self.sources = {}
         budget = 2 * 1024 * 1024
@@ -119,13 +126,18 @@ class Follow:
                 if text is not None:
                     self.sources[key] = stamp, text
             budget -= stamp[1]
-        if latest:
-            return latest
-        for change in reversed(changes):
+        # 最新在前，SDK 结果排在同轮脚本前。批量导入也只为可回看的部分制作差异。
+        remaining = TEXT_BUDGET
+        for change in reversed(changes[-HISTORY_LIMIT:]):
+            if len(records) >= HISTORY_LIMIT:
+                break
             key = change.project, change.name
             old = "" if change.action == "新增" else previous.get(key, (None, None))[1]
             new = "" if change.action == "删除" else self.sources.get(key, (None, None))[1]
             text = difference(change, old, new)
             if text:
-                return ScriptChange(change.name, text, len(changes))
-        return None
+                remaining -= len(text.encode("utf8"))
+                if remaining < 0:
+                    break
+                records.append(ScriptChange(change.name, text, len(changes)))
+        return records[:HISTORY_LIMIT]
