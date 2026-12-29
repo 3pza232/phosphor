@@ -305,6 +305,7 @@ def main():
         + (("repair", "config", "export", "migrate") if INSTALLED else ())
     )
     parser.add_argument("--id")
+    parser.add_argument("--query", help="info 按函数、类型成员或关键词查 Lua 接口")
     parser.add_argument("--plan", type=Path, default=Path("dev/test.json"), help="项目内的 JSON 验收计划")
     parser.add_argument("--brief", action="store_true", help="test 只输出摘要和前五处错误，完整报告仍保存在项目内")
     parser.add_argument("--seed", type=int)
@@ -315,6 +316,8 @@ def main():
         from installed_tools import add_arguments, handle
         add_arguments(parser)
     args = parser.parse_args()
+    if args.query is not None and (args.action != "info" or not args.query.strip()):
+        parser.error("--query 只用于 info，查询内容不能为空")
     if args.brief and args.action != "test":
         parser.error("--brief 仅用于 test")
     if INSTALLED and handle(args):
@@ -332,7 +335,9 @@ def main():
     if args.action == "play":
         raise SystemExit(project.play().wait())
     if args.action == "info":
-        print(project.api)
+        from project_api import reference
+
+        print(project.api if args.query is None else reference(project.api, args.query))
         return
     if args.action == "test":
         steps = read_plan(project.root, args.plan)

@@ -78,13 +78,14 @@ def run_unit() -> int:
 #: 无头门禁：(key, 说明, 跑法)
 HEADLESS_GATES = [
     ("includes", "依赖铁律：include 方向（对照 docs/engine/architecture.md 第一节）", run_includes),
-    ("docs", "文档链接、API 世代与模块依赖表", partial(run_script, "check_docs.py")),
+    ("docs", "文档链接、Lua 参数注解、API 世代与模块依赖表", partial(run_script, "check_docs.py")),
     ("api", "Lua 函数名、子表及已声明表字段（--check-api）", run_api),
     ("unit", "纯逻辑单元测试（C++；颜色/文本/配置/色板/主题；无 GL）", run_unit),
     ("control", "控制通道契约（握手/单步/读屏/注入/热重载/退出）", partial(run_script, "control_test.py")),
     ("shell_demo", "隔离设置、主题切换、插卡和关机", partial(run_script, "agent_shell_demo.py")),
     ("player", "独立游戏导出、异目录启动和存档", partial(run_script, "player_smoke.py")),
-    ("host_parity", "Shell 与 Player 的输入、随机数、逻辑步和存档重载", partial(run_script, "host_parity_smoke.py")),
+    ("host_parity", "Shell 与 Player 的场景、输入、随机数、逻辑步和存档重载", partial(run_script, "host_parity_smoke.py")),
+    ("engine_stress", "固定负载下重复核对引擎状态和画面", partial(run_script, "engine_stress.py")),
     ("package", "发行包内容过滤、校验与替换", partial(run_script, "package_smoke.py")),
     ("project", "独立项目、Git 与无机壳预览", partial(run_script, "project_smoke.py")),
     ("api16", "API 16 场景资源与游戏运行时", partial(run_script, "v16_smoke.py")),

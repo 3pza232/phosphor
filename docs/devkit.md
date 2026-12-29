@@ -28,6 +28,7 @@ cmake --build build --target phosphor-sdk
 python tools/project_sdk.py --project "$HOME" new --id mygame
 Set-Location "$HOME/mygame"
 python dev/phos.py info
+python dev/phos.py info --query gfx.canvas
 python dev/phos.py check
 python dev/phos.py preview --frames 90 --keys right a
 python dev/phos.py test
@@ -39,12 +40,13 @@ python dev/phos.py pack
 - `new` 的 `--project` 指向已有的**父目录**，创建一个未占用的子目录。新项目默认初始化 Git，用 `PHOSPHOR <editor@phosphor.invalid>` 做一次本地模板提交，不设置全局身份或远端。其余命令的 `--project` 指向含 `manifest.lua` 的项目根目录。
 - Agent 从项目内的 `AGENTS.md` 开始。`dev/phos.py` 将命令转给本机 SDK，`info` 显示共享 Lua 注解路径。新建项目自动写入未跟踪的 `dev/sdk.local`。换电脑后可用环境变量 `PHOSPHOR_SDK` 指向新机器上的 SDK 根目录，优先于该文件。项目无需复制播放器、字体或 Python 环境。
 - `preview` 从第一帧起依次按下和松开各键，每键占两帧，返回状态 JSON 和末帧截图路径。预览、独立试玩与打包各用 `.phosphor/` 下的独立输出目录。该目录可在退出运行器后清理。旧项目可直接从 SDK 根运行 `python tools/project_sdk.py --project <项目目录> check` 等命令。建议在旧项目的 Git 忽略规则中加入 `/.phosphor/`。
+- `info` 返回共享注解路径。`info --query gfx` 查看模块成员，`info --query gfx.canvas` 查询构造函数，`info --query Canvas:blit` 查询对象方法。与 MCP 的 `api_reference` 共用当前 SDK 的 `phos.lua`。多个匹配时最多列出 32 个名称，继续按完整名称查询参数与返回值。类型名区分大小写，例如 `Layer` 和 `layer`。
 - 普通命令只需 Python 标准库。启用 MCP 时，在共享 Python 环境一次性安装 `python -m pip install "mcp>=1.27,<2"`。在 Editor 的「开发记录」点击「复制 MCP 配置」，按客户端要求添加 stdio 服务，或让客户端在项目根目录运行 `python dev/phos.py mcp`。如有多个 Python 环境，将配置中的 `python` 改为安装了 MCP 的解释器绝对路径。每个进程绑定一个项目，换项目时切换配置并重启服务。
 
 | MCP 工具 | 参数 | 结果 |
 |---|---|---|
 | `check_cart` | 无 | 校验错误与警告 |
-| `api_reference` | query | 按关键词查找 Lua 接口注解 |
+| `api_reference` | query | 按名称取单条 Lua 注解，按模块、类型或关键词查找相关名称 |
 | `preview_cart` | frames, keys, lang, image | 按帧数、按键和语言离线运行，返回状态和 PNG。仅查状态传 `image=false`，跳过 PNG 编码与传输 |
 | `test_cart` | steps, seed, lang, brief | 省略 steps 复用 dev/test.json。brief=true 返回摘要，默认返回每步状态、差异和截图 |
 | `pack_cart` | 无 | 在项目输出目录生成独立的 `.phos` |

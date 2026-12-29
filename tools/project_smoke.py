@@ -42,6 +42,7 @@ async def client(project, server=None):
         for name, opts in (
             ("check_cart", {}),
             ("api_reference", {"query": "gfx.canvas"}),
+            ("api_reference", {"query": "Canvas:blit"}),
             ("preview_cart", {"frames": 40, "keys": ["right"]}),
             (
                 "test_cart",
@@ -65,7 +66,12 @@ async def client(project, server=None):
                 assert trace["steps"][1]["errors"] == [{"path": "score", "expected": 99, "actual": 1}]
                 assert [part.type for part in result.content] == ["text", "image", "image"]
             elif name == "api_reference":
-                assert "gfx.canvas" in result.content[0].text
+                text = result.content[0].text
+                if opts["query"] == "gfx.canvas":
+                    assert "---@param width integer" in text and "function phos.gfx.canvas(" in text
+                    assert "phos.gfx.png" not in text
+                else:
+                    assert "---@field blit fun(self: phos.Canvas" in text and "---@field sprite" not in text
         # 保留旧的完整协议。摘要只改变回传量，画面、断言与本地报告仍可追查。
         async def brief(name, options):
             response = await session.call_tool(name, options)
@@ -182,6 +188,19 @@ def test(mcp):
             return json.loads(subprocess.check_output([sys.executable, "dev/phos.py", *args], cwd=project))
 
         assert launch("check")["ok"]
+
+        def query(name):
+            return subprocess.check_output(
+                [sys.executable, "dev/phos.py", "info", "--query", name], cwd=project,
+                env=dict(os.environ, PYTHONIOENCODING="utf-8"), encoding="utf8"
+            )
+
+        signature = query("phos.screen.print()")
+        assert "---@param x integer" in signature and "---@param scale" in signature
+        assert signature.count("function ") == 1 and "phos.screen.fill" not in signature
+        assert "phos.gfx.particles" in query("粒子")
+        assert "phos.screen.print" in query("screen").splitlines()
+        assert "没有匹配" in query("phos.unknown_test_method")
         pin = project / "dev/sdk.version"
         pin.write_text("0.0.0", encoding="utf8")
         from project_sdk import Project

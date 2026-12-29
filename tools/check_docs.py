@@ -1,4 +1,4 @@
-"""核对仓库与交付清单中的本地 Markdown 链接。只处理项目使用的行内链接和 ATX 标题。"""
+"""核对本地 Markdown 链接、接口注解、版本与架构依赖表。"""
 
 from __future__ import annotations
 
@@ -73,6 +73,30 @@ def check_links(files: dict[str, Path]) -> list[str]:
     return errors
 
 
+def check_lua_annotations(source: str) -> list[str]:
+    """对照 Lua 存根签名与参数注解。运行时的名称和字段另由 --check-api 验证。"""
+    from project_api import declarations
+
+    errors = []
+    indexed = set()
+    for name, block in declarations(source):
+        if name in indexed:
+            errors.append(f"phos.lua 重复定义 {name}")
+        indexed.add(name)
+        signature = block.splitlines()[-1]
+        if not signature.startswith("function "):
+            continue
+        raw = signature.partition("(")[2].partition(")")[0]
+        args = [arg.strip() for arg in raw.split(",") if arg.strip()]
+        params = re.findall(r"^---@param\s+(\w+)", block, re.MULTILINE)
+        if args != params:
+            errors.append(f"phos.lua {name} 形参 {args} 与注解 {params} 不符")
+    for name in re.findall(r"^function\s+([^\s(]+)", source, re.MULTILINE):
+        if name not in indexed:
+            errors.append(f"phos.lua {name} 未被 SDK 查询收录")
+    return errors
+
+
 def main() -> int:
     from check_includes import DEPS
     from package_release import source_version
@@ -80,6 +104,7 @@ def main() -> int:
     tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
     files = {name: ROOT / name for name in tracked if name and (ROOT / name).is_file()}
     errors = check_links(files)
+    errors.extend(check_lua_annotations(files["package/devkit/phos.lua"].read_text(encoding="utf8")))
     version = source_version()
     filename = f"PHOSPHOR-Setup-{version}-x64.exe"
     if filename not in files["README.md"].read_text(encoding="utf8"):
@@ -106,7 +131,7 @@ def main() -> int:
     for error in errors:
         print("FAIL", error)
     if not errors:
-        print("仓库文档链接、API 世代与模块依赖表一致")
+        print("仓库文档链接、Lua 参数注解、API 世代与模块依赖表一致")
     return int(bool(errors))
 
 

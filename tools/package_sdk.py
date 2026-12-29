@@ -28,6 +28,7 @@ def contents(work):
         for name in (
             "LICENSE",
             "tools/project_sdk.py",
+            "tools/project_api.py",
             "tools/project_scenario.py",
             "tools/project_mcp.py",
             "tools/product_paths.py",
@@ -93,6 +94,8 @@ def verify_install(root, mcp):
     info = Path(run(project, entry, "info"))
     if info != sdk / "build/devkit/phos.lua" or not info.is_file():
         raise ValueError("未读取到解压后的 SDK 注解")
+    if "self: phos.Canvas" not in run(project, entry, "info", "--query", "Canvas:blit"):
+        raise ValueError("便携 SDK 未能查询画布方法")
     versions = root / "共享 SDK"
     versions.mkdir()
     moved = versions / source_version()

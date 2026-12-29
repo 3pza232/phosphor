@@ -387,6 +387,7 @@ function phos.gfx.animator(states, initial) end
 ---@return phos.Light
 function phos.gfx.light(grid, tile, radius) end
 
+---创建有容量上限的粒子池。传入固定种子可复现相同的发射序列。
 ---@param capacity integer
 ---@param seed? integer
 ---@return phos.Particles
@@ -928,17 +929,14 @@ function phos.audio.music_volume(v) end
 ---@return number
 function phos.audio.sfx_volume(v) end
 
----
--- UI 音量（主机事件音：确认/错误/插拔/开机），与游戏音效分开控制。
--- @param v number|nil 0..100；省略时返回当前值
--- @return number 当前 UI 音量
+---单独控制主机事件音量。
+---@param v number|nil 0..1，省略时读取当前值
+---@return number 当前 UI 音量
 function phos.audio.ui_volume(v) end
 
----
--- 临时压低音乐（ducking，例如剧情对白/菜单提示时）。
--- 只影响音乐声部，音效不受影响；切换走 ~6ms 斜坡。
--- @param level number 目标倍率 0..1（0 = 静音，1 = 恢复）
--- @param seconds number 保持秒数（<=0 = 立即取消）
+---临时压低音乐，音效不受影响。
+---@param level number 目标倍率 0..1（0 = 静音，1 = 恢复）
+---@param seconds number 保持秒数（<=0 取消，最多 3600 秒）
 function phos.audio.duck(level, seconds) end
 
 ---@param pause boolean|nil
@@ -975,12 +973,14 @@ function phos.audio.perc(token) end
 ---@param tune table
 function phos.audio.music(tune) end
 
+---停止音乐播放。
 function phos.audio.stop_music() end
 
----
--- 当前音乐状态（一次性查询，agent/UI 不用拼多个调用）。
--- @return table { playing:boolean, section:string, section_index:number, section_count:number, loop:boolean }
+---一次读取当前音乐状态。
+---@return table { playing:boolean, section:string, section_index:number, section_count:number, loop:boolean }
 function phos.audio.music_state() end
+
+---停止全部声音。
 function phos.audio.stop_all() end
 
 ---加载卡带包内音频文件（wav/mp3/flac），返回句柄（0 = 失败）
@@ -1449,7 +1449,10 @@ phos.debug = {}
 function phos.debug.number(name, get, set, opts) end
 
 ---注册一个可实时调的**整数**参数（滑条取整——弹药数 / 弹丸数之类）。
----参数形状与 phos.debug.number 相同；min / max / step 按整数给（如 1 / 20 / 1）
+---@param name string|table 名称或双语标签
+---@param get fun():integer 读当前值
+---@param set fun(value:integer) 写回
+---@param opts table|nil 分组同 phos.debug.number，min / max / step 按整数给
 function phos.debug.integer(name, get, set, opts) end
 
 ---注册一个可实时调的**布尔**参数（复选框）。

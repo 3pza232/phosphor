@@ -3,6 +3,12 @@
 本文件记录面向卡带作者与发行版的**可见变化**；逐条实现细节见提交历史与 `docs/engine/acceptance.md`。
 版本号与 `phos_api` 世代以 `src/core/version.hpp` 和 `docs/api-reference.md` 为准。
 
+## 2.1 开发中
+
+- Shell 和独立运行库共用游戏帧的更新与绘制流程。单卡宿主按需合成字符网格，优化整屏填充和连续碰撞的候选筛选。Lua Host API 保持 16。
+- 新增固定负载的引擎压力测试和双宿主场景回放。文档检查核对 Lua 存根的形参与注解顺序。
+- 独立项目支持 `info --query gfx.canvas` 和 `info --query Canvas:blit`。MCP 的 `api_reference` 使用同一查询逻辑。
+
 ## 2.0.1
 
 - SDK 的 `test --brief` 与 MCP 的 `test_cart(brief=true)` 返回验收摘要和完整报告路径。MCP 可直接运行项目的 `dev/test.json`；`preview_cart(image=false)` 只取状态。原有完整输出仍可使用。

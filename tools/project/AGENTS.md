@@ -2,7 +2,7 @@
 
 使用 Windows 安装版时，在项目根目录用 phosphor-cli project 替代下文的 python dev/phos.py，无需 Python。若未加入 PATH，使用安装目录 cli 下的绝对路径。执行 phosphor-cli project config --format codex 或 --format claude 查看当前项目的 MCP 配置。由开发者核对并授权。安装版内置 Pillow 和 MCP。下面的 Python 与依赖说明适用于便携 SDK。
 
-项目根目录就是卡带。先读 manifest.lua、main.lua，用 python dev/phos.py info 定位共享 Lua 接口注解。规则、显示和输入分离。让 phos.observe 返回可断言的局面、目标和结果。不要改动共享 SDK。
+项目根目录就是卡带。先读 manifest.lua、main.lua。用 python dev/phos.py info --query gfx 列出接口，再用 --query gfx.canvas 或 --query Canvas:blit 取单条注解。MCP 的 api_reference 支持同样的查询。规则、显示和输入分离。让 phos.observe 返回可断言的局面、目标和结果。不要改动共享 SDK。
 
 SDK 搬迁后先运行 python dev/phos.py info，按提示检查生效的路径配置。修复后用同一命令核对注解路径，再重启 MCP。如果客户端直接引用了旧的 SDK 脚本绝对路径，还需更新客户端配置。
 

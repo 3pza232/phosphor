@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from product_paths import INSTALLED
+from project_api import reference
 from project_scenario import read_plan, summary
 
 
@@ -64,10 +65,8 @@ def serve(project):
 
     @server.tool()
     def api_reference(query: str) -> str:
-        """按关键词搜索共享 Lua 接口注解。"""
-        lines = project.api.read_text(encoding="utf8").splitlines()
-        hits = [i for i, line in enumerate(lines) if query.lower() in line.lower()][:12]
-        return "\n\n".join("\n".join(lines[max(i - 4, 0) : i + 2]) for i in hits)[:9000]
+        """查询 Lua 接口。gfx.canvas 或 Canvas:blit 取签名和注解，gfx 或关键词列出相关名称。"""
+        return reference(project.api, query)
 
     if not INSTALLED:
         return server.run(transport="stdio")
