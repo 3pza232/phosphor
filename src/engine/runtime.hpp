@@ -44,7 +44,7 @@ public:
     FrameView frame_view() const;
     /// 推进 1/60 秒，执行更新与绘制。脚本失败时卸载卡带并返回 false。
     bool step();
-    /// 借用当前字符合成结果。需要连同像素层一起读取时使用 render()。
+    /// 按需合成并缓存当前字符网格，借用至下次 step/load/unload。像素层请用 render()。
     const Screen& screen() const;
     const LayeredScreen& layers() const;
     /// 用 1..64 像素的方格生成独立的 RGBA8 图像。失败返回 nullopt，不推进游戏。

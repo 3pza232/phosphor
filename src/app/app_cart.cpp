@@ -84,7 +84,6 @@ void App::arm_script_binding(std::unique_ptr<Cartridge> cart) {
     if (!script_binding_) {
         script_binding_ = std::make_unique<HostCartBinding>(host_, std::move(cart), [this] {
             toasts_.clear();
-            scene_audio_paused_ = false;
         });
         return;
     }

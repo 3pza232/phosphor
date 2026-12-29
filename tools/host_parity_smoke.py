@@ -38,7 +38,7 @@ end
 
 def player(cart, plan, report):
     args = ["./phosphor_player.exe", "--headless", "--offline", "--mute", "--seed", str(SEED),
-            "--cart", cart, "--report", report, "--save-dir", cart.parent / "player-saves"]
+            "--cart", cart, "--report", report, "--save-dir", report.parent / "player-saves"]
     for frames, key in plan:
         args.extend(["--step", str(frames) + (":" + key if key else "")])
     subprocess.run(args, check=True, timeout=20)
@@ -87,9 +87,31 @@ def compare(root):
         assert host.state()["debug"]["rules"] == recovered["rules"]
 
 
+def compare_scenes(root):
+    # 同键开关、冻结、恢复和二次进入。先等插卡闪烁结束，再操作需要绘制的场景 UI。
+    cart = Path("devkit/examples/scene")
+    plan = [(30, ""), (1, "start"), (12, ""), (1, "a"), (6, ""), (1, "x"),
+            (2, ""), (1, "x"), (3, ""), (1, "start"), (3, ""), (1, "b"), (4, "")]
+    expected = player(cart, plan, root / "scene.json")
+    assert [expected[i]["top"] for i in (2, 4, 5, 8, 10, 12)] == ["pause", "", "quick", "", "pause", ""]
+    with Host(cart=str(cart), extra=("--seed", str(SEED), "--save-dir", str(root / "shell-saves")),
+              log_path=str(root / "scene.log")) as host:
+        host.step(2)
+        assert host.send("cart.reload")["ok"]
+        elapsed = 0
+        for (frames, key), other in zip(plan, expected, strict=True):
+            if key:
+                host.inject_key(key, frames)
+            host.step(frames)
+            elapsed += frames
+            actual = host.state()["debug"]
+            assert actual == other, (elapsed, actual, other)
+
+
 if __name__ == "__main__":
     out = Path("tests-out/host-parity").resolve()
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as folder:
         compare(Path(folder))
-    print("Shell / Player input, simulation, RNG and save reload OK")
+        compare_scenes(Path(folder))
+    print("Shell / Player input, simulation, scenes, RNG and save reload OK")

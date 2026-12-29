@@ -1,5 +1,6 @@
 #include "engine/runtime.hpp"
 #include "core/font_files.hpp"
+#include "core/screen_text.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -7,6 +8,18 @@
 int main() {
     phos::Runtime game("tests-out/engine/saves", phos::font_files_in_scheme("theme/font/default"));
     if (game.load("tests-out/engine/absent") || game.error().empty()) return 1;
+    // 多帧不读字符屏后再连续读取，不能看到上一帧或重复覆盖当前帧。
+    if (!game.load("devkit/examples/scene") || !game.step()) return 13;
+    const auto first_text = phos::screen_text::to_text(game.screen());
+    if (first_text.find("ticks=1 ") == std::string::npos) return 14;
+    for (int i = 0; i < 7; ++i) if (!game.step()) return 15;
+    const auto text = phos::screen_text::to_text(game.screen());
+    if (text.find("ticks=8 ") == std::string::npos || text != phos::screen_text::to_text(game.screen()))
+        return 16;
+    if (!game.load("carts/tetris") || !game.step() || game.screen().at(61, 0).ch != U'|' ||
+        game.frame_view().chrome->at(61, 0).ch != U'|') return 17;
+    game.unload();
+    if (game.screen().at(61, 0).ch != U' ') return 18;
     for (const auto& path : {"carts/snake", "carts/bumble", "devkit/examples/relay", "devkit/examples/orbit"}) {
         if (!game.load(path)) { std::cerr << game.error(); return 2; }
         for (int i = 0; i < 35; ++i) {
@@ -14,6 +27,13 @@ int main() {
             if (!game.step()) { std::cerr << game.error(); return 3; }
         }
         auto frame = game.render(8);
+        const auto view = game.frame_view();
+        if (view.layered && !view.overlay) {
+            auto reference = *view.base;
+            view.layers->merge_over(reference, 0, 0);
+            if (phos::screen_text::to_text(reference) != phos::screen_text::to_text(game.screen()))
+                return 19;
+        }
         if (!frame || frame->width != 640 || frame->height != 360 ||
             frame->rgba.size() != 640*360*4 || game.observe().empty()) {
             std::cerr << path << ": " << game.error();

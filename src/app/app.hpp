@@ -255,8 +255,6 @@ private:
     DebugGroup params_root_;
     bool escape_flag_ = false;
     bool capture_escape_ = false;  // 卡带是否接管 Esc（phos.sys.capture_escape）
-    /// 场景栈当前是否把音频暂停着（只在"要变"时调用 set_paused，避免与卡带自己的暂停互相盖）
-    bool scene_audio_paused_ = false;
     bool settings_flag_ = false;
     bool screenshot_flag_ = false;
     bool console_flag_ = false;
@@ -291,8 +289,7 @@ private:
 
     /// 当前宿主脚本会话的 RAII 绑定（见 api/host_api.hpp 的 HostCartBinding）。
     /// 它**持有当前卡带的所有权**（App 不直接持有卡带对象）：重置绑定 = 先清 HostContext、
-    /// 再销毁卡带。声明在最后：App 析构时它**先**析构，on_release 仍能安全访问 toasts_ /
-    /// scene_audio_paused_ 等成员（成员逆序析构，这行就是清理顺序的保证）
+    /// 再销毁卡带。声明在最后，逆序析构时 on_release 仍能安全访问 toasts_。
     std::unique_ptr<HostCartBinding> script_binding_;
 };
 

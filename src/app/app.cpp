@@ -8,6 +8,7 @@
 #include "core/effects.hpp"
 #include "core/log.hpp"
 #include "core/mods.hpp"
+#include "engine/cart_frame.hpp"
 #include "platform/window.hpp"
 #include "render/renderer.hpp"
 #include "render/font.hpp"
@@ -204,47 +205,19 @@ void App::end_boot() {
 }
 
 void App::tick_playing(float dt) {
-    // 网络：把后台连接线程的结果落地（连接是异步的，主线程只管每帧收口）
-    net_.tick();
-
-    // 场景栈的 audio_pause：只在"进入/离开"时切一次，避免每帧覆盖卡带自己设的暂停
-    const bool scene_pauses_audio = host_.scenes != nullptr && host_.scenes->wants_audio_pause();
-    if (scene_pauses_audio != scene_audio_paused_) {
-        scene_audio_paused_ = scene_pauses_audio;
-        audio_.set_paused(scene_pauses_audio);
-    }
-    host_.time += dt;
-    toasts_.update(dt);  // toast 计时跟逻辑帧走：暂停时冻结
-    shell_.draw_chassis(display_state_.display().screen);
+    auto& display = display_state_.display();
+    shell_.draw_chassis(display.screen);
     shell_.set_lamps_solid(true);
-
-    // 主机 chrome（侧栏分隔线）每帧重画：它由渲染器画在**所有图层之上**——
-    // 画在底层会被卡带的世界图层盖住（这正是"窗口里看不到分隔线"的原因）
-    display_state_.display().chrome.clear_transparent();
-    const auto& colors = *host_.colors();
-    const auto& slots = colors.slots;
-    const auto area = content_rect();
-    display_state_.display().screen.fill(area.x, area.y, area.w, area.h, U' ',
-        slots[size_t(PaletteSlot::white)], slots[size_t(PaletteSlot::black)]);
-
-    // 层与底层同一心智：每帧从透明开始。没建层的卡带这一步只是一次判断
-    if (host_.layers.active()) host_.layers.clear_all();
+    cart_frame::begin(host_, display.chrome, dt);
 
     using clock = std::chrono::steady_clock;
     const auto t0 = clock::now();
-    // 场景栈：栈上有 pause_world 时跳过卡带 update（世界冻结），但场景本身照常推进
-    const bool scene_pauses_world = host_.scenes != nullptr && host_.scenes->pause_world();
-    bool ok = scene_pauses_world || cart()->update(dt);
-    if (ok && host_.scenes != nullptr && host_.scenes->depth() > 0)
-        ok = cart()->scene_update(dt);
+    bool ok = cart_frame::update(host_, dt);
     const auto t1 = clock::now();
     // 插卡瞬间的画面抖动：隔帧跳过一次绘制，形成电压不稳的闪烁
     const bool flicker = insert_flash_ > 0.0f && (frame_count_ % 3 == 0);
     const bool drawn = ok && !flicker;
-    if (drawn) ok = cart()->draw();
-    // 场景画在卡带之后：它们是界面/模态层，必须压在世界之上
-    if (ok && drawn && host_.scenes != nullptr && host_.scenes->depth() > 0)
-        ok = cart()->scene_draw();
+    if (drawn) ok = cart_frame::draw(host_);
     const auto t2 = clock::now();
 
     // 插卡闪烁画在**合成之前**：它是外壳的效果，要留在"底"上被渲染出来，
@@ -252,7 +225,8 @@ void App::tick_playing(float dt) {
     if (insert_flash_ > 0.0f) {
         insert_flash_ -= dt;
         // 插卡闪屏是主机外壳的瞬时效果，用主题色
-        effects::draw_insert_flash(display_state_.display().screen, content_rect(), slots[size_t(PaletteSlot::yellow)],
+        const auto& slots = host_.colors()->slots;
+        effects::draw_insert_flash(display.screen, content_rect(), slots[size_t(PaletteSlot::yellow)],
                                    slots[size_t(PaletteSlot::dark_gray)], frame_count_);
     }
 
@@ -260,12 +234,12 @@ void App::tick_playing(float dt) {
     // 没建层的卡带 `active()` 为假，这一步不存在——不是"快路径等价"，是根本没有它。
     //
     // 这里做的是**文本视图**的合成（一格一个字形，取最上面那层）。**渲染不读它**：
-    // 渲染用 display_state_.display().base + 各图层逐层叠画，那是像素级叠加，一格能同时看见两层的笔画
+    // 渲染用 display.base + 各图层逐层叠画，那是像素级叠加，一格能同时看见两层的笔画
     timing_.merge_ms = 0.0f;
     if (drawn && ok && host_.layers.active()) {
-        display_state_.display().base = display_state_.display().screen;
+        display.base = display.screen;
         const auto m0 = clock::now();
-        host_.layers.merge_over(display_state_.display().screen, host_.content_x, host_.content_y);
+        host_.layers.merge_over(display.screen, host_.content_x, host_.content_y);
         timing_.merge_ms = std::chrono::duration<float, std::milli>(clock::now() - m0).count();
     }
 
@@ -289,26 +263,10 @@ void App::tick_playing(float dt) {
         return;
     }
 
-    // 侧栏分隔线由主机统一绘制，卡带只负责面板内容。
-    // 宽度只认 host_.panel_w 这一个真源——卡带能在运行时改它（phos.panel.resize），
-    // 这里若改读 manifest 的值，分隔线就会与面板实际宽度对不上
-    if (host_.panel_w > 0) {
-        const int dx = host_.panel_origin_x() - 1;   // 分隔线贴着面板左缘
-        const Color divider = slots[size_t(PaletteSlot::dark_gray)];
-        const int lx = dx - host_.content_x;         // chrome 是内容区局部坐标
-        for (int y = host_.content_y; y < host_.content_y + host_.content_h; ++y) {
-            display_state_.display().screen.put(dx, y, U'|', divider);  // 文本视图（agent 读 screen）
-            display_state_.display().chrome.put(lx, y - host_.content_y, U'|', divider);  // 窗口：画在所有图层之上
-        }
-    }
-    // 分层呈现读取合成前的 base。提示也要提交到顶层，才能盖住不透明像素画布。
-    if (!toasts_.empty()) {
-        const ui::Theme toast_theme = ui::theme_from_palette(colors);
-        auto& display = display_state_.display();
-        toasts_.paint(display.screen, toast_theme, content_rect());
-        if (host_.layers.active())
-            toasts_.paint(display.chrome, toast_theme, {0, 0, host_.content_w, host_.content_h});
-    }
+    // 无图层时直接呈现字符屏。有图层时渲染器另读内容区局部坐标的顶层。
+    cart_frame::paint_overlay(host_, display.screen, host_.content_x, host_.content_y);
+    if (host_.layers.active())
+        cart_frame::paint_overlay(host_, display.chrome, 0, 0);
     input_.next_frame();
 }
 

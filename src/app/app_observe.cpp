@@ -137,7 +137,7 @@ void App::merge_menu(const LayeredScreen& layers) {
 
 FrameView App::frame_view() const {
     auto view = compose_frame(display_state_.display(), host_.layers, content_rect(),
-                              playing(), host_.panel_w > 0 || (host_.layers.active() && !toasts_.empty()));
+                              playing(), host_.layers.active() && (host_.panel_w > 0 || !toasts_.empty()));
     if (menu_layers_ && !playing()) {
         view.base = &display_state_.display().base;
         view.layers = menu_layers_;

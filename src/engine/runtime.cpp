@@ -6,7 +6,7 @@
 #include "core/log.hpp"
 #include "net/net.hpp"
 #include "render/font.hpp"
-#include "ui/theme.hpp"
+#include "engine/cart_frame.hpp"
 #include "ui/toast.hpp"
 
 #include <algorithm>
@@ -20,7 +20,7 @@ struct Runtime::State {
     Palette palette = builtin_palette();
     FontChain fonts;
     ui::Toasts toasts;
-    bool capture = false, scene_audio_paused = false;
+    bool capture = false, merged_valid = true;
     std::unique_ptr<Audio> audio;
 #ifndef PHOS_OFFLINE
     std::unique_ptr<Net> network;
@@ -75,7 +75,7 @@ void Runtime::unload() {
         }
         s.binding.reset();
     }
-    s.scene_audio_paused = false;
+    s.merged_valid = true;
     s.input = Input{};
     s.capture = false;
     s.toasts.clear();
@@ -105,38 +105,15 @@ bool Runtime::step() {
     auto& s = *state_;
     if (!s.binding) { s.error = "no cart loaded"; return false; }
     auto& h = s.host;
-    auto& cart = *s.binding->cart();
     constexpr float dt = 1.f / kLogicFps;
-#ifndef PHOS_OFFLINE
-    if (s.network) s.network->tick();
-#endif
-    if (h.audio && s.scene_audio_paused != cart.scenes().wants_audio_pause()) {
-        s.scene_audio_paused = cart.scenes().wants_audio_pause();
-        h.audio->set_paused(s.scene_audio_paused);
-    }
-    h.time += dt;
-    h.ime_wanted = false;
-    s.toasts.update(dt);
-    const auto& colors = h.colors()->slots;
-    s.base.fill(0, 0, kContentW, kContentH, U' ', colors[size_t(PaletteSlot::white)],
-                colors[size_t(PaletteSlot::black)]);
-    s.overlay.clear_transparent();
-    h.layers.clear_all();
-    if ((!cart.scene_pause_world() && !cart.update(dt)) || !cart.scene_update(dt) ||
-        !cart.draw() || !cart.scene_draw()) {
-        s.error = cart.error();
+    cart_frame::begin(h, s.overlay, dt);
+    if (!cart_frame::update(h, dt) || !cart_frame::draw(h)) {
+        s.error = s.binding->cart()->error();
         unload();
         return false;
     }
-    s.merged = s.base;
-    if (h.layers.active()) h.layers.merge_over(s.merged, 0, 0);
-    for (auto* target : {&s.merged, &s.overlay}) {
-        if (h.panel_w > 0)
-            for (int y = 0; y < kContentH; ++y)
-                target->put(h.panel_origin_x()-1, y, U'|', colors[size_t(PaletteSlot::dark_gray)]);
-        if (!s.toasts.empty())
-            s.toasts.paint(*target, ui::theme_from_palette(*h.colors()), {0,0,kContentW,kContentH});
-    }
+    cart_frame::paint_overlay(h, s.overlay, 0, 0);
+    s.merged_valid = false;
     ++h.frame;
     s.input.next_frame();
     return true;
@@ -159,7 +136,8 @@ bool Runtime::render_into(ScreenImage& target, int px) {
     opts.cell_w = opts.cell_h = px;
     opts.font = &s.fonts;
     opts.crt.glow = 0;
-    return render_screen_into(target, s.base, {}, opts, s.error, &s.host.layers, 0, 0, &s.overlay);
+    return render_screen_into(target, s.base, {}, opts, s.error, &s.host.layers, 0, 0,
+                              frame_view().overlay ? &s.overlay : nullptr);
 }
 
 bool Runtime::captures_escape() const { return state_->capture; }
@@ -191,7 +169,17 @@ FrameView Runtime::frame_view() const {
 }
 
 Input& Runtime::input() { return state_->input; }
-const Screen& Runtime::screen() const { return state_->merged; }
+const Screen& Runtime::screen() const {
+    auto& s = *state_;
+    // Player、Web 和 Android 直接消费底图及各层。仅字符观察者需要折叠成一张网格。
+    if (!s.merged_valid) {
+        s.merged = s.base;
+        if (s.host.layers.active()) s.host.layers.merge_over(s.merged, 0, 0);
+        cart_frame::paint_overlay(s.host, s.merged, 0, 0);
+        s.merged_valid = true;
+    }
+    return s.merged;
+}
 const LayeredScreen& Runtime::layers() const { return state_->host.layers; }
 const std::string& Runtime::error() const { return state_->error; }
 std::string Runtime::observe() {

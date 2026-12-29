@@ -20,7 +20,9 @@
 ## 一、分层与依赖铁律
 
 桌面程序和[独立卡带运行库](embedding.md)共用 `phos::engine`。`engine/Runtime` 是供外部程序选择的单卡宿主。
-桌面 `app/` 直接装配同一套卡带、Lua API 和绘制模块，另行管理窗口、外壳、设备及服务。
+桌面 `app/` 与独立 Runtime 共用 [cart_frame](../../src/engine/cart_frame.hpp)。每个游戏逻辑步先收取网络事件、同步场景音频暂停、推进时钟并清空各层，再更新世界和栈顶场景，最后绘制世界与场景。栈顶冻结世界时仍更新场景。出错后宿主立即结束该卡带会话。分隔线和提示使用同一绘制函数，字符视图与独立顶层各自传入内容区原点。
+
+Shell 管理机壳、全局帧号、装卡闪烁和分段计时。Runtime 管理单局帧号与离屏图像。装卡时 Shell 可以跳过个别绘制帧，因此游戏规则必须在 update 内推进。[双宿主对照](../../tools/host_parity_smoke.py) 在接管时钟后重载卡带，逐段检查输入、随机数、存档、暂停与场景恢复。
 `player/` 是直接使用 `engine/Runtime` 的第二个桌面入口。窗口、路径与 OpenGL 后端由两个桌面入口共享 `phos_desktop`，单卡入口不链接机壳、控制通道或主机调试台。
 `web/` 只依赖 `engine/` 和 `core/`，通过 Emscripten 输出 WebAssembly。浏览器负责调度、输入和显示，使用同一套 Lua 卡带与 CPU 光栅化接口。`android/` 通过 JNI 接入相同的 `Runtime`，Java 负责触屏、窗口和前后台事件，NDK 目标不链接桌面外壳。参见[构建及限制](export-targets.md)。
 

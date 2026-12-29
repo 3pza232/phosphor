@@ -62,6 +62,8 @@ const Palette* HostContext::colors() const {
 }
 
 void HostContext::reset_script() {
+    if (audio && scene_audio_paused) audio->set_paused(false);
+    scene_audio_paused = false;
     if (audio) audio->release_cart_samples();
     cart = nullptr;
     cart_info = nullptr;
