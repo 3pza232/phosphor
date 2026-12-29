@@ -14,7 +14,7 @@ import tkinter as tk
 
 from editor import Editor, BUILD, ROOT, OUT
 from project_sdk import Project
-from editor_watch import Watch, catalog, files
+from editor_watch import Watch, catalog, files, git
 
 EXAMPLES = ROOT / "package/devkit/examples"
 
@@ -242,6 +242,34 @@ def observe(carts, examples, base, project):
         view.close()
 
 
+def check_git_batch(project, carts):
+    """同一个工作树中的前缀相近目录、空格与中文路径不会串入彼此的变更。"""
+    with TemporaryDirectory(dir=carts) as tmp:
+        projects = [project]
+        for name in ("demo", "demo2", "本地 项目"):
+            path = Path(tmp) / name
+            path.mkdir()
+            (path / "manifest.lua").touch()
+            (path / (name + ".lua")).touch()
+            projects.append(path)
+        cache = {}
+        with patch("editor_watch.git", wraps=git) as call:
+            _, states, _ = catalog(projects, cache)
+            assert call.call_count == 1 and states[project] == ("Git   干净", {})
+            for path in projects[1:]:
+                assert states[path][1] == {Path("manifest.lua"): "??", Path(path.name + ".lua"): "??"}
+            assert catalog(projects, cache)[1] == states and call.call_count == 1
+            (projects[1] / "other.lua").touch()
+            updated = catalog(projects, cache)[1]
+            assert call.call_count == 2 and Path("other.lua") in updated[projects[1]][1]
+            assert updated[projects[2]] == states[projects[2]]
+            # 嵌套仓库必须单独查询，删除项目后也不再保留缓存。
+            subprocess.run(["git", "init", "-q", "--template="], cwd=projects[2], check=True)
+            cache.clear()
+            assert catalog(projects[1:], cache)[1][projects[2]] == states[projects[2]]
+            assert call.call_count == 4 and project not in cache
+
+
 def run():
     out = OUT / "editor"
     out.mkdir(parents=True, exist_ok=True)
@@ -268,6 +296,7 @@ def run():
             ],
         ]:
             subprocess.run(["git", "-c", "core.autocrlf=false", *args], cwd=base, check=True)
+        check_git_batch(project, carts)
         watch = Watch()
         watch.poll(catalog([project])[0])
         (project / ".cache").mkdir()

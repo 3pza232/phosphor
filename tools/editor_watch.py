@@ -112,6 +112,7 @@ class Library:
 
 def catalog(projects, cache=None):
     found, states, operations = {}, {}, {}
+    pending = {}
     for project in projects:
         try:
             if not (project / "manifest.lua").is_file():
@@ -144,35 +145,15 @@ def catalog(projects, cache=None):
             if items == previous and time.monotonic() - last < 12:
                 states[project] = state
                 continue
-        try:
-            prefix = git(project, "rev-parse", "--show-prefix").decode("utf8").rstrip("\r\n")
-            status = git(
-                project,
-                "status",
-                "--porcelain=v1",
-                "--no-renames",
-                "-z",
-                "-uall",
-                "--",
-                ".",
-            )
-            changes = {}
-            for line in status.split(b"\0"):
-                if not line:
-                    continue
-                name = line[3:].decode("utf8")
-                if name.startswith(prefix):
-                    rel = Path(name[len(prefix) :])
-                    if IGNORED.isdisjoint(rel.parts):
-                        changes[rel] = line[:2].decode().strip()
-            states[project] = (
-                f"Git   {len(changes)} 项变更" if changes else "Git   干净",
-                changes,
-            )
-        except (ValueError, OSError, subprocess.TimeoutExpired):
-            states[project] = ("Git 不可用", {})
+        pending[project] = items
+
+    if pending:
+        refreshed = git_states(pending)
+        states.update(refreshed)
         if cache is not None:
-            cache[project] = (time.monotonic(), items, states[project])
+            timestamp = time.monotonic()
+            for project, items in pending.items():
+                cache[project] = (timestamp, items, refreshed[project])
     if cache is not None:
         for key in set(cache) - set(projects):
             del cache[key]
@@ -233,6 +214,42 @@ def git(root, *args, data=b""):
     if proc.returncode:
         raise ValueError("无法读取 Git 提交，请检查本地仓库和 Git 安装")
     return proc.stdout
+
+
+def git_states(projects):
+    """同一工作树只查一次 Git。按最近的 .git 文件或目录分组，兼容 worktree 和嵌套仓库。"""
+    groups = {}
+    states = {}
+    for project in projects:
+        states[project] = ("Git 不可用", {})
+        for root in (project, *project.parents):
+            if (root / ".git").exists():
+                groups.setdefault(root, {})[project] = {}
+                break
+
+    for root, changes in groups.items():
+        # 从仓库根查询，porcelain v1 -z 的名称始终相对仓库根。只请求待刷新的项目。
+        paths = [project.relative_to(root).as_posix() for project in changes]
+        try:
+            raw = git(root, "status", "--porcelain=v1", "--no-renames", "-z", "-uall", "--", *paths)
+            for row in raw.split(b"\0"):
+                if not row:
+                    continue
+                path = root / row[3:].decode("utf8")
+                # 一个文件可以同时属于父项目和内嵌卡带。按路径组件匹配，避免同名前缀串项目。
+                for parent in path.parents:
+                    if parent in changes:
+                        rel = path.relative_to(parent)
+                        if IGNORED.isdisjoint(rel.parts):
+                            changes[parent][rel] = row[:2].decode("ascii").strip()
+                    if parent == root:
+                        break
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            continue
+        for project, files_changed in changes.items():
+            label = f"Git   {len(files_changed)} 项变更" if files_changed else "Git   干净"
+            states[project] = (label, files_changed)
+    return states
 
 
 def committed(project):
