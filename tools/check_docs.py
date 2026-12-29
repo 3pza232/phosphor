@@ -75,10 +75,17 @@ def check_links(files: dict[str, Path]) -> list[str]:
 
 def main() -> int:
     from check_includes import DEPS
+    from package_release import source_version
 
     tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
     files = {name: ROOT / name for name in tracked if name and (ROOT / name).is_file()}
     errors = check_links(files)
+    version = source_version()
+    filename = f"PHOSPHOR-Setup-{version}-x64.exe"
+    if filename not in files["README.md"].read_text(encoding="utf8"):
+        errors.append(f"README.md 应引用当前安装程序 {filename}")
+    if f"## {version}" not in files["CHANGELOG.md"].read_text(encoding="utf8").splitlines():
+        errors.append(f"CHANGELOG.md 缺少 {version} 章节")
     header = files["src/core/version.hpp"].read_text(encoding="utf8")
     api = re.search(r"kPhosApiVersion\s*=\s*(\d+)", header)
     if not api or f"当前世代 1~{api[1]}，" not in files["docs/cart-format.md"].read_text(encoding="utf8"):

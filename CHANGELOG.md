@@ -3,6 +3,13 @@
 本文件记录面向卡带作者与发行版的**可见变化**；逐条实现细节见提交历史与 `docs/engine/acceptance.md`。
 版本号与 `phos_api` 世代以 `src/core/version.hpp` 和 `docs/api-reference.md` 为准。
 
+## 2.0.1
+
+- SDK 的 `test --brief` 与 MCP 的 `test_cart(brief=true)` 返回验收摘要和完整报告路径。MCP 可直接运行项目的 `dev/test.json`；`preview_cart(image=false)` 只取状态。原有完整输出仍可使用。
+- Editor 合并同一工作树的 Git 状态查询，嵌套仓库独立刷新。安装版和便携 SDK 均通过 MCP 参数与文档一致性检查。
+- 加速二维画布实底混合、原尺寸精灵翻转和透明度绘制。Lua Host API 仍为 16。
+- 安装程序遇到旧清单缺失或无法识别时停止覆盖。新安装登记清单摘要，支持校验后续修复与升级。开发仓库清理工具默认只预览。
+
 ## 2.0.0
 
 ### Windows 安装版
