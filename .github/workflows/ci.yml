@@ -15,7 +15,7 @@ concurrency:
 jobs:
   windows-mingw64:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -54,10 +54,14 @@ jobs:
       - name: 内容同步与发行清单
         run: python tools/package_smoke.py
 
-      - name: 纯逻辑单元测试
+      - name: 核心与引擎单元测试
         shell: msys2 {0}
-        working-directory: build
-        run: ./phosphor_tests.exe
+        run: ctest --test-dir build --output-on-failure
+
+      - name: 便携 SDK 与五个 MCP 工具
+        run: |
+          python -m pip install "mcp==1.27.1"
+          python tools/package_sdk.py --mcp
 
       - name: 无头门禁
         id: checks
@@ -119,3 +123,31 @@ jobs:
           name: pixel-golden-shots
           path: build/tests-out/pixel-golden
           if-no-files-found: ignore
+
+      # 手动执行工作流时准备跨平台运行库，实装后卸载，不发布演练产物。
+      - name: Windows Setup 实装演练
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m venv build/venv
+          $py = (Resolve-Path build/venv/Scripts/python.exe).Path
+          & $py -m pip install -r tools/requirements-dev.txt
+          & $py -m pip check
+          $installer = "$PWD/build/tests-out/innosetup.exe"
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $installer
+          $sig = Get-AuthenticodeSignature $installer
+          if ((Get-FileHash $installer).Hash -ne '8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0' -or
+              $sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike 'CN=Pyrsys B.V.,*') { throw 'Inno integrity' }
+          $proc = Start-Process -WindowStyle Hidden -FilePath $installer -Wait -PassThru -ArgumentList "/PORTABLE=1 /VERYSILENT /NORESTART /DIR=`"$PWD\build\inno`""
+          if ($proc.ExitCode) { throw 'Inno Setup install failed' }
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git build/tests-out/emsdk
+          ./build/tests-out/emsdk/emsdk.ps1 install 4.0.23
+          ./build/tests-out/emsdk/emsdk.ps1 activate 4.0.23
+          . ./build/tests-out/emsdk/emsdk_env.ps1
+          emcmake cmake -S . -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release
+          foreach ($abi in 'arm64-v8a','x86_64') {
+            cmake -S . -B build/android/$abi -G Ninja "-DCMAKE_TOOLCHAIN_FILE=$env:ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" "-DANDROID_ABI=$abi" -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release
+          }
+          & $py tools/package_release.py --rehearse --headless
