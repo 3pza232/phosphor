@@ -110,7 +110,7 @@ class Sandbox:
             print("Editor + Player OK", flush=True)
         command = [cli, "project", "--project", project]
         trace = json.loads(self.run(*command, "test"))
-        assert trace["ok"] and trace["checks"] == 9 and trace["sdk_version"] == trace["player_version"] == version
+        assert trace["ok"] and trace["checks"] == 9 and trace["sdk_version"] == trace["player_version"] == trace["tools_version"] == version
         spec = json.loads(self.run(*command, "config"))["mcpServers"]["phosphor"]
         assert tomllib.loads(self.run(*command, "config", "--format", "codex"))["mcp_servers"]["phosphor"] == spec
         self.mcp(spec)

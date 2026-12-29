@@ -199,8 +199,15 @@ if(WIN32)
                    "${CMAKE_BINARY_DIR}/shell_icon.rc" @ONLY)
     target_sources(phosphor-shell PRIVATE "${CMAKE_BINARY_DIR}/shell_icon.rc")
 
+    # 桌面命令也需要程序清单，避免 CLI 的路径编码取决于用户的系统代码页。
+    foreach(entry IN ITEMS phosphor-cli phosphor-mcp)
+        set(PHOS_PROGRAM "${entry}")
+        configure_file(tools/phos_icon.rc.in "${entry}.rc" @ONLY)
+    endforeach()
+    target_sources(phosphor-cli PRIVATE "${CMAKE_BINARY_DIR}/phosphor-cli.rc")
+
     # 安装版只保留两个小入口。开发用的单文件 Editor 仍可由 package_editor.py 构建。
-    add_executable(phosphor-mcp tools/windows/launcher.cpp)
+    add_executable(phosphor-mcp tools/windows/launcher.cpp "${CMAKE_BINARY_DIR}/phosphor-mcp.rc")
     add_executable(editor-entry WIN32 tools/windows/launcher.cpp)
     target_compile_definitions(editor-entry PRIVATE PHOS_EDITOR)
     set(PHOS_PROGRAM "phosphor-editor")

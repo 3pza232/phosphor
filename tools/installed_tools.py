@@ -9,7 +9,7 @@ import shutil
 import sys
 import tempfile
 
-from product_paths import BIN, DATA, ROOT, SDK, TEMPLATE
+from product_paths import BIN, DATA, ROOT, SDK, TEMPLATE, native_version
 from project_sdk import project_root, required_version
 
 
@@ -52,13 +52,15 @@ def versions(project):
     def read(home):
         return json.loads((home / "version.json").read_text(encoding="utf8"))["version"]
 
-    preview = read(ROOT)
     pin = required_version(project)
     binary = resolve_sdk(project)
-    sdk = read(binary.parent) if binary.name == "cli" else "便携 SDK"
-    return f"要求 {pin or '不限'}    SDK {sdk}    预览 {preview}", (
-        binary != BIN or bool(pin and pin != preview)
-    )
+    cli = native_version(binary / "phosphor-cli.exe")
+    player = native_version(binary / "phosphor_player.exe")
+    preview = native_version(BIN / "phosphor_player.exe") if binary != BIN else player
+    sdk = read(binary.parent) if binary.name == "cli" else cli
+    label = (f"要求 {pin or '不限'}    SDK {sdk or '未知'}    CLI {cli or '未知'}"
+             f"    Player {player or '未知'}    预览 {preview or '未知'}")
+    return label, binary != BIN or not sdk or sdk != cli or cli != player or bool(pin and pin != sdk)
 
 
 def mcp_config(project):

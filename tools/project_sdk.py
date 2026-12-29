@@ -254,6 +254,8 @@ class Project:
         report = out / "state.json"
         data = evaluate(json.loads(report.read_text(encoding="utf8")), steps, captures, report, self.root)
         data["sdk_version"] = self.version
+        if INSTALLED:
+            data["tools_version"] = json.loads((SDK.parent / "version.json").read_bytes())["version"]
         if data.get("player_version", self.version) != self.version:
             raise ValueError(f"Player {data['player_version']} 与 CLI {self.version} 不一致，请修复 SDK")
         report.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf8")

@@ -73,6 +73,14 @@ int doctor(bool json) {
         check("tools", paths.sdk / "runtime/phosphor-tools.exe");
         check("project", paths.sdk / "project/dev/phos.py");
         check("mcp", root / "phosphor-mcp.exe");
+        check("editor", paths.home / "editor/phosphor-editor.exe");
+        check("shell", paths.content / "phosphor-shell.exe");
+        check("web", paths.sdk / "web/phosphor_web.js");
+        check("wasm", paths.sdk / "web/phosphor_web.wasm");
+        check("html", paths.sdk / "web/web_player.html");
+        check("java", paths.sdk / "android/GameActivity.java");
+        check("arm64", paths.sdk / "android/arm64-v8a/libphosphor_android.so");
+        check("x64", paths.sdk / "android/x86_64/libphosphor_android.so");
         if (!ok && !json) std::puts("安装资源不完整，请在原目录重新运行 PHOSPHOR Setup 修复。");
     }
     report.members["checks"] = std::move(checks);

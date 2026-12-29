@@ -21,3 +21,24 @@ OFL = ROOT / ("licenses/OFL.txt" if INSTALLED else "extern/source-han-sans/LICEN
 
 def font_root(runtime):
     return CONTENT if INSTALLED and runtime == BIN else runtime
+
+
+def native_version(exe):
+    """只读 Windows 固定版本资源，不启动项目选定的程序。旧 SDK 可能没有该资源。"""
+    import ctypes as ct
+
+    version = ct.WinDLL("version.dll")
+    name = str(exe)
+    size = version.GetFileVersionInfoSizeW(name, None)
+    if not 0 < size <= 1024 * 1024:
+        return None
+    data = ct.create_string_buffer(size)
+    fields = ct.POINTER(ct.c_uint32)()
+    length = ct.c_uint32()
+    if not version.GetFileVersionInfoW(name, 0, size, data):
+        return None
+    if not version.VerQueryValueW(data, "\\", ct.byref(fields), ct.byref(length)):
+        return None
+    if length.value < 16 or fields[0] != 0xFEEF04BD:
+        return None
+    return f"{fields[2] >> 16}.{fields[2] & 65535}.{fields[3] >> 16}"

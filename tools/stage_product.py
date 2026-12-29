@@ -13,6 +13,7 @@ from check_docs import check_links
 from export_game import notices
 from package_release import REPO, PackageError, built_version, collect, manifest_text, sha256_of, source_version
 from project_sdk import PROJECT_FILES
+from product_paths import native_version
 
 BUILD = REPO / "build"
 OUT = BUILD / "tests-out/setup"
@@ -44,6 +45,9 @@ def assemble(root, runtime):
     version = source_version()
     if built_version(BUILD / "phosphor-shell.exe") != version:
         raise PackageError("Shell 版本不匹配，请重新构建")
+    for exe in ("phosphor-shell", "phosphor-cli", "phosphor_player", "phosphor-mcp", "editor-entry"):
+        if native_version(BUILD / (exe + ".exe")) != version:
+            raise PackageError(f"{exe} 文件版本不匹配，请重新构建")
     items = []
     seen = set()
     root.mkdir()
