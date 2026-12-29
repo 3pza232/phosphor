@@ -40,15 +40,10 @@ void register_host_api(sol::state& lua, HostContext& host) {
     register_net_api(lua, host);
 }
 
-HostCartBinding::HostCartBinding(HostContext& host, std::unique_ptr<Cartridge> cart)
-    : host_(host), cart_(std::move(cart)) {
+HostCartBinding::HostCartBinding(HostContext& host, Kind kind)
+    : host_(host), kind_(kind), script_(std::make_unique<Cartridge>()) {
     host_.reset_script();
-    if (cart_) reset_game_state();
-    install_host_entries();
-}
-
-HostCartBinding::~HostCartBinding() {
-    release();
+    reset_game_state();
 }
 
 void HostCartBinding::reset_game_state() {
@@ -60,11 +55,10 @@ void HostCartBinding::reset_game_state() {
     host_.layers.reset(host_.content_w, host_.content_h);
 }
 
-void HostCartBinding::release() {
+HostCartBinding::~HostCartBinding() {
+    script_.reset();
     host_.reset_script();
     if (host_.toasts) host_.toasts->clear();
-    // 开机脚本由 App 持有，最后一帧的图层还要交给渲染器。
-    if (!cart_) return;
 #ifndef PHOS_OFFLINE
     if (host_.net) host_.net->stop();
 #endif
@@ -76,28 +70,23 @@ void HostCartBinding::release() {
     reset_game_state();
 }
 
-void HostCartBinding::install_host_entries() {
-    if (!cart_) return;
-    // cart_files 只在 Cartridge::assemble 里装（那时才打开包）；这里装不依赖 Lua 装配的入口
-    host_.cart = cart_.get();
-    host_.cart_info = &cart_->info();
-    host_.save = cart_->save();
-    host_.scenes = &cart_->scenes();
-}
-
 const Palette* HostContext::colors() const {
     return cart_info && cart_info->palette ? &*cart_info->palette : palette;
+}
+
+void HostContext::detach_script() {
+    cart = nullptr;
+    cart_info = nullptr;
+    cart_files = nullptr;
+    save = nullptr;
+    scenes = nullptr;
 }
 
 void HostContext::reset_script() {
     if (audio && scene_audio_paused) audio->set_paused(false);
     scene_audio_paused = false;
     if (audio) audio->release_cart_samples();
-    cart = nullptr;
-    cart_info = nullptr;
-    cart_files = nullptr;
-    save = nullptr;
-    scenes = nullptr;
+    detach_script();
     input_actions.clear();
     cart_ui.screens.clear();
     cart_ui_json.clear();
@@ -105,13 +94,6 @@ void HostContext::reset_script() {
     last_ui_focus.clear();
     pending_ui_focus.clear();
     pending_ui_activate.clear();
-}
-
-void HostCartBinding::replace_cart(std::unique_ptr<Cartridge> cart) {
-    release();
-    if (!cart_ && cart) reset_game_state();
-    cart_ = std::move(cart);
-    install_host_entries();
 }
 
 } // namespace phos

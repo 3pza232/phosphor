@@ -197,8 +197,7 @@ void App::step_frame(const CliOptions& opts, Renderer* renderer, Window* window,
 
 void App::end_boot() {
     mode_ = Mode::shelf;  // 开机结束进系统界面（卡带装载是另一条转换：直接进 playing）
-    script_binding_.reset();  // 先清 HostContext（开机会话结束）
-    boot_script_.reset();     // 再销毁开机脚本
+    script_binding_.reset();
     shell_.set_external_boot(false);
     shell_.to_shelf();
     if (!shelf_playback_.active() || config_.shelf_style == "window") sound_state_.play_shelf(audio_);
@@ -274,17 +273,16 @@ void App::tick_boot(float dt) {
     host_.time += dt;
     boot_sequence_.tick(dt);
     shell_.advance_boot(dt);   // Shell::update 在开机期间不被调用，自检的时钟由这里推进
-    if (boot_script_) host_.layers.clear_all();
-    if (boot_script_ && (!boot_script_->update(dt) || !boot_script_->draw())) {
+    if (boot_script()) host_.layers.clear_all();
+    if (boot_script() && (!boot_script()->update(dt) || !boot_script()->draw())) {
         // 动画脚本出错：回退内置自检，不中断开机流程。
         // 必须留痕——静默回退会让作者以为自己的脚本生效了，排查时无从下手
         log::warn("boot script failed, falling back to built-in self-check: " +
-                  boot_script_->error());
-        script_binding_.reset();  // 先清 HostContext（脚本回退到内置自检）
-        boot_script_.reset();     // 再销毁出错的脚本
+                  boot_script()->error());
+        script_binding_.reset();
         shell_.set_external_boot(false);
     }
-    if (boot_script_) merge_menu(host_.layers);
+    if (boot_script()) merge_menu(host_.layers);
     input_.next_frame();
 }
 
@@ -355,35 +353,31 @@ ui::Rect App::content_rect() const {
 void App::start_boot_animation() {
     boot_sequence_.reset();  // 已过时间从 0 开始（目标时长在脚本装载后确定）
     mode_ = Mode::boot;
-    clear_host_cart();   // 先清 HostContext（上一段会话，若有）
-    boot_script_.reset();  // 再销毁上一段开机脚本（本函数只在启动时调用）
+    script_binding_.reset();
 
     // dir 为空 = 内置兜底项（一个 boot 包都没有时 ContentLibrary 保证 [0] 有效）
     if (!packs_.boots[static_cast<size_t>(packs_.boot_index)].dir.empty()) {
-        boot_script_ = std::make_unique<Cartridge>();
-        // 开机脚本不交给绑定持有（它与卡带会话不完全重叠）；绑定在这里只承担 HostContext 清理
-        arm_script_binding(nullptr);
-        host_.layers.reset(host_.content_w, host_.content_h);
-        if (!boot_script_->load_entry(packs_.boots[static_cast<size_t>(packs_.boot_index)].dir,
-                                      "main.lua", host_)) {
-            script_binding_.reset();  // 先清 HostContext
-            boot_script_.reset();     // 再销毁脚本；此后回退内置自检动画
+        script_binding_.emplace(host_, HostCartBinding::Kind::boot);
+        if (!boot_script()->load_entry(packs_.boots[static_cast<size_t>(packs_.boot_index)].dir,
+                                       "main.lua", host_)) {
+            log::warn("boot script load failed, using built-in self-check: " + boot_script()->error());
+            script_binding_.reset();
         }
     }
     // 开机时长：动画脚本可自报（`duration = 秒` 或 `function duration()`）；没写就用出厂值；
     // 过短由 BootSequence 钳到最短时长（别让脚本声明成 0 秒）
-    boot_sequence_.start(boot_script_ ? boot_script_->declared_seconds(kBootDuration) : kBootDuration);
-    shell_.set_external_boot(boot_script_ != nullptr);
+    boot_sequence_.start(boot_script() ? boot_script()->declared_seconds(kBootDuration) : kBootDuration);
+    shell_.set_external_boot(boot_script() != nullptr);
     shell_.to_boot();
 
     // 启动日志：一行说明这轮开机动画来自哪里、音频是否已就绪
     // （"audio silent" 只应出现在 --headless 运行中）
     std::fprintf(stderr, "boot: %s (audio %s)\n",
-                 boot_script_ ? packs_.boots[static_cast<size_t>(packs_.boot_index)].id.c_str()
+                 boot_script() ? packs_.boots[static_cast<size_t>(packs_.boot_index)].id.c_str()
                               : "built-in self-check",
                  audio_.active() ? "ready" : "silent");
     log::info("boot animation: " +
-              (boot_script_ ? packs_.boots[static_cast<size_t>(packs_.boot_index)].id
+              (boot_script() ? packs_.boots[static_cast<size_t>(packs_.boot_index)].id
                             : std::string("built-in self-check")));
 
     play_event("boot");

@@ -98,34 +98,31 @@ struct HostContext {
     // 每次插卡由 App 重置，于是层随卡带生命周期
     LayeredScreen layers;
 
+    void detach_script();  // 只断开指向 Cartridge 成员的引用，允许 Lua 收尾
     /// 解除脚本引用并清除该会话的输入映射和 UI 状态。
     void reset_script();
 
     int panel_origin_x() const { return content_x + content_w - panel_w; }
 };
 
-/// 绑定卡带或开机脚本的宿主状态。替换、析构时先解绑，再清理会话，最后释放卡带。
-/// 开机脚本由 App 单独持有，卡带架使用自己的 HostContext。
+/// 一个宿主同一时间只拥有一段脚本。先关虚拟机，再回收终结回调可能触碰的宿主状态。
 class HostCartBinding {
 public:
-    /// 接管 cart 的所有权（可为 nullptr：没有脚本对象的会话）。
-    HostCartBinding(HostContext& host, std::unique_ptr<Cartridge> cart);
+    enum class Kind { game, boot };
+    explicit HostCartBinding(HostContext& host, Kind kind = Kind::game);
     ~HostCartBinding();
     HostCartBinding(const HostCartBinding&) = delete;
     HostCartBinding& operator=(const HostCartBinding&) = delete;
 
-    /// 当前卡带（不转移所有权；没有脚本对象时为 nullptr）
-    Cartridge* cart() const { return cart_.get(); }
-
-    void replace_cart(std::unique_ptr<Cartridge> cart);
+    Cartridge* cart() const { return kind_ == Kind::game ? script_.get() : nullptr; }
+    Cartridge* boot() const { return kind_ == Kind::boot ? script_.get() : nullptr; }
 
 private:
-    void release();
     void reset_game_state();
-    void install_host_entries();
 
     HostContext& host_;
-    std::unique_ptr<Cartridge> cart_;
+    Kind kind_;
+    std::unique_ptr<Cartridge> script_;
 };
 
 /// 向 Lua 沙箱注册 phos.* API（见 docs/api-reference.md）。

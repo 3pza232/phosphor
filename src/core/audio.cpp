@@ -178,6 +178,7 @@ Audio::Audio() = default;
 Audio::~Audio() { shutdown(); }
 
 bool Audio::init(std::string& err) {
+    if (active_) return true;
     context_ = std::make_unique<ma_context>();
     if (ma_context_init(nullptr, 0, nullptr, context_.get()) != MA_SUCCESS) {
         context_.reset();
@@ -214,10 +215,7 @@ bool Audio::init(std::string& err) {
     samples_.reserve(kMaxSamples);
 
     if (ma_device_start(device_.get()) != MA_SUCCESS) {
-        ma_device_uninit(device_.get());
-        device_.reset();
-        ma_context_uninit(context_.get());
-        context_.reset();
+        shutdown();  // 已分配声部池，重试时不能再追加一组
         err = "audio device start failed";
         return false;
     }
@@ -242,6 +240,21 @@ void Audio::shutdown() {
     samples_.clear();
     for (auto& request : queue_) request = Request{};
     queue_head_ = queue_tail_ = 0;
+    // 设备线程已退出，可以同步清除音序器及跨线程查询状态。保留用户音量。
+    Request stop;
+    stop.kind = Request::Kind::stop_all;
+    apply(stop);
+    order_names_.clear();
+    music_loop_ = false;
+    order_index_ = 0;
+    active_voices_ = 0;
+    dropped_ = 0;
+    host_paused_ = false;
+    paused_ = false;
+    duck_seen_seq_ = duck_seq_.load();
+    duck_gain_ = duck_start_ = duck_target_ = 1.f;
+    duck_step_ = out_step_ = 0;
+    duck_frames_left_ = 0;
     active_ = false;
 }
 
@@ -287,7 +300,14 @@ bool Audio::push(Request&& request) {
     if (!active_) return false;  // 无设备：不积压请求
     const size_t head = queue_head_.load(std::memory_order_relaxed);
     const size_t tail = queue_tail_.load(std::memory_order_acquire);
-    if (head - tail >= kRequestQueue) {
+    // 末两格依次留给停乐和全停。此后不接纳普通请求，所以重复的停止可合并，
+    // 满队列的最后一项必为全停。保持原 FIFO 顺序，无需在回调线程加锁。
+    const size_t used = head - tail;
+    if (request.kind == Request::Kind::stop_all) {
+        if (used >= kRequestQueue) return true;
+    } else if (request.kind == Request::Kind::silence_music) {
+        if (used >= kRequestQueue - 1) return true;
+    } else if (used >= kRequestQueue - 2) {
         ++dropped_;  // 队列满：宁可少一声，也不阻塞游戏循环
         return false;
     }
@@ -536,7 +556,7 @@ int Audio::load_sample(const std::string& name, const std::string& bytes, bool c
     // 解码后的 PCM 体积也要设上限：压缩文件（或伪造的长度）可能解出天量样本，
     // 8 MiB 的**编码**上限拦不住它（见 roadmap 第 8 条的精神）
     constexpr ma_uint64 kMaxDecodedBytes = 32ull * 1024 * 1024;
-    if (frame_count * 2 * sizeof(float) > kMaxDecodedBytes) {
+    if (frame_count > kMaxDecodedBytes / (2 * sizeof(float))) {
         log::warn("sample too large, refusing to decode: " + name);
         ma_decoder_uninit(&decoder);
         return 0;

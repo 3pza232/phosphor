@@ -41,6 +41,14 @@
 #include <limits>
 #include <string>
 
+namespace phos {
+// 离线驱动单生产者队列，不打开音频设备，精确控制消费时刻。
+struct AudioTestDriver {
+    static void start(Audio& audio) { audio.active_ = true; }
+    static void consume(Audio& audio) { audio.drain_requests(); }
+};
+} // namespace phos
+
 using namespace phos;
 
 namespace {
@@ -2279,6 +2287,54 @@ TEST(save_store_open_clears_previous_data) {
     CHECK(alpha.open(dir.string(), "alpha"));
     CHECK_EQ(*alpha.get("k"), std::string("1"));
 
+    fs::remove_all(dir, ec);
+}
+
+TEST(audio_shutdown_and_full_queue_stop) {
+    Audio audio;
+    Tune silence;
+    silence.patterns.push_back({"idle", {TuneTrack{"empty", {"-"}}}});
+    silence.order = {"idle"};
+    AudioTestDriver::start(audio);
+    audio.play_tune(silence);
+    AudioTestDriver::consume(audio);
+    CHECK(audio.music_on());
+    for (int i = 0; i < 128; ++i) audio.play_tone({});
+    CHECK(audio.dropped_requests() > 0);
+    audio.stop_all();
+    AudioTestDriver::consume(audio);
+    CHECK(!audio.music_on());
+    audio.play_tune(silence);
+    AudioTestDriver::consume(audio);
+    CHECK(audio.music_on());
+    audio.shutdown();
+    CHECK(!audio.music_on());
+    CHECK_EQ(audio.music_section_count(), 0);
+    CHECK_EQ(audio.active_voices(), 0);
+}
+
+TEST(save_store_bounds_disk_input_and_recovers) {
+    namespace fs = std::filesystem;
+    const fs::path dir = unit_scratch("saves-bounds");
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir);
+    const auto file = dir / "oversize.sav";
+    {
+        std::ofstream out(file, std::ios::binary);
+        out << "high=7\n";
+        out.seekp(SaveStore::kMaxCodeChars / 2);
+        out.put('x');
+    }
+    SaveStore store;
+    CHECK(!store.open(dir.string(), "oversize"));
+    CHECK(!store.writable());
+    CHECK(!store.get("high"));
+    CHECK(!store.set("high", "1"));
+    CHECK_EQ(fs::file_size(file), SaveStore::kMaxCodeChars / 2 + 1);
+    CHECK(!fs::exists(dir / "oversize.sav.v1"));
+    CHECK(store.open(dir.string(), "healthy"));
+    CHECK(store.set("high", "8"));
     fs::remove_all(dir, ec);
 }
 

@@ -176,6 +176,7 @@ public:
     size_t dropped_requests() const { return dropped_.load(); }
 
 private:
+    friend struct AudioTestDriver;
     struct Voice;
     struct Sample;
 

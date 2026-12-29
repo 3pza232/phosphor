@@ -32,6 +32,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -77,9 +78,7 @@ private:
     void load_cart(int index);
     void load_cart_path(const std::string& path);
     void eject_cart();
-    void clear_host_cart();
-    /// 开机脚本由 App 持有，此时传空指针，只绑定宿主状态。
-    void arm_script_binding(std::unique_ptr<Cartridge> cart);
+    Cartridge* boot_script() const { return script_binding_ ? script_binding_->boot() : nullptr; }
     /// 当前卡带：由 script_binding_ 持有（无卡带 / 开机 / 架子会话时为 nullptr）。
     /// 调用点自己判空；const 方法也可调用（访问器只是转发，不转移所有权）
     Cartridge* cart() const { return script_binding_ ? script_binding_->cart() : nullptr; }
@@ -193,7 +192,6 @@ private:
     Input input_;
     HostContext host_;
     Shell shell_;
-    std::unique_ptr<Cartridge> boot_script_;
     /// 卡带架样式包脚本与动画时钟（内容区由它绘制；画家注册 / config / packs 编排仍归 App）
     ShelfPlayback shelf_playback_;
 
@@ -288,9 +286,8 @@ private:
     std::string cart_path_;  // 当前卡带路径（供 cart.reload）
 
     /// 当前宿主脚本会话的 RAII 绑定（见 api/host_api.hpp 的 HostCartBinding）。
-    /// 它**持有当前卡带的所有权**（App 不直接持有卡带对象）：重置绑定 = 先清 HostContext、
-    /// 再销毁卡带。声明在最后，逆序析构时 仍能安全访问音频、网络和输入设备。
-    std::unique_ptr<HostCartBinding> script_binding_;
+    /// 持有开机脚本或游戏，声明在最后。Lua 终结回调和会话清理都必须早于设备析构。
+    std::optional<HostCartBinding> script_binding_;
 };
 
 } // namespace phos

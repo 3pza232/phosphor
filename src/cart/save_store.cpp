@@ -206,26 +206,29 @@ bool SaveStore::open(const std::string& save_dir, const std::string& cart_id, in
     const std::string suffix = slot > 0 ? ".s" + std::to_string(slot) : std::string();
     path_ = (fs::path(save_dir) / (cart_id + suffix + ".sav")).string();
     writable_ = false;
+    if (save_dir.empty()) return false;
 
     std::error_code ec;
     fs::create_directories(save_dir, ec);
-    if (!ec) writable_ = probe_writable(path_ + ".tmp");
-
     std::error_code exists_ec;
     const bool exists = fs::exists(path_, exists_ec);
-    if (exists_ec) {
-        writable_ = false;
-        return false;
+    if (exists_ec) return false;
+    if (!exists) {
+        writable_ = !ec && probe_writable(path_ + ".tmp");
+        return writable_;
     }
-    if (!exists) return writable_;
 
-    std::ifstream in(path_, std::ios::binary);
-    if (!in) {
-        // 旧档存在却读不出（权限/介质错误）：只读运行，绝不用空数据覆盖未知内容
-        writable_ = false;
+    // 只解析完整快照。旧格式容许跳过坏行，短读或尾部增长时误迁移会覆盖原档。
+    std::ifstream in(path_, std::ios::binary | std::ios::ate);
+    const std::streamoff bytes = in.tellg();
+    if (bytes <= 0 || bytes > static_cast<std::streamoff>(kMaxCodeChars / 2)) {
+        log::warn("save: unreadable or invalid file size " + path_);
         return false;
     }
-    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::string text(static_cast<size_t>(bytes), '\0');
+    in.seekg(0);
+    if (!in.read(text.data(), bytes) || in.peek() != std::char_traits<char>::eof() || in.bad())
+        return false;
     in.close();
 
     // 带版本头的文件只走对应的解码器，未知版本或损坏文件不得回落到旧档迁移。
@@ -234,9 +237,9 @@ bool SaveStore::open(const std::string& save_dir, const std::string& cart_id, in
                                   : parse_legacy(text, data_, Source::disk);
     if (!loaded) {
         log::warn("save: invalid or unsupported file " + path_);
-        writable_ = false;
         return false;
     }
+    writable_ = !ec && probe_writable(path_ + ".tmp");
     if (versioned) return true;
 
     if (writable_) {

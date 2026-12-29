@@ -16,18 +16,18 @@ namespace phos {
 
 struct Runtime::State {
     Input input;
-    Screen base{kContentW, kContentH}, merged{kContentW, kContentH}, overlay{kContentW, kContentH};
+    Screen base{kContentW, kContentH}, merged, overlay{kContentW, kContentH};
     Palette palette = builtin_palette();
     FontChain fonts;
     ui::Toasts toasts;
-    bool capture = false, merged_valid = true;
+    bool capture = false, merged_valid = false;
     std::unique_ptr<Audio> audio;
 #ifndef PHOS_OFFLINE
     std::unique_ptr<Net> network;
 #endif
     HostContext host;
     std::string error;
-    std::unique_ptr<HostCartBinding> binding;
+    std::optional<HostCartBinding> binding;
 };
 
 Runtime::Runtime(std::string save_dir, std::vector<std::string> fonts, std::string language,
@@ -71,10 +71,10 @@ void Runtime::unload() {
         // 未装卡时外部宿主也可以注入输入。
         s.input.reset_session();
     }
-    s.merged_valid = true;
+    s.merged_valid = false;
     s.host.frame = 0;
     s.base.fill(0, 0, kContentW, kContentH, U' ', Color::white, Color::black);
-    s.merged = s.base;
+    s.merged = {};
     s.overlay.clear_transparent();
 }
 
@@ -83,8 +83,12 @@ bool Runtime::load(const std::string& path, unsigned seed) {
     auto& s = *state_;
     s.error.clear();
     s.host.rng.seed(seed);
-    s.binding = std::make_unique<HostCartBinding>(s.host, std::make_unique<Cartridge>());
-    if (s.binding->cart()->load(path, s.host)) return true;
+    s.binding.emplace(s.host);
+    if (s.binding->cart()->load(path, s.host)) {
+        // init 允许绘制。第 0 帧也应有完整的侧栏和提示，无需偷偷推进一次逻辑。
+        cart_frame::paint_overlay(s.host, s.overlay, 0, 0);
+        return true;
+    }
     s.error = s.binding->cart()->error();
     unload();
     return false;
@@ -160,6 +164,7 @@ FrameView Runtime::frame_view() const {
 Input& Runtime::input() { return state_->input; }
 const Screen& Runtime::screen() const {
     auto& s = *state_;
+    if (!s.host.layers.active() && !s.host.panel_w && s.toasts.empty()) return s.base;
     // Player、Web 和 Android 直接消费底图及各层。仅字符观察者需要折叠成一张网格。
     if (!s.merged_valid) {
         s.merged = s.base;

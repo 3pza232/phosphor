@@ -52,7 +52,7 @@ void App::apply_skin(int index, Window* window, Renderer* renderer) {
     if (!cart()) host_.panel_bg = skin.panel;
     apply_crt(config_.crt_level, renderer);
     shelf_playback_.apply_palette(active_palette_);
-    if (boot_script_) boot_script_->apply_palette(active_palette_);
+    if (boot_script()) boot_script()->apply_palette(active_palette_);
 
     config_.skin = skin.id;
     save_config_now();

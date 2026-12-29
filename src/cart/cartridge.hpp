@@ -43,6 +43,8 @@ struct ShelfDrawContext {
 /// 独立 Lua 沙箱 + 生命周期。主机永不因卡带而死：一切 Lua 错误被捕获。
 class Cartridge {
 public:
+    /// 装配时传入的宿主及其设备必须比脚本活得久，包括 Lua 关闭时的终结回调。
+    ~Cartridge();
     /// 加载整张卡带（读取 manifest、校验、装配沙箱）并执行 init。
     bool load(const std::string& cart_path, HostContext& host);
 
@@ -146,6 +148,7 @@ private:
     /// 卡带内模块加载：require("music") → music.lua 或 music/init.lua（带缓存）
     sol::object load_module(const std::string& name);
 
+    HostContext* host_ = nullptr;
     sol::state lua_;
     /// 场景栈声明在 lua_ 之后：析构时先于 Lua 状态销毁，回调引用不会悬空
     SceneStack scenes_;

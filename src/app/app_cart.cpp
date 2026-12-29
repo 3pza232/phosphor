@@ -3,8 +3,6 @@
 #include "core/json_lite.hpp"
 #include "core/log.hpp"
 
-#include <utility>
-
 namespace phos {
 
 void App::load_cart_path(const std::string& path) {
@@ -12,8 +10,8 @@ void App::load_cart_path(const std::string& path) {
 
     console_.reset_samples();
     timing_.reset();
-    audio_.stop_music();  // 上一张卡带的音乐到此为止
-    arm_script_binding(std::make_unique<Cartridge>());
+    if (!script_binding_) audio_.stop_music();  // 离开卡带架
+    script_binding_.emplace(host_);
     display_state_.reset_chrome(host_.content_w, host_.content_h);  // 主机 chrome 铺满内容区（每帧重画）
     agent_.pending_releases.clear();
     host_.rng.seed(rng_seed_);  // RNG 每张卡带从同一起始态开始：卡带间不串随机序列
@@ -46,7 +44,7 @@ void App::load_cart_path(const std::string& path) {
 
 void App::eject_cart() {
     const bool had_cart = cart() != nullptr;
-    clear_host_cart();  // 先停掉卡带声音，再播放主机拔卡音
+    if (had_cart) script_binding_.reset();  // 开机时拔卡不打断动画
     if (had_cart) {
         eject_collapse_ = kEjectCollapseTime;  // 拔卡仪式：画面收缩熄灭
         play_event("eject");
@@ -61,18 +59,6 @@ void App::eject_cart() {
     timing_.reset();  // 卡带逐帧耗时归零：否则拔卡后 state.query 还报着上一张的耗时
     shell_.set_lamps_solid(false);
     agent_.pending_releases.clear();
-}
-
-void App::clear_host_cart() {
-    script_binding_.reset();
-}
-
-void App::arm_script_binding(std::unique_ptr<Cartridge> cart) {
-    if (!script_binding_) {
-        script_binding_ = std::make_unique<HostCartBinding>(host_, std::move(cart));
-        return;
-    }
-    script_binding_->replace_cart(std::move(cart));
 }
 
 } // namespace phos

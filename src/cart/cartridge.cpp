@@ -259,7 +259,14 @@ bool Cartridge::shelf_draw(const ShelfDrawContext& c) {
     return true;
 }
 
+Cartridge::~Cartridge() {
+    // lua_close 仍会调用表的 __gc。先断开指向本对象成员的入口，再析构场景与模块。
+    if (host_ && host_->cart == this) host_->detach_script();
+}
+
 bool Cartridge::assemble(const std::string& entry, HostContext& host) {
+    host_ = &host;
+    host.cart = this;
     scenes_.clear();          // 重载/换入口时旧场景作废（引用属于即将复用的同一个 state）
     host.scenes = &scenes_;   // phos.scene 的唯一落点
     host.cart_files = &files_;  // 包内资源（音频等）对本卡带开放
@@ -280,9 +287,11 @@ bool Cartridge::assemble(const std::string& entry, HostContext& host) {
                       "cart");
 
     // 卡带内模块加载：只允许读取本包内的 .lua，模块可拆分为多个文件
-    lua_["require"] = [this](const std::string& name) { return load_module(name); };
+    lua_["require"] = [this, &host](const std::string& name) -> sol::object {
+        if (host.cart != this) return sol::nil;  // 虚拟机关闭阶段不再访问模块缓存
+        return load_module(name);
+    };
 
-    host.cart = this;  // 供 phos.debug.number 把参数注册落到本卡带（见 host_api 的 phos.debug）
     register_host_api(lua_, host);
 
     lua_guard::BudgetScope entry_guard;

@@ -40,6 +40,7 @@ int main(int argc, char** argv) {
         }
         auto frame = game.render(8);
         const auto view = game.frame_view();
+        if (!view.layered && !view.overlay && &game.screen() != view.base) return 22;
         if (view.layered && !view.overlay) {
             auto reference = *view.base;
             view.layers->merge_over(reference, 0, 0);
