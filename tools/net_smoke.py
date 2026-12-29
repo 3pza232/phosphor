@@ -92,6 +92,30 @@ def check_three_nodes(report) -> None:
                      f"（B disconnects={db.get('disconnects')}, C disconnects={dc.get('disconnects')}）")
         report.check(db.get("peer_count", 0) >= 2 and dc.get("peer_count", 0) >= 2,
                      "跨过超时窗口后，客户端对端数仍为 2")
+        # 房主卸载时，客人同时失去主机和通过它转发的其他对端。原进程应能再次加入。
+        host, *clients = hosts
+        assert host.send("cart.reload")["ok"]
+        for _ in range(50):
+            for h in hosts:
+                h.step(4)
+            states = [debug(h) for h in clients]
+            if all(s["disconnects"] for s in states):
+                break
+        offline = all(s["status"] == "off" and not s["connected"] and s["disconnects"]
+                      and s["self_id"] == s["host_id"] == s["peer_count"] == 0 for s in states)
+        report.check(offline, "房主卸载后两名客人都离线，身份和对端快照归零")
+        if offline:
+            host.key("h")
+            host.step(8)
+            for h in clients:
+                h.key("j")
+            for _ in range(150):
+                for h in hosts:
+                    h.step(6)
+                if all(debug(h)["peer_count"] == 2 for h in hosts):
+                    break
+            report.check(all(debug(h)["connected"] and debug(h)["peer_count"] == 2 for h in hosts),
+                         "相同进程重新开房、异步加入并恢复三节点通信")
     except HostError as err:
         report.check(False, f"三节点用例启动失败：{err}")
     finally:

@@ -12,6 +12,7 @@
 #include <map>
 #include <mutex>
 #include <sstream>
+#include <system_error>
 #include <thread>
 
 namespace phos {
@@ -20,13 +21,25 @@ namespace {
 
 constexpr int kRecvChunk = 4096;
 constexpr int kMaxFrame = 16 * 1024;      // 单帧上限：坏客户端不能撑爆内存
-constexpr size_t kMaxIncoming = 1024;     // 收件队列上限：满了丢最旧
+constexpr size_t kMaxQueued = 1024;       // 每类跨线程队列的消息条数上限
+constexpr size_t kMaxBacklog = 1024 * 1024;  // 单个慢连接的待发送字节上限
 constexpr int kSelectTimeoutMs = 20;      // select 超时：够短以保响应，够长以省 CPU
 constexpr int kPingIntervalMs = 1000;     // 心跳间隔（同时算 RTT、判掉线）
 constexpr int kPeerTimeoutMs = 5000;      // 连续这么久没心跳就判掉线
 constexpr const char* kMagic = "PHOSPT";  // 发现报文标识
 
 constexpr int kHostId = 1;                // 主机对端 id 恒为 1
+
+template<class Task>
+bool launch(std::thread& thread, Task task, std::string& error) {
+    try {
+        thread = std::thread(std::move(task));
+        return true;
+    } catch (const std::system_error& e) {
+        error = e.what();
+        return false;
+    }
+}
 
 void append_u32_be(std::string& out, std::uint32_t value) {
     out.push_back(static_cast<char>((value >> 24) & 0xFF));
@@ -67,6 +80,7 @@ struct Net::Impl {
         std::string address;
         std::string inbuf;                  // 接收分帧缓冲
         std::vector<unsigned char> outbuf;  // 待发送字节
+        bool send_failed = false;
         bool hello = false;                 // 是否已完成握手
         double rtt_ms = -1.0;
         std::uint32_t ping_seq = 0;
@@ -153,24 +167,35 @@ struct Net::Impl {
     }
     void push_message(int from, const std::string& kind, const std::string& data) {
         std::lock_guard<std::mutex> lock(in_mtx);
-        if (incoming.size() >= kMaxIncoming) incoming.pop_front();
+        if (incoming.size() >= kMaxQueued) incoming.pop_front();
         incoming.push_back(Message{from, kind, data});
     }
     void push_event(const std::string& type, int peer, const std::string& name,
                     const std::string& reason = {}) {
         std::lock_guard<std::mutex> lock(ev_mtx);
+        if (events.size() >= kMaxQueued) events.pop_front();
         events.push_back(Event{type, peer, name, reason});
     }
 
     // ---- 发送 ----
     void queue_to(Peer& peer, const std::string& payload) {
+        if (peer.send_failed) return;
         const std::string frame = make_frame(payload);
         size_t sent = 0;
-        while (sent < frame.size()) {
+        // 旧帧只写出一半时，新帧必须排在它后面，否则接收端无法再正确分帧。
+        while (peer.outbuf.empty() && sent < frame.size()) {
             const int n = net::send_some(peer.sock, frame.data() + sent,
                                          static_cast<int>(frame.size() - sent));
-            if (n <= 0) break;
+            if (n < 0) {
+                peer.send_failed = true;
+                return;
+            }
+            if (n == 0) break;
             sent += static_cast<size_t>(n);
+        }
+        if (peer.outbuf.size() + frame.size() - sent > kMaxBacklog) {
+            peer.send_failed = true;
+            return;
         }
         if (sent < frame.size()) {
             peer.outbuf.insert(peer.outbuf.end(), frame.begin() + static_cast<long>(sent),
@@ -278,7 +303,7 @@ struct Net::Impl {
         }
         if (type == "peer_add" && role == Role::connected) {
             const int id = env.integer("id", 0);
-            if (id == 0 || id == self_id) return;
+            if (id <= kHostId || id == self_id) return;
             Peer peer;
             peer.id = id;
             peer.name = env.str("name", "player");
@@ -291,6 +316,7 @@ struct Net::Impl {
         }
         if (type == "peer_remove" && role == Role::connected) {
             const int id = env.integer("id", 0);
+            if (id <= kHostId) return;  // 主机连接的生存期只由实际 socket 决定
             if (auto it = conns.find(id); it != conns.end()) {
                 push_event("disconnected", id, it->second.name);
                 conns.erase(it);
@@ -337,6 +363,18 @@ struct Net::Impl {
             std::ostringstream rem;
             rem << "{\"t\":\"peer_remove\",\"id\":" << id << "}";
             broadcast_raw(id, make_payload(rem.str(), ""));
+        } else if (id == kHostId) {
+            // 客人只有一条真实连接。失去房主后其余对端也不再可达。
+            const bool handshake = role == Role::connecting;
+            conns.clear();
+            self_id = 0;
+            refresh_snapshot();
+            running.store(false);
+            if (handshake) set_error("host closed during handshake");
+            role = Role::off;
+            if (handshake) push_event("connect_failed", 0, name, "host closed during handshake");
+            else push_event("disconnected", id, name);
+            return;
         }
         if (notify) push_event("disconnected", id, name);
         refresh_snapshot();
@@ -369,16 +407,17 @@ struct Net::Impl {
             if (peer.inbuf.size() < 4 + len) break;
             const std::string payload = peer.inbuf.substr(4, len);
             peer.inbuf.erase(0, 4 + len);
-            handle_envelope(peer.id, payload);
+            const int id = peer.id;
+            handle_envelope(id, payload);
             // handle_envelope 可能移除了这个 peer（peer 引用失效）：重新查找
-            if (conns.find(peer.id) == conns.end()) return;
+            if (conns.find(id) == conns.end()) return;
         }
     }
 
-    void drain_outgoing() {
-        std::deque<Out> batch;
+    void drain_outgoing(std::deque<Out>& batch) {
         {
             std::lock_guard<std::mutex> lock(out_mtx);
+            if (outgoing.empty()) return;
             batch.swap(outgoing);
         }
         for (const Out& out : batch) {
@@ -397,6 +436,7 @@ struct Net::Impl {
                 queue_to(it->second, make_payload(env.str(), out.data));
             }
         }
+        batch.clear();
     }
 
     void tick_pings() {
@@ -460,9 +500,12 @@ struct Net::Impl {
         using clock = std::chrono::steady_clock;
         auto next_ping = clock::now();
 
+        std::vector<net::socket_t> reads, writes;
+        std::vector<int> readable_ids, writable_ids;
+        std::deque<Out> batch;
         while (running.load()) {
-            std::vector<net::socket_t> reads;
-            std::vector<net::socket_t> writes;
+            reads.clear();
+            writes.clear();
             if (role == Role::hosting && listener.valid()) reads.push_back(listener.native());
             if (role == Role::hosting && udp.valid()) reads.push_back(udp.native());
             if (wake.valid()) reads.push_back(wake.native());
@@ -473,6 +516,7 @@ struct Net::Impl {
             }
 
             const net::SelectResult ready = net::select_wait(reads, writes, kSelectTimeoutMs);
+            if (!running.load()) break;
 
             // 唤醒字节：只为把这次循环立刻拉起来 drain outgoing，读掉即可
             if (wake.valid() &&
@@ -498,7 +542,7 @@ struct Net::Impl {
             if (role == Role::hosting && listener.valid() &&
                 std::find(ready.readable.begin(), ready.readable.end(), listener.native()) !=
                     ready.readable.end()) {
-                for (;;) {
+                while (running.load()) {
                     std::string err;
                     net::Socket client = net::tcp_accept(listener, err);
                     if (!client.valid()) {
@@ -526,7 +570,7 @@ struct Net::Impl {
             }
 
             // 读对端
-            std::vector<int> readable_ids;
+            readable_ids.clear();
             for (const auto& [id, peer] : conns) {
                 if (peer.sock.valid() &&
                     std::find(ready.readable.begin(), ready.readable.end(), peer.sock.native()) !=
@@ -541,7 +585,7 @@ struct Net::Impl {
 
             // 写对端。send 出错即 drop_peer，而 drop_peer 会改 conns —— 与读对端同理，
             // 先把候选 id 收进列表再逐个查表处理；直接在范围 for 里 erase 会让迭代器失效
-            std::vector<int> writable_ids;
+            writable_ids.clear();
             for (const auto& [id, peer] : conns) {
                 if (!peer.sock.valid()) continue;  // 已知对端（无连接）不在这里发
                 if (peer.outbuf.empty()) continue;
@@ -564,32 +608,37 @@ struct Net::Impl {
                 }
             }
 
-            drain_outgoing();
+            drain_outgoing(batch);
 
             if (clock::now() >= next_ping) {
                 next_ping = clock::now() + std::chrono::milliseconds(kPingIntervalMs);
                 tick_pings();
             }
+            // 转发与广播可能正在遍历 conns，发送失败统一延后到轮末摘除。
+            writable_ids.clear();
+            for (const auto& [id, peer] : conns)
+                if (peer.send_failed) writable_ids.push_back(id);
+            for (int id : writable_ids) drop_peer(id, true);
         }
     }
 
-    void start_worker() {
+    bool start_worker(std::string& error) {
         if (!wake.valid()) {
             std::string wake_err;
             wake = net::udp_open(0, false, wake_err);
             wake_port = wake.valid() ? net::udp_local_port(wake) : 0;
         }
         running.store(true);
-        worker = std::thread([this] { worker_loop(); });
+        if (launch(worker, [this] { worker_loop(); }, error)) return true;
+        reset();
+        set_error(error);
+        return false;
     }
 
     void reset() {
         running.store(false);
-        // 先 shutdown（唤醒 worker 里的 select），**join 之后再 close**：在 worker 仍在
-        // select 这些句柄时 close 会 use-after-close。shutdown 只断方向，句柄还没关。
-        if (listener.valid()) net::shutdown_socket(listener);
-        for (auto& [id, peer] : conns)
-            if (peer.sock.valid()) net::shutdown_socket(peer.sock);
+        // conns 归 worker 独占。停机时也不能与接入、断线并发遍历，复用发送唤醒通道。
+        wake_worker();
         if (worker.joinable()) worker.join();
         disc_stop.store(true);
         if (disc_thread.joinable()) disc_thread.join();
@@ -614,9 +663,11 @@ struct Net::Impl {
         wake_port = 0;
         for (auto& [id, peer] : conns) peer.sock.close();
         conns.clear();
+        next_id = 2;
         {
             std::lock_guard<std::mutex> lock(state_mtx);
             peer_snapshot.clear();
+            last_error.clear();
         }
         {
             std::lock_guard<std::mutex> lock(in_mtx);
@@ -631,6 +682,7 @@ struct Net::Impl {
             outgoing.clear();
         }
         role = Role::off;
+        opts = {};
         self_id = 0;
         local_port = 0;
     }
@@ -665,7 +717,7 @@ bool Net::host(const Options& opts, std::string& err) {
         impl_->room_name = opts.name;
         impl_->room_open = true; // 新开的房默认可加入；开局时由卡带置 false
     }
-    impl_->start_worker();
+    if (!impl_->start_worker(err)) return false;
     log::info("net: hosting on port " + std::to_string(opts.port) + " as " + opts.name);
     return true;
 }
@@ -687,17 +739,21 @@ bool Net::join(const std::string& address, const Options& opts, std::string& err
     impl_->conns[kHostId] = std::move(host_peer);
     impl_->role = Impl::Role::connecting;
     impl_->local_port = opts.port;
-    impl_->start_worker();
+    if (!impl_->start_worker(err)) return false;
     log::info("net: joining " + address + ":" + std::to_string(opts.port) + " as " + opts.name);
     return true;
 }
 
 bool Net::join_async(const std::string& address, const Options& opts, std::string& err) {
     if (!impl_) return false;
-    if (impl_->role != Impl::Role::off || impl_->joining.exchange(true)) {
+    if (impl_->role != Impl::Role::off || impl_->joining.load()) {
         err = "net is busy";
         return false;
     }
+    // 客人断线后 worker 自行退出，重新加入之前由主线程收回它。
+    if (impl_->worker.joinable()) impl_->reset();
+    impl_->joining.store(true);
+    impl_->set_error({});
     impl_->opts = opts;
     impl_->local_port = opts.port;
     impl_->role = Impl::Role::connecting;
@@ -708,7 +764,7 @@ bool Net::join_async(const std::string& address, const Options& opts, std::strin
         impl_->join_done = false;
     }
     impl_->join_address = address;
-    impl_->join_thread = std::thread([this, address, opts] {
+    auto connect = [this, address, opts] {
         std::string connect_err;
         // 连接超时 1.5s：后台线程里等，主线程照常跑帧；FAIL 时不至于关服等太久
         net::Socket sock = net::tcp_connect(address, opts.port, 1500, connect_err);
@@ -719,13 +775,19 @@ bool Net::join_async(const std::string& address, const Options& opts, std::strin
             impl_->join_done = true;
         }
         impl_->joining.store(false);
-    });
+    };
+    if (!launch(impl_->join_thread, std::move(connect), err)) {
+        impl_->joining.store(false);
+        impl_->role = Impl::Role::off;
+        impl_->set_error(err);
+        return false;
+    }
     log::info("net: joining (async) " + address + ":" + std::to_string(opts.port));
     return true;
 }
 
 void Net::tick() {
-    if (!impl_) return;
+    if (!impl_ || !impl_->join_thread.joinable()) return;
     net::Socket sock;
     std::string err;
     {
@@ -750,7 +812,8 @@ void Net::tick() {
     host_peer.last_seen = std::chrono::steady_clock::now();
     impl_->conns[kHostId] = std::move(host_peer);
     impl_->role = Impl::Role::connecting;
-    impl_->start_worker();
+    if (!impl_->start_worker(err))
+        impl_->push_event("connect_failed", 0, impl_->join_address, err);
 }
 
 void Net::stop() {
@@ -787,7 +850,7 @@ int Net::host_id() const {
     return impl_->role == Impl::Role::off ? 0 : kHostId;
 }
 
-int Net::port() const { return impl_->local_port; }
+int Net::port() const { return impl_->role == Impl::Role::off ? 0 : impl_->local_port; }
 
 std::string Net::local_ip() const { return net::local_address(); }
 
@@ -802,9 +865,13 @@ std::vector<Net::PeerInfo> Net::peers() const {
 bool Net::send(int to, const std::string& kind, const std::string& data_json) {
     if (impl_->role == Impl::Role::off || impl_->role == Impl::Role::connecting) return false;
     if (kind.rfind("net.", 0) == 0) return false;  // 保留前缀
-    if (data_json.size() > static_cast<size_t>(kMaxFrame - 256)) return false;  // 见上：帧上限预留
+    if (data_json.size() > kMaxFrame - 256 || kind.size() > kMaxFrame) return false;
+    // 短类型名即使逐字节转义也能放进预留区。长名称按实际编码检查，留足路由字段。
+    if (kind.size() > 31 && json::quote(kind).size() + data_json.size() + 64 > kMaxFrame)
+        return false;
     {
         std::lock_guard<std::mutex> lock(impl_->out_mtx);
+        if (impl_->outgoing.size() >= kMaxQueued) return false;
         impl_->outgoing.push_back(Impl::Out{to, kind, data_json});
     }
     impl_->wake_worker();  // 立刻叫醒 worker 去发，别等 select 超时（见 wake 成员注释）
@@ -902,7 +969,7 @@ bool Net::discover_async(int timeout_ms) {
     impl_->disc_stop.store(false);
     const int port = impl_->opts.discovery_port > 0 ? impl_->opts.discovery_port : 45454;
     const int timeout = std::max(0, timeout_ms);
-    impl_->disc_thread = std::thread([this, port, timeout] {
+    auto scan = [this, port, timeout] {
         std::vector<Discovered> found = discover_scan(port, timeout, &impl_->disc_stop);
         {
             std::lock_guard<std::mutex> lock(impl_->disc_mtx);
@@ -910,8 +977,12 @@ bool Net::discover_async(int timeout_ms) {
             impl_->disc_ready = true;
         }
         impl_->disc_running.store(false);
-    });
-    return true;
+    };
+    std::string error;
+    if (launch(impl_->disc_thread, std::move(scan), error)) return true;
+    impl_->disc_running.store(false);
+    impl_->set_error(error);
+    return false;
 }
 
 std::optional<std::vector<Net::Discovered>> Net::poll_discovered() {
