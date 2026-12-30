@@ -6,9 +6,15 @@ from tempfile import NamedTemporaryFile
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
+from editor_watch import shared_read
+
+MAX_MAP_BYTES = 512 * (512 + 2)  # 允许每行以 CRLF 结束。
+
 
 def load_rows(data):
-    rows = data.decode("ascii").splitlines()
+    # 与 phos.assets.rows 的 getline 一致。splitlines 还会吞掉垂直制表符等地图内容。
+    rows = data.decode("ascii").removesuffix("\n").split("\n")
+    rows = [row.removesuffix("\r") for row in rows]
     if (not 1 <= len(rows) <= 512 or not 1 <= len(rows[0]) <= 512 or
             any(len(row) != len(rows[0]) or not row.isprintable() for row in rows)):
         raise ValueError("需要 1..512 行等宽可打印 ASCII 文本，宽度 1..512 格")
@@ -77,7 +83,7 @@ class MapEditor(ttk.Frame):
         self.reset()
 
     def reset(self, cols=28, rows=16, path=None):
-        data = path.read_bytes() if path else None
+        data = shared_read(path, MAX_MAP_BYTES) if path else None
         lines = load_rows(data) if path else ["." * cols] * rows
         self.original, self.path = data, path
         self.rows = lines
@@ -123,8 +129,10 @@ class MapEditor(ttk.Frame):
         tmp = None
         try:
             path = map_path(self.project, name)
-            if self.path and (path != self.path or path.read_bytes() != self.original):
-                raise ValueError("地图在外部已改变。请保留自己的修改后再重新打开。")
+            if self.path:
+                with path.open("rb") as stream:
+                    if path != self.path or stream.read(len(self.original) + 1) != self.original:
+                        raise ValueError("地图在外部已改变。请保留自己的修改后再重新打开。")
             data = ("\n".join(self.rows) + "\n").encode("ascii")
             with NamedTemporaryFile(dir=path.parent, delete=False) as file:
                 tmp = Path(file.name)

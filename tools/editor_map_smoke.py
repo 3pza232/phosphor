@@ -92,18 +92,25 @@ def verify(tmp):
         editor.reset()
         editor.open(level)
         assert editor.rows[0][:4] == "#.#." and len(editor.rows) == 16
-        for bad in (b"", b"ab\nc", b"\0", b"a" * 513):
+        assert load_rows(b"..\r\n##\r\n") == ["..", "##"]
+        for bad in (b"", b"ab\nc", b"\0", b"a" * 513, b"ab\vcd", b"ab\rcd", b"ab\fcd"):
             try:
                 load_rows(bad)
             except ValueError:
                 continue
-            raise AssertionError("invalid rows accepted")
+            raise AssertionError(f"invalid rows accepted: {bad[:10]!r}")
         try:
             map_path(path, tmp / "outside.map")
         except ValueError:
             pass
         else:
             raise AssertionError("map escaped project")
+        oversized = b"." * (512 * 514 + 1)
+        level.write_bytes(oversized)
+        editor.open(level)
+        assert "过大" in errors.pop() and editor.rows[0][:4] == "#.#."
+        assert not editor.save() and level.read_bytes() == oversized
+        assert "外部" in errors.pop()
         level.write_bytes(b"outside\n")
         assert not editor.save() and level.read_bytes() == b"outside\n"
         assert "外部" in errors.pop()
