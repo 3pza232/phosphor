@@ -1,5 +1,6 @@
 """真实 Tk 窗口操作、模板项目与字符地图往返。仅使用隔离目录。"""
 
+from contextlib import ExitStack
 import subprocess
 import wave
 from pathlib import Path
@@ -33,11 +34,13 @@ def verify(tmp):
     root = tk.Tk()
     errors = []
     root.report_callback_exception = lambda kind, err, tb: errors.append(str(err))
-    with patch(
+    with ExitStack() as cleanup, patch(
         "tkinter.messagebox.showerror",
         side_effect=lambda title, text, **kw: errors.append(text),
     ):
         app = Editor(root, database=tmp / "test.db")
+        # 断言失败时也先释放 Windows 文件句柄，避免清理异常掩盖原始失败。
+        cleanup.callback(app.library.db.close)
         root.update()
         with (
             patch("tkinter.simpledialog.askstring", return_value="demomap"),
@@ -58,10 +61,15 @@ def verify(tmp):
         m.step(1)
         assert m.count == 6 and m.index == 1 and m.photo
         m.play()
-        root.update()
+        # update() 可能同时执行多次到期回调。先验证首帧，再确定性推进一次。
         assert m.timer and m.index == 1 and m.position.get() == "2 / 6"
+        assert m.timer in root.tk.call("after", "info")
+        m.after_cancel(m.timer)
+        m.tick()
+        assert m.timer and m.index == 2 and m.position.get() == "3 / 6"
+        timer = m.timer
         m.step(1)
-        assert m.index == 2 and not m.timer
+        assert m.index == 3 and not m.timer and timer not in root.tk.call("after", "info")
         clip = path / "silence.wav"
         with wave.open(str(clip), "wb") as output:
             output.setparams((1, 2, 8000, 0, "NONE", ""))
