@@ -16,6 +16,7 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -97,6 +98,7 @@ struct ControlChannel::Impl {
     std::thread thread;
 
     std::mutex queue_mutex;
+    std::condition_variable ready;
     std::vector<ControlCommand> queue;
 
     std::mutex send_mutex;
@@ -166,6 +168,7 @@ struct ControlChannel::Impl {
                 queue.push_back(std::move(command));
             }
         }
+        if (!queue_full) ready.notify_one();
         if (queue_full) {
             // 队列满（命令突发而来、主线程还没排空）：明确回错，而不是无限堆积吃内存
             send_line("{\"id\":" + std::to_string(command.id) +
@@ -207,7 +210,11 @@ struct ControlChannel::Impl {
                 // 致命错误：明确标记通道已停，别让 running() 继续撒谎
                 log::warn("control: accept failed (" + std::to_string(error) + "), channel stopped");
                 connected.store(false);
-                running.store(false);
+                {
+                    std::lock_guard<std::mutex> lock(queue_mutex);
+                    running.store(false);
+                }
+                ready.notify_one();
                 break;
             }
 
@@ -258,6 +265,7 @@ ControlChannel::~ControlChannel() { stop(); }
 
 bool ControlChannel::start(uint16_t port, std::string& err) {
     if (impl_->running.load()) return true;
+    if (impl_->thread.joinable()) stop();
     ensure_winsock();
 
     impl_->port = port;
@@ -299,7 +307,8 @@ bool ControlChannel::start(uint16_t port, std::string& err) {
 }
 
 void ControlChannel::stop() {
-    if (!impl_ || !impl_->running.load()) return;
+    // accept 出错时后台线程已将 running 置为 false，仍须回收线程和监听句柄。
+    if (!impl_ || !impl_->thread.joinable()) return;
 
     impl_->stopping.store(true);
     Socket client = kInvalidSocket;
@@ -314,9 +323,10 @@ void ControlChannel::stop() {
     }
     if (impl_->listener != kInvalidSocket) {
         close_socket(impl_->listener);  // 让阻塞中的 accept 立即返回
-        impl_->listener = kInvalidSocket;
     }
-    if (impl_->thread.joinable()) impl_->thread.join();
+    impl_->thread.join();
+    impl_->listener = kInvalidSocket;
+    impl_->queue.clear();
 
     impl_->running.store(false);
     impl_->connected.store(false);
@@ -327,6 +337,12 @@ bool ControlChannel::running() const { return impl_ && impl_->running.load(); }
 bool ControlChannel::connected() const { return impl_ && impl_->connected.load(); }
 
 uint16_t ControlChannel::port() const { return impl_ ? impl_->port : 0; }
+
+void ControlChannel::wait_for_command() {
+    // 同一把锁保护入队和等待条件，避免命令恰在 poll 与休眠之间到达时漏唤醒。
+    std::unique_lock<std::mutex> lock(impl_->queue_mutex);
+    impl_->ready.wait(lock, [this] { return !impl_->queue.empty() || !impl_->running.load(); });
+}
 
 std::vector<ControlCommand> ControlChannel::take_commands() {
     std::vector<ControlCommand> out;

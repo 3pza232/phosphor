@@ -13,6 +13,8 @@
 
 from __future__ import annotations
 
+import time
+
 from phos import Host, main_guard, reporter
 
 #: 卡带屏幕上的两处文案，按主机当前界面语言取。
@@ -28,7 +30,10 @@ def run() -> int:
     report, _ = reporter("control channel")
 
     with Host(cart="carts/snake") as host:
+        time.sleep(0.08)  # 模拟首次连接或准备输入时的延迟
         state = host.state()
+        report.check(state.get("frame") == 0 and state.get("stepping") is True,
+                     "headless Host waits at frame zero before the first command")
         report.check(state.get("ok") is True, "state.query answers ok")
         report.check(isinstance(state.get("frame"), int), "state.query reports a frame number")
         report.check(state.get("mode") == "PLAYING", "snake is running (mode=PLAYING)")
@@ -53,6 +58,7 @@ def run() -> int:
 
         # 单步的确定性：两次 time.step 的帧号差必须精确等于请求的帧数
         first = host.step(30).get("frame")
+        report.check(first == 30, "first step starts at frame zero")
         second = host.step(10)
         report.check(second.get("frame", 0) - first == 10, "time.step is exact (30 then 10 -> delta 10)")
         report.check(second.get("stepping") is True, "stepping mode is on after time.step")
@@ -125,6 +131,15 @@ def run() -> int:
         huge._connect()
         report.check(huge.state().get("cart", {}).get("id") == "snake", "reconnected to the same cart")
     report.check(huge.exited_cleanly, "reconnected host exits without a kill")
+
+    with Host(cart="carts/snake", start_stepping=False) as realtime:
+        initial = realtime.state()
+        report.check(not initial["stepping"] and realtime.state()["frame"] > initial["frame"],
+                     "headless real-time startup remains available")
+
+    with Host(cart="carts/snake", extra=("--frames", "3")) as limited:
+        report.check(limited.step(8)["frame"] == 3 and limited.wait() == 0,
+                     "frame limit completes the pending step before exit")
 
     return report.finish()
 

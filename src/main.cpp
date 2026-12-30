@@ -212,6 +212,7 @@ int main(int argc, char** argv) {
                 "  --headless           在无窗口模式下运行\n"
                 "  --frames <N>         运行 N 个逻辑帧后退出\n"
                 "  --seed <N>           指定随机种子\n"
+                "  --start-stepping     配合 --headless --control 从第 0 帧等待单步命令\n"
                 "  --control <端口>     启用本地 TCP 控制通道（NDJSON）\n"
                 "\n"
                 "输出：\n"

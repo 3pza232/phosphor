@@ -102,7 +102,8 @@ def compare(root):
     (cart / "main.lua").write_text(PROBE, encoding="utf8")
     with Host(cart=str(cart), extra=("--seed", str(SEED), "--save-dir", str(root / "shell-saves")),
               log_path=str(root / "host.log")) as host:
-        # 连接前 Shell 可能已经推进。先接管时钟，再重新装卡建立可复现的起点。
+        assert host.state()["frame"] == 0
+        # 主机时钟继续走，重装只重置游戏自身的时钟。
         host.step(2)
         for saved, plan in [(0, PLAN), (3, [(1, "")]), (3, [(2, "right"), (1, "")]), (3, [(4, "")])]:
             assert host.send("cart.reload")["ok"]

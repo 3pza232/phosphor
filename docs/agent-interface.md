@@ -46,6 +46,7 @@ agent 能看着状态一步步来；`--seed` 负责随机数可复现。
 
 交互（agent 调试）：
   --control <port>       开启控制通道（本地 TCP，NDJSON），见第三节
+  --start-stepping       无头控制会话从第 0 帧等待命令，须配合 --headless --control <port>
   --log <file>           主机日志落盘：每条带墙钟时间与逻辑帧号，见第三节末
 
 DevKit：
@@ -243,7 +244,9 @@ phosphor-shell --pack carts/snake --json
 
 ### 时间语义
 
-- 默认**实时模式**：逻辑帧按 60Hz 推进（无头模式下带节流，不会空转吃满 CPU）
+- 命令行默认实时推进，逻辑帧按 60 Hz 节流。
+- 需要复现首帧输入时加 `--start-stepping`。入口和 `init` 照常执行，首次 `time.step` 之前不执行更新。可以先查询状态或注入输入，连接延迟不会改变游戏时间。控制通道启动失败时退出。
+- `tools/phos.py` 的无头 `Host` 默认启用上述选项。需要实时推进或连接旧版 Shell 时传 `start_stepping=False`。窗口模式仍实时启动。
 - 发出第一个 `time.step` 后进入**单步模式**：逻辑帧只在收到 `time.step` 时推进，
   且每次回包代表"这 N 帧已经跑完"。agent 因此可以写出完全确定的
   "注入输入 → 推进 N 帧 → 读屏幕" 循环
@@ -252,7 +255,7 @@ phosphor-shell --pack carts/snake --json
 ### 客户端示例（PowerShell）
 
 ```powershell
-$p = Start-Process ./phosphor-shell.exe -ArgumentList "--cart carts/snake --control 7654 --headless" -PassThru -NoNewWindow
+$p = Start-Process ./phosphor-shell.exe -ArgumentList "--cart carts/snake --control 7654 --headless --start-stepping" -PassThru -NoNewWindow
 Start-Sleep -Milliseconds 900
 $c = New-Object System.Net.Sockets.TcpClient("127.0.0.1", 7654)
 $w = New-Object System.IO.StreamWriter($c.GetStream()); $w.AutoFlush = $true

@@ -26,6 +26,7 @@ struct CliOptions {
     std::optional<int> control;         // 控制通道端口（本地 TCP，NDJSON）
     std::optional<std::string> log_file;  // 主机日志落盘路径（含时间戳与帧号）
     bool json = false;                  // 机器可读输出使用 JSON
+    bool start_stepping = false;        // 无头控制会话从第 0 帧等待首条推进命令
     bool headless = false;              // 无窗口纯逻辑运行
     int frames = -1;                    // 运行 N 个逻辑帧后退出（-1 = 不限）
     bool dump_screen = false;           // 退出时打印屏幕文本

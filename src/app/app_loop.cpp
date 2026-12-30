@@ -47,6 +47,8 @@ bool App::load_initial_cart(const CliOptions& opts) {
 }
 
 int App::run_headless(const CliOptions& opts) {
+    if (opts.start_stepping && !control_.running()) return 2;
+    agent_.stepping = opts.start_stepping;
     if (!load_initial_cart(opts)) return 2;
 
     // headless 不初始化音频设备（agent/CI 场景保持静音且零设备依赖）
@@ -61,14 +63,22 @@ int App::run_headless(const CliOptions& opts) {
     const long start_frame = frame_count_;
 
     while (!quit_) {
+        const bool was_stepping = agent_.stepping;
         poll_control();
-
-        // 单步模式：时间由 agent 的 time.step 驱动，空闲时不做任何推进
-        if (control_time_driven() && agent_.pending_steps <= 0) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (quit_) break;
+        if (budget >= 0 && frame_count_ - start_frame >= budget) {
+            if (agent_.pending_steps > 0) {
+                agent_.pending_steps = 0;
+                complete_step_request();
+            }
+            break;
+        }
+        if (was_stepping && !agent_.stepping) last = clock::now();
+        if (agent_.stepping && !control_.running()) return 2;
+        if (agent_.stepping && agent_.pending_steps <= 0) {
+            control_.wait_for_command();
             continue;
         }
-        if (budget >= 0 && frame_count_ - start_frame >= budget) break;
 
         // 无头没有窗口/渲染器；无头的单步由 agent_.stepping 决定
         // （与窗口批处理路径的 consumes_step 是同一个语义）

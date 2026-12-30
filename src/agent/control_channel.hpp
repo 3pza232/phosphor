@@ -37,6 +37,9 @@ public:
     /// 是否有客户端连接（agent 可用于判断握手完成）
     bool connected() const;
 
+    /// 仅供无头单步空闲时调用。队列已有命令时立即返回。
+    void wait_for_command();
+
     /// 主线程每帧调用：取走并清空待处理命令
     std::vector<ControlCommand> take_commands();
 

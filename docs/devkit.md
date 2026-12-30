@@ -561,10 +561,10 @@ API 11 的余晖中继站用 `./phosphor-shell.exe --cart devkit/examples/relay`
 人类试玩用窗口，脚本与 CI 用控制通道：
 
 ```bash
-phosphor-shell --cart carts/mygame --control 7654 --headless
+phosphor-shell --cart carts/mygame --control 7654 --headless --start-stepping
 ```
 
-连上 `127.0.0.1:7654` 后按 NDJSON 收发（协议全集见
+使用 `--start-stepping` 时，主机完成初始化后在第 0 帧等待。无头 `phos.Host` 默认开启此选项，传入 `start_stepping=False` 可实时启动。连上 `127.0.0.1:7654` 后按 NDJSON 收发（协议全集见
 [agent-interface.md](agent-interface.md)）：
 
 ```jsonc

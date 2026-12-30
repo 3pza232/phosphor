@@ -3,6 +3,7 @@
 
 在 phosphor-shell.exe 所在目录运行。控制通道仅依赖 Python 标准库。
 Host 默认隔离配置、存档和最近记录，截图裁剪函数另需 Pillow。
+无头时从第 0 帧等待单步命令。实时运行或使用旧 Shell 时传 start_stepping=False。
 
 用法::
 
@@ -72,6 +73,7 @@ class Host:
         log_path: str | None = None,
         headless: bool = True,
         config: str | None = None,
+        start_stepping: bool = True,
     ) -> None:
         if not os.path.exists(exe):
             raise HostError(f"{exe} 不存在——请在含 phosphor-shell.exe 的构建目录里运行")
@@ -99,6 +101,8 @@ class Host:
         args += ["--control", str(self.port)]
         if headless:
             args.append("--headless")  # 要"开窗给人看"的脚本必须能关掉它
+            if start_stepping:
+                args.append("--start-stepping")  # 连接耗时不应改变初始帧和动画相位
         args += ["--config", config]
         args += list(extra)
         for flag, name in (("--recent", "recent.txt"), ("--save-dir", "saves")):

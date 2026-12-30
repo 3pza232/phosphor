@@ -65,6 +65,8 @@ std::optional<std::string> parse_cli(int argc, char** argv, CliOptions& out) {
             out.check_api = true;
         } else if (arg == "--check-packs") {
             out.check_packs = true;
+        } else if (arg == "--start-stepping") {
+            out.start_stepping = true;
         } else if (arg == "--control") {
             if (auto err = need_value("--control")) return err;
             out.control = std::atoi(argv[++i]);
@@ -90,6 +92,8 @@ std::optional<std::string> parse_cli(int argc, char** argv, CliOptions& out) {
             return "unknown option: " + arg;
         }
     }
+    if (out.start_stepping && (!out.headless || !out.control || *out.control < 1 || *out.control > 65535))
+        return "--start-stepping requires --headless and --control <1..65535>";
     return std::nullopt;
 }
 
