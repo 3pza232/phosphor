@@ -125,14 +125,20 @@ def sdk_events(project):
             return []
         if log.is_file() and log.resolve() == log:
             data = shared_read(log, 1024 * 1024)
-            parsed = (json.loads(line) for line in data.splitlines()[-100:])
-            return [
-                tuple(row)
-                for row in parsed
-                if isinstance(row, list)
-                and len(row) in (3, 4)
-                and all(isinstance(x, str) and len(x) <= 200 for x in row)
-            ][::-1]
+            # 写入可能中断或刚好读到半行。隔离单行错误，下一次扫描重新读取尾部。
+            rows = []
+            for line in reversed(data.rsplit(b"\n", 101)[-101:]):
+                if not line or len(line) > 12288:
+                    continue
+                try:
+                    row = json.loads(line)
+                    if (isinstance(row, list) and len(row) in (3, 4)
+                            and all(isinstance(x, str) and len(x) <= 200 for x in row)):
+                        "".join(row).encode("utf8")  # 排除 Tk 无法显示的孤立代理码点。
+                        rows.append(tuple(row))
+                except (ValueError, RecursionError):
+                    continue
+            return rows[:100]
     except (OSError, ValueError, TypeError, RuntimeError):
         return None
     return None

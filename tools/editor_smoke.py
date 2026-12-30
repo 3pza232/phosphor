@@ -13,9 +13,9 @@ from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 
 from editor import Editor, BUILD, ROOT, OUT
-from editor_follow import HISTORY_LIMIT, TEXT_BUDGET, ScriptChange
+from editor_follow import Follow, HISTORY_LIMIT, TEXT_BUDGET, ScriptChange
 from project_sdk import Project, player_token
-from editor_watch import Watch, catalog, files, git
+from editor_watch import Watch, catalog, files, git, sdk_events
 
 EXAMPLES = ROOT / "package/devkit/examples"
 
@@ -45,6 +45,32 @@ def close_window(pid):
         return True
 
     return not user.EnumWindows(match, 0)
+
+
+def check_event_stream(project):
+    """同一秒重复检查、残缺行和文件轮换都不能挡住下一次预览。"""
+    project.mkdir()
+    (project / "manifest.lua").touch()
+    log = project / ".phosphor/events.jsonl"
+    log.parent.mkdir()
+    check = b'["now","SDK   check","ok",""]\n'
+    preview = b'["now","SDK   preview","ok","20261230-123456-abcdefgh"]\n'
+    log.write_bytes(check)
+    follow = Follow(project)
+    assert follow.scan() == []
+    log.write_bytes(check + preview + check)
+    assert [e.kind for e in follow.scan()] == ["preview"]
+    second = preview.replace(b"abcdefgh", b"ijklmnop")
+    log.write_bytes(check + preview + b'\xff\n' + second[:20])
+    assert follow.scan() == []
+    with log.open("ab") as stream:
+        stream.write(second[20:])
+    assert len(sdk_events(project)) == 3
+    assert [e.target for e in follow.scan()] == ["20261230-123456-ijklmnop"]
+    log.unlink()
+    assert follow.scan() == []
+    log.write_bytes(second)
+    assert follow.scan() == []
 
 
 def check_follow(view, project, scan):
@@ -428,6 +454,7 @@ def run():
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as folder:
         base = Path(folder)
+        check_event_stream(base / "event-stream")
         carts, examples = base / "package/carts", base / "package/devkit/examples"
         carts.mkdir(parents=True)
         project = examples / "bankshot"

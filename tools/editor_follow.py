@@ -91,16 +91,16 @@ class Follow:
             return None
         records = []
         if events is not None:
-            # 日志倒序，找到上次的游标为止。日志短暂消失时不能重播旧的试玩。
+            # 同秒多次检查的文本可能完全相同。只有带独立产物或进程标识的记录才能作游标。
+            actions = [event for row in events if (event := activity(row))]
             if self.recent is not None:
-                for row in events:
-                    if row in self.recent:
+                for event in actions:
+                    if event.target in self.recent:
                         break
-                    event = activity(row)
-                    if event:
-                        records.append(event)
-            if events or self.recent is None:
-                self.recent = set(events)
+                    records.append(event)
+            # 日志轮换或读取到半行时保留游标，不重播上一轮试玩。
+            if actions or self.recent is None:
+                self.recent = {event.target for event in actions}
 
         current = {(self.project, k): v for k, v in listing.items()}
         initial = self.watch.stable is None
