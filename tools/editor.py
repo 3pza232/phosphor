@@ -23,9 +23,9 @@ from editor_export import BUILD, ROOT, ExportPanel
 from editor_map import MapEditor
 from editor_media import Media
 from editor_trace import TraceView
-from editor_timeline import Timeline
+from editor_timeline import ActivityList, Timeline
 from editor_art import SIGNAL
-from editor_follow import ARTIFACT, Follow, ScriptChange
+from editor_follow import Follow, ScriptChange
 from editor_ui import (
     BG,
     DEEP,
@@ -39,6 +39,7 @@ from editor_ui import (
     Action,
     AssetView,
     Rows,
+    ProjectTree,
     Tabs,
     fit_tail,
     label,
@@ -188,15 +189,11 @@ class Editor:
         label(title, "项目文件", size=15, bold=True, fg=INK).pack(side="left")
         label(title, "打开目录 ↗", fg=MINT, cursor="hand2").pack(side="right")
         title.winfo_children()[-1].bind("<Button-1>", lambda _: os.startfile(self.project))
-        self.tree = ttk.Treeview(left, show="tree", columns=("git",), selectmode="browse")
-        self.tree.column("#0", width=191, minwidth=80)
-        self.tree.column("git", width=36, anchor="center", stretch=False)
+        self.tree = ProjectTree(left)
         scroll = ttk.Scrollbar(left, command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.tree.pack(fill="both", expand=True)
-        for key, color in (("new", MINT), ("change", "#f0bc7a"), ("deleted", "#fa888f")):
-            self.tree.tag_configure(key, foreground=color)
         self.tree.bind("<<TreeviewSelect>>", self.inspect)
         self.main = main = tk.Frame(self.detail, bg=BG, padx=20, pady=16)
         main.pack(fill="both", expand=True)
@@ -231,14 +228,7 @@ class Editor:
         actions.pack(fill="x", pady=(0, 12))
         Action(actions, "复制 MCP 配置", self.copy_mcp, 144, "\ue8c8").pack(side="right")
         label(actions, "双击高亮记录查看预览截图或逐步验收结果", bg=BG, fg=DIM).pack(side="left")
-        self.activity = ttk.Treeview(activity, columns=("time", "op", "path"), show="headings")
-        for key, name, width in (
-            ("time", "时间", 130),
-            ("op", "操作", 130),
-            ("path", "文件或工具结果", 400),
-        ):
-            self.activity.heading(key, text=name)
-            self.activity.column(key, width=width, anchor="w")
+        self.activity = ActivityList(activity)
         self.tabs.add(self.media, text="媒体", tool=True)
         self.tabs.add(self.editor, text="地图", tool=True)
         scroller = ttk.Scrollbar(activity, command=self.activity.yview)
@@ -246,8 +236,6 @@ class Editor:
         scroller.pack(side="right", fill="y")
         self.activity.pack(fill="both", expand=True)
         self.trace = TraceView(activity)
-        self.activity.tag_configure("frame", foreground=MINT)
-        self.activity.tag_configure("failed", foreground="#ff9789")
         self.activity.bind("<Double-1>", lambda e: self.show_artifact(self.activity.identify_row(e.y)))
         self.activity.bind("<Return>", lambda e: self.show_artifact(self.activity.focus()))
         self.tabs.add(activity, text="开发记录")
@@ -543,6 +531,8 @@ class Editor:
         self.trace.close()
         self.editor.reset()
         self.editor.project = self.project = None
+        self.tree.reset()
+        self.activity.reset()
         self.image = self.photo = None
         self.screen.delete("all")
         self.text("")
@@ -571,7 +561,7 @@ class Editor:
         self.caption.set(project.name)
         self.root.title(f"{project.name}    /    PHOSPHOR Editor")
         self.tabs.select(0)
-        self.tree.delete(*self.tree.get_children())
+        self.tree.reset()
         self.update_detail()
         self.show(None, "按需运行，使用独立的存档与副本")
         self.text("选择文件查看内容")
@@ -792,62 +782,19 @@ class Editor:
                 state += "    ·    " + str(error)
         self.subtitle.set(f"{state}   ·   {len(entries)} 个文件")
         self.assets.update_files(entries)
-        # 就地更新树节点，保留展开状态、当前选择和滚动位置。
-        visible = set()
-        for rel in sorted(set(entries) | set(changes)):
-            if not rel.parts or rel.is_absolute() or ".." in rel.parts:
-                continue
-            parent = ""
-            for part in rel.parts:
-                key = parent + "/" + part if parent else part
-                visible.add(key)
-                if not self.tree.exists(key):
-                    self.tree.insert(parent, "end", iid=key, text=part, open=len(rel.parts) < 3)
-                parent = key
-            status = changes.get(rel, "")
-            tag = (
-                "deleted"
-                if "D" in status
-                else "new"
-                if status in ("??", "A")
-                else "change"
-                if status
-                else ""
-            )
-            self.tree.item(parent, values=(status,), tags=(tag,))
-
-        def prune(parent):
-            for key in self.tree.get_children(parent):
-                if key in visible:
-                    prune(key)
-                else:
-                    self.tree.delete(key)
-
-        prune("")
+        self.tree.sync(entries, changes)
         self.update_activity(changes)
 
     def update_activity(self, changes):
-        self.activity.delete(*self.activity.get_children())
-        self.artifacts = {}
-        for stamp, op, desc, *extra in getattr(self, "operations", {}).get(self.project, []):
-            title = "SDK   验收" if op == "SDK   scenario" else op
-            row = self.activity.insert("", "end", values=(stamp, title, desc))
-            if extra and ARTIFACT.fullmatch(extra[0]):
-                self.artifacts[row] = (extra[0], stamp, desc, op)
-                self.activity.item(row, tags=("failed" if "失败" in desc else "frame",))
-        for stamp, event in self.events:
-            if event.project == self.project:
-                self.activity.insert("", "end", values=(stamp, event.action, event.name.as_posix()))
-        for file, code in changes.items():
-            self.activity.insert("", "end", values=("Git", code, file.as_posix()))
-        if not self.activity.get_children():
-            self.activity.insert("", "end", values=("—", "等待变化", "跟踪文件、Git 与共享 SDK 操作"))
+        ops = getattr(self, "operations", {}).get(self.project, [])
+        events = [(stamp, e) for stamp, e in self.events if e.project == self.project]
+        self.activity.sync(changes, ops, events)
 
     def show_artifact(self, row):
-        if not self.project or row not in self.artifacts:
+        if not self.project or row not in self.activity.artifacts:
             return
         self.pin_view()
-        folder, stamp, desc, op = self.artifacts[row]
+        folder, stamp, desc, op = self.activity.artifacts[row]
         self.detach_player()
         self.open_record(folder, stamp, desc, op, automatic=False)
 

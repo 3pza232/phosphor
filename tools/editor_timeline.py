@@ -2,10 +2,77 @@
 
 from time import strftime
 import tkinter as tk
-from tkinter import font
+from tkinter import font, ttk
 
-from editor_follow import HISTORY_LIMIT, TEXT_BUDGET, ScriptChange
+from editor_follow import ARTIFACT, HISTORY_LIMIT, TEXT_BUDGET, ScriptChange
 from editor_ui import Action, DIM, EDGE, INK, MINT, PANEL, SURFACE, UI, ScrollRows, fit_tail, label
+
+
+class ActivityList(ttk.Treeview):
+    """开发记录中的 Git 行独立更新。只刷新 SDK 事件时保留文件行和滚动位置。"""
+
+    def __init__(self, parent):
+        super().__init__(parent, columns=("time", "op", "path"), show="headings")
+        for key, name, width in (
+            ("time", "时间", 130),
+            ("op", "操作", 130),
+            ("path", "文件或工具结果", 400),
+        ):
+            self.heading(key, text=name)
+            self.column(key, width=width, anchor="w")
+        self.tag_configure("frame", foreground=MINT)
+        self.tag_configure("failed", foreground="#ff9789")
+        self.git_rows = {}
+        self.log_rows = []
+        self.artifacts = {}
+        self.last_log = None
+
+    def reset(self):
+        self.delete(*self.get_children())
+        self.artifacts.clear()
+        self.git_rows.clear()
+        self.log_rows.clear()
+        self.last_log = None
+
+    def sync(self, changes, operations, events):
+        # Git 可能有数千项，不能每次写文件都经 Tk 重建。
+        status = {path.as_posix(): code for path, code in changes.items()}
+        for name in self.git_rows.keys() - status.keys():
+            self.delete(self.git_rows.pop(name)[0])
+        for name, code in status.items():
+            row, previous = self.git_rows.get(name, (None, None))
+            if code == previous:
+                continue
+            values = ("Git", code, name)
+            if row is None:
+                row = self.insert("", "end", values=values)
+            else:
+                self.item(row, values=values)
+            self.git_rows[name] = row, code
+
+        log = operations, events, bool(status)
+        if self.last_log == log:
+            return
+        self.last_log = log
+        if self.log_rows:
+            self.delete(*self.log_rows)
+            self.log_rows.clear()
+        self.artifacts.clear()
+
+        def add(*values):
+            row = self.insert("", len(self.log_rows), values=values)
+            self.log_rows.append(row)
+            return row
+
+        for stamp, op, desc, *extra in operations:
+            row = add(stamp, "SDK   验收" if op == "SDK   scenario" else op, desc)
+            if extra and ARTIFACT.fullmatch(extra[0]):
+                self.artifacts[row] = extra[0], stamp, desc, op
+                self.item(row, tags=("failed" if "失败" in desc else "frame",))
+        for stamp, event in events:
+            add(stamp, event.action, event.name.as_posix())
+        if not self.log_rows and not status:
+            add("—", "等待变化", "跟踪文件、Git 与共享 SDK 操作")
 
 
 class Timeline(ScrollRows):

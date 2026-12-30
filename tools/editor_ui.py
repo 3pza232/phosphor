@@ -303,6 +303,63 @@ class Rows(ScrollRows):
             self.create_rectangle(w - 4, pos, w - 1, pos + size, fill="#42495e", width=0)
 
 
+class ProjectTree(ttk.Treeview):
+    """按文件路径和 Git 标记增量更新。内容变化不应重建节点、折叠目录或抢走选择。"""
+
+    def __init__(self, parent):
+        super().__init__(parent, show="tree", columns=("git",), selectmode="browse")
+        self.column("#0", width=191, minwidth=80)
+        self.column("git", width=36, anchor="center", stretch=False)
+        for key, color in (("new", MINT), ("change", "#f0bc7a"), ("deleted", "#fa888f")):
+            self.tag_configure(key, foreground=color)
+        self.visible = {}
+
+    def reset(self):
+        self.delete(*self.get_children())
+        self.visible.clear()
+
+    def sync(self, entries, changes):
+        # Tk 节点名区分大小写，即使 Windows Path 判断两个名称相同。
+        files = {p.as_posix(): changes.get(p, "") for p in entries}
+        for path in changes.keys() - entries.keys():
+            if path.parts and not path.anchor and ".." not in path.parts:
+                files[path.as_posix()] = changes[path]
+        if files == self.visible:
+            return
+        # 先插入新路径，避免同一目录内重命名时删除又重建父节点。
+        for name in sorted(files.keys() - self.visible.keys()):
+            parent = ""
+            parts = name.split("/")
+            for part in parts:
+                key = parent + "/" + part if parent else part
+                if not self.exists(key):
+                    self.insert(parent, "end", iid=key, text=part, open=len(parts) < 3)
+                parent = key
+
+        for name, status in files.items():
+            if status == self.visible.get(name):
+                continue
+            if "D" in status:
+                tag = "deleted"
+            elif status in ("??", "A"):
+                tag = "new"
+            else:
+                tag = "change" if status else ""
+            self.item(name, values=(status,), tags=(tag,))
+
+        for key in self.visible.keys() - files.keys():
+            # 文件变成目录，或已被另一条删除路径连同空父目录一起清理。
+            if not self.exists(key):
+                continue
+            if self.get_children(key):
+                self.item(key, values=("",), tags=())
+                continue
+            while key and key not in files and not self.get_children(key):
+                self.delete(key)
+                key = key.rpartition("/")[0]
+        self.visible = files
+
+
 class Tabs(ttk.Notebook):
     """自绘导航与原生页面共用选择状态。"""
 

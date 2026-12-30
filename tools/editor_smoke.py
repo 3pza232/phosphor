@@ -160,6 +160,40 @@ def check_follow(view, project, scan):
     view.home()
 
 
+def check_tree(view):
+    # 不依赖耗时阈值。内容变更不重建节点，Git 标记变更只更新对应行。
+    tree, activity = view.tree, view.activity
+    files = {Path(f"levels/{i}.lua"): (1, 7) for i in range(300)}
+    focus = Path("levels/7.lua")
+    tree.reset()
+    activity.reset()
+    changes = dict.fromkeys(files, "??")
+    tree.sync(files, changes)
+    activity.sync(changes, [], [])
+    tree.selection_set(focus.as_posix())
+    tree.item("levels", open=False)
+    selected = activity.git_rows[focus.as_posix()][0]
+    activity.selection_set(selected)
+    files[focus] = (2, 8)
+    changes[focus] = "M"
+    with patch.object(tree, "item", wraps=tree.item) as touched:
+        tree.sync(files, changes)
+        assert touched.call_count == 1
+    activity.sync(changes, [], [])
+    assert activity.selection() == (selected,) and activity.item(selected, "values")[1] == "M"
+    assert tree.selection() == ("levels/7.lua",) and not tree.item("levels", "open")
+    tree.sync({Path("levels/new.lua"): (2, 7)}, {focus: "D"})
+    assert tree.exists("levels/new.lua") and tree.item("levels/7.lua", "values")[0] == "D"
+    tree.sync({Path("levels/New.lua"): (3, 8)}, {})
+    assert tree.exists("levels/New.lua") and not tree.exists("levels/new.lua")
+    tree.sync({}, {})
+    assert not tree.get_children()
+    activity.sync({}, [], [])
+    assert not activity.git_rows and len(activity.get_children()) == 1
+    activity.reset()
+    view.update_detail()
+
+
 def observe(carts, examples, base, project):
     errors = []
     root = tk.Tk()
@@ -182,6 +216,7 @@ def observe(carts, examples, base, project):
     try:
         scan()
         assert view.project == project and not view.events and view.tree.exists("main.lua")
+        check_tree(view)
         path = project / "main.lua"
         # 模拟编辑器保存。反复替换时不能因为观察而失败。
         with ThreadPoolExecutor(1) as pool:
@@ -306,8 +341,8 @@ def observe(carts, examples, base, project):
         with (project / ".phosphor/events.jsonl").open("a", encoding="utf8") as log:
             log.write(json.dumps(["date", "SDK   preview", "bad", "../outside"]) + "\n")
         scan()
-        assert len(view.artifacts) == 1
-        row = next(iter(view.artifacts))
+        assert len(view.activity.artifacts) == 1
+        row = next(iter(view.activity.artifacts))
         with patch("editor.preview", side_effect=AssertionError("历史预览不应重新运行游戏")):
             view.show_artifact(row)
             assert view.image.size == (640, 360) and "right → a" in view.origin.get()
@@ -328,7 +363,7 @@ def observe(carts, examples, base, project):
         assert not report["ok"]
         scan()
         view.tabs.select(6)
-        view.show_artifact(next(iter(view.artifacts)))
+        view.show_artifact(next(iter(view.activity.artifacts)))
         root.update()
         assert view.trace.rows.selection() == ("0",) and view.trace.image.size == (640, 360)
         assert "期望" in view.trace.text.get("1.0", "end")

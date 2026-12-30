@@ -32,9 +32,9 @@ def signature(info):
 
 def files(root, suffixes=None, limit=4096):
     """一次枚举只收集元数据。遇到写入冲突放弃本次扫描，不推断文件被删。"""
-    result, pending = {}, [root]
+    result, pending = {}, [(root, Path())]
     while pending:
-        folder = pending.pop()
+        folder, rel = pending.pop()
         if link(folder.lstat()):
             continue
         with os.scandir(folder) as entries:
@@ -44,14 +44,17 @@ def files(root, suffixes=None, limit=4096):
                     raise ValueError("目录条目过多，请缩小观察范围")
                 if item.name in IGNORED:
                     continue
+                # 快速跟随只关心脚本。先用目录项排除无关文件，不为每份媒体构造绝对路径。
+                if suffixes is not None and not item.is_dir(follow_symlinks=False):
+                    if os.path.splitext(item.name)[1].lower() not in suffixes:
+                        continue
                 info = item.stat(follow_symlinks=False)
                 if link(info):
                     continue
-                path = Path(item.path)
                 if stat.S_ISDIR(info.st_mode):
-                    pending.append(path)
-                elif stat.S_ISREG(info.st_mode) and (suffixes is None or path.suffix.lower() in suffixes):
-                    result[path.relative_to(root)] = signature(info)
+                    pending.append((Path(item.path), rel / item.name))
+                elif stat.S_ISREG(info.st_mode):
+                    result[rel / item.name] = signature(info)
     return result
 
 
@@ -72,6 +75,10 @@ class Watch:
     def poll(self, current):
         if self.stable is None:
             self.stable = current.copy()
+            self.last = current
+            return []
+        if self.stable == current:
+            # 变化不足两次又恢复时也要重置 last，避免下一次单帧变化被提前发布。
             self.last = current
             return []
         events = []
