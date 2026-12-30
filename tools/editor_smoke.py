@@ -294,6 +294,11 @@ def check_tree(view):
     assert tree.exists("levels/new.lua") and tree.item("levels/7.lua", "values")[0] == "D"
     tree.sync({Path("levels/New.lua"): (3, 8)}, {})
     assert tree.exists("levels/New.lua") and not tree.exists("levels/new.lua")
+    assert tree.item("levels/New.lua", "image") != tree.item("levels", "image")
+    tree.sync({Path("levels"): (4, 8)}, {})
+    assert not tree.get_children("levels") and tree.item("levels", "image") == (str(tree.icons["file"]),)
+    tree.sync({Path("levels/game.map"): (5, 8)}, {})
+    assert tree.item("levels", "image") == (str(tree.icons["folder"]),)
     tree.sync({}, {})
     assert not tree.get_children()
     activity.sync({}, [], [])

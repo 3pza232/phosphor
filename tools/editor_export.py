@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from editor_art import format_icon
-from editor_ui import BG, SURFACE, PANEL, INK, DIM, MINT, label
+from editor_ui import Action, BG, EDGE, PANEL, INK, DIM, MINT, UI, label
 from export_game import ROOT, BUILD, OUT, export_game
 from export_web import FONT_FALLBACK, export_web, font_tools
 from export_android import export_android
@@ -42,15 +42,23 @@ class ExportPanel:
             tile.grid(row=0, column=i, sticky="ew", padx=(0, 10 if i < 3 else 0))
             icon = format_icon(tile, target)
             icon.pack(side="left", padx=(0, 8))
-            label(tile, name, bold=True, size=15, fg=INK).pack(anchor="w")
+            heading = label(tile, name, bold=True, size=15, fg=INK)
+            heading.pack(anchor="w")
             label(tile, desc, size=12, fg=DIM).pack(anchor="w", pady=(3, 0))
-            cards[target] = tile
+            cards[target] = tile, heading
             for widget in (tile, *tile.winfo_children()):
                 widget.configure(cursor="hand2")
                 for event in ("<Button-1>", "<Return>", "<space>"):
                     widget.bind(event, lambda e, key=target: self.target.set(key))
+        actions = tk.Frame(parent, bg=BG)
+        actions.pack(side="bottom", fill="x", pady=(8, 0))
+        tk.Frame(actions, height=1, bg=EDGE).pack(fill="x", pady=(0, 13))
+        confirm = Action(actions, "选择位置并导出", self.export, 166, "\ue898", True)
+        confirm.pack(side="right")
+        output = label(actions, bg=BG, fg=DIM)
+        output.pack(side="left")
         form = ttk.Frame(parent)
-        form.pack(fill="x", pady=(16, 0))
+        form.pack(fill="x", pady=(12, 0))
         form.columnconfigure(1, weight=1)
         for row, (name, var) in enumerate(
             (
@@ -67,7 +75,8 @@ class ExportPanel:
             else:
                 values = list(range(4, 33)) if row == 4 else ["zh", "en"]
                 field = ttk.Combobox(form, textvariable=var, values=values, state="readonly")
-            field.grid(row=row, column=1, sticky="ew", pady=6)
+            field.configure(font=(UI, -14))
+            field.grid(row=row, column=1, sticky="ew", pady=4)
         ttk.Label(form, text="留空沿用卡带", style="Dim.TLabel").grid(row=1, column=2, padx=12)
 
         def browse():
@@ -106,26 +115,25 @@ class ExportPanel:
         )
         for row, (caption, field) in enumerate((web_fields, store_fields), 3):
             caption.grid(row=row, column=0, sticky="w", padx=(0, 18))
-            field.grid(row=row, column=1, columnspan=2, sticky="ew", pady=6)
+            field.configure(font=(UI, -14))
+            field.grid(row=row, column=1, columnspan=2, sticky="ew", pady=4)
         web = ttk.Frame(form)
         web.grid(row=5, column=1, columnspan=2, sticky="ew", pady=6)
         font_option = ttk.Checkbutton(web, text="保留完整中文字体，适合动态文本", variable=self.full_font)
         font_option.pack(anchor="w")
         hint = tk.StringVar()
-        ttk.Label(web, textvariable=hint, style="Dim.TLabel").pack(anchor="w", pady=(12, 0))
-        ttk.Button(form, text="选择位置并导出", command=self.export, style="Go.TButton").grid(
-            row=6, column=1, sticky="ew", pady=14
-        )
+        ttk.Label(web, textvariable=hint, style="Dim.TLabel").pack(anchor="w", pady=(7, 0))
 
         def update(*_):
             target = self.target.get()
-            for key, tile in cards.items():
+            for key, (tile, heading) in cards.items():
                 selected = key == target
-                color = "#18352f" if selected else PANEL
-                edge = MINT if selected else SURFACE
+                color = "#19373a" if selected else PANEL
+                edge = MINT if selected else EDGE
                 tile.configure(bg=color, highlightbackground=edge, highlightcolor=INK)
                 for child in tile.winfo_children():
                     child.configure(bg=color)
+                heading.configure(fg=MINT if selected else INK)
             portable = target in ("html", "apk")
             if portable and not font_tools():
                 self.full_font.set(True)
@@ -135,6 +143,14 @@ class ExportPanel:
             for widget in windows:
                 widget.grid_remove() if portable else widget.grid()
             kind = self.WEB_FORMATS[self.web_format.get()] if target == "html" else target
+            output.configure(text={
+                "exe": "Windows    /    独立可执行文件  .exe",
+                "zip": "Windows    /    游戏压缩包  .zip",
+                "apk": "Android    /    双架构调试包  .apk",
+                "web": "Web    /    独立网页  .html",
+                "google": "Google Ads    /    试玩广告  .zip",
+                "applovin": "AppLovin    /    试玩广告  .html",
+            }[kind])
             for widget in web_fields:
                 widget.grid() if target == "html" else widget.grid_remove()
             for widget in store_fields:

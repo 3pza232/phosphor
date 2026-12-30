@@ -4,11 +4,11 @@ import re
 import tkinter as tk
 from tkinter import font, ttk
 
-from editor_art import LED, SIGNAL, STEEL, VOID, box, plate
+from editor_art import LED, SIGNAL, VOID, box, pixel_icon, rounded
 
-BG, PANEL, SURFACE = "#11161d", "#192029", "#27313e"
-INK, DIM, MINT = "#ecf1f8", "#a0adbd", LED
-EDGE, SOFT, DEEP = "#2c3846", "#cad5e1", VOID
+BG, PANEL, SURFACE = "#10131c", "#191e2a", "#262e40"
+INK, DIM, MINT = "#f0f4ff", "#a1acc3", LED
+EDGE, SOFT, DEEP = "#2b3345", "#d0d9ec", VOID
 UI, MONO = "Microsoft YaHei UI", "Cascadia Mono"
 
 
@@ -53,6 +53,7 @@ def theme(root):
         foreground=INK,
         selectbackground="#285456",
     )
+    style.map("TEntry", bordercolor=[("focus", MINT)])
     style.configure("TCombobox", padding=7, arrowcolor=INK, background=SURFACE)
     style.map("TCombobox", fieldbackground=[("readonly", SURFACE)])
     for axis in ("Vertical", "Horizontal"):
@@ -89,17 +90,18 @@ def theme(root):
         borderwidth=0,
         font=(UI, -13),
     )
-    style.map("Treeview", background=[("selected", "#22433f")], foreground=[("selected", MINT)])
+    style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+    style.map("Treeview", background=[("selected", "#1c3c40")], foreground=[("selected", MINT)])
     style.configure(
         "Treeview.Heading",
-        background=SURFACE,
-        foreground=INK,
+        background="#212838",
+        foreground=DIM,
         padding=(2, 9),
         borderwidth=0,
         font=(UI, -12, "bold"),
     )
     style.map("Treeview.Heading", background=[("active", SURFACE)])
-    style.configure("Projects.Treeview", rowheight=52, font=(UI, -14))
+    style.configure("Projects.Treeview", rowheight=48, font=(UI, -14))
     style.configure("Projects.Treeview.Heading", anchor="w", padding=(9, 11))
 
 
@@ -144,6 +146,7 @@ def project_title(parent, name, **options):
     def resize(*_):
         title.configure(text=fit_tail(face, name.get(), title.winfo_width(), middle=True))
 
+    name.trace_add("write", resize)
     title.bind("<Map>", resize)
     title.bind("<Configure>", resize)
     return title
@@ -163,6 +166,7 @@ class Action(tk.Canvas):
         )
         self.title, self.command, self.symbol = title, command, symbol
         self.primary, self.hover = primary, False
+        self.skins = {}
         self.bind("<Enter>", lambda e: self.over(True))
         self.bind("<Leave>", lambda e: self.over(False))
         self.bind("<FocusIn>", lambda e: self.paint())
@@ -191,11 +195,13 @@ class Action(tk.Canvas):
         fill = (
             ("#9de5d1" if self.hover else SIGNAL)
             if self.primary
-            else ("#303e4f" if self.hover else "#222d39")
+            else ("#333e54" if self.hover else SURFACE)
         )
         fg = VOID if self.primary else INK
-        edge = MINT if self.focus_get() == self else fill if self.primary else "#354353"
-        self.create_rectangle(1, 1, w - 1, h - 1, fill=fill, outline=edge)
+        edge = INK if self.focus_get() == self else fill if self.primary else "#374156"
+        if (fill, edge) not in self.skins:
+            self.skins[fill, edge] = rounded(self, w, h, fill, edge)
+        self.create_image(0, 0, anchor="nw", image=self.skins[fill, edge])
         if self.symbol:
             self.create_text(21, h / 2, text=self.symbol, fill=fg, font=("Segoe MDL2 Assets", -15))
         self.create_text(
@@ -269,28 +275,27 @@ class ScrollRows(tk.Canvas):
 
 
 class Rows(ScrollRows):
+    def __init__(self, parent, callback):
+        super().__init__(parent, callback)
+        self.title_face = font.Font(self, family=UI, size=-14, weight="bold")
+        self.subtitle_face = font.Font(self, family=UI, size=-12)
+
     def paint(self):
         self.delete("all")
         w, h = self.winfo_width(), self.winfo_height()
         if w < 20:
             return
         if not self.rows:
-            self.create_text(w / 2, 30, text="等待项目文件变化", fill=DIM, font=(UI, -13))
+            y = max(36, h // 3)
+            self.create_text(w / 2, y, text="\ue81c", fill="#657599", font=("Segoe MDL2 Assets", -32))
+            self.create_text(w / 2, y + 41, text="暂无文件变更", fill=SOFT, font=(UI, -14, "bold"))
+            self.create_text(w / 2, y + 68, text="保存文件后，变更会显示在这里", fill=DIM, font=(UI, -12))
             return
         for idx in range(self.top, min(len(self.rows), self.top + self.count)):
             y = (idx - self.top) * self.pitch
             active = idx == self.selected
             if active or idx == self.hover:
-                plate(
-                    self,
-                    7,
-                    y + 1,
-                    w - 14,
-                    self.pitch - 3,
-                    "#29413f" if active else SURFACE,
-                    "#43635d" if active else STEEL,
-                    VOID,
-                )
+                box(self, 7, y + 1, w - 14, self.pitch - 3, "#1c3c40" if active else SURFACE)
             stamp, event = self.rows[idx]
             kind = event.action
             color = {"新增": MINT, "修改": "#83bcff", "删除": "#ff8a95"}.get(kind, DIM)
@@ -301,18 +306,12 @@ class Rows(ScrollRows):
                 ".map": ("▦", "#ffc57e"),
                 ".wav": ("♪", "#ef94b1"),
             }.get(suffix, ("≡", SOFT))
-            plate(self, 16, y + 16, 32, 32, "#202d38", VOID, STEEL)
-            box(self, 20, y + 20, 8, 2, ink)
             self.create_text(32, y + 31, text=tag, font=("Segoe UI", -18, "bold"), fill=ink)
-            title = event.name.name
-            limit = max(12, (w - 110) // 8)
-            if len(title) > limit:
-                title = title[: limit - 6] + "…" + title[-5:]
-            self.create_text(59, y + 21, anchor="w", text=title, fill=INK, font=("Segoe UI", -14, "bold"))
+            title = fit_tail(self.title_face, event.name.name, w - 114, middle=True)
+            project = fit_tail(self.subtitle_face, event.project.name, w - 140, middle=True)
+            self.create_text(55, y + 21, anchor="w", text=title, fill=INK, font=self.title_face)
             self.create_text(w - 18, y + 21, anchor="e", text=kind, fill=color, font=(UI, -12))
-            self.create_text(
-                59, y + 43, anchor="w", text=event.project.name, fill=DIM, font=("Segoe UI", -12)
-            )
+            self.create_text(55, y + 43, anchor="w", text=project, fill=DIM, font=self.subtitle_face)
             self.create_text(w - 18, y + 43, anchor="e", text=stamp, fill=DIM, font=("Consolas", -12))
             self.create_line(59, y + 64, w - 18, y + 64, fill=EDGE)
         if len(self.rows) > self.count:
@@ -330,6 +329,7 @@ class ProjectTree(ttk.Treeview):
         self.column("git", width=36, anchor="center", stretch=False)
         for key, color in (("new", MINT), ("change", "#f0bc7a"), ("deleted", "#fa888f")):
             self.tag_configure(key, foreground=color)
+        self.icons = {kind: pixel_icon(self, kind) for kind in ("folder", ".lua", ".map", "file")}
         self.visible = {}
 
     def reset(self):
@@ -351,7 +351,7 @@ class ProjectTree(ttk.Treeview):
             for part in parts:
                 key = parent + "/" + part if parent else part
                 if not self.exists(key):
-                    self.insert(parent, "end", iid=key, text=part, open=len(parts) < 3)
+                    self.insert(parent, "end", iid=key, text=part, open=len(parts) < 3, image=self.icons["folder"])
                 parent = key
 
         for name, status in files.items():
@@ -363,14 +363,15 @@ class ProjectTree(ttk.Treeview):
                 tag = "new"
             else:
                 tag = "change" if status else ""
-            self.item(name, values=(status,), tags=(tag,))
+            kind = "." + name.rpartition(".")[2].lower()
+            self.item(name, values=(status,), tags=(tag,), image=self.icons.get(kind, self.icons["file"]))
 
         for key in self.visible.keys() - files.keys():
             # 文件变成目录，或已被另一条删除路径连同空父目录一起清理。
             if not self.exists(key):
                 continue
             if self.get_children(key):
-                self.item(key, values=("",), tags=())
+                self.item(key, values=("",), tags=(), image=self.icons["folder"])
                 continue
             while key and key not in files and not self.get_children(key):
                 self.delete(key)
@@ -511,14 +512,14 @@ class Tabs(ttk.Notebook):
         idx = len(self.buttons)
         super().add(child, text=text)
         tab = tk.Frame(self.tools if tool else self.observation, bg=BG, cursor="hand2", takefocus=1)
-        tab.pack(side="left", padx=(14, 0) if tool else (0, 18))
+        tab.pack(side="left", padx=(3, 0) if tool else (0, 5))
         marker = tk.Frame(tab, bg=BG, height=2)
-        marker.pack(side="bottom", fill="x", pady=(9, 0))
+        marker.pack(side="bottom", fill="x")
         icon = label(tab, self.symbols[idx], fg=DIM, bg=BG, size=15, face="Segoe MDL2 Assets")
         if not tool:
-            icon.pack(side="left", padx=(3, 7))
+            icon.pack(side="left", padx=(11, 7))
         caption = label(tab, text, fg=DIM, bg=BG, size=13 if tool else 14, bold=not tool)
-        caption.pack(side="left", padx=(0, 3))
+        caption.pack(side="left", padx=(8, 8) if tool else (0, 11), pady=8)
         self.buttons.append((icon, caption, marker))
 
         def browse(event):
@@ -538,9 +539,11 @@ class Tabs(ttk.Notebook):
         current = self.index("current")
         for idx, (icon, caption, marker) in enumerate(self.buttons):
             color = MINT if idx == current else INK if idx == hover else DIM
-            icon.configure(fg=color)
-            caption.configure(fg=color)
-            marker.configure(bg=MINT if idx == current else BG)
+            bg = "#1c343c" if idx == current else PANEL if idx == hover else BG
+            caption.master.configure(bg=bg)
+            icon.configure(fg=color, bg=bg)
+            caption.configure(fg=color, bg=bg)
+            marker.configure(bg=MINT if idx == current else bg)
 
 
 def plot_timings(c, rows):

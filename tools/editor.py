@@ -23,7 +23,7 @@ from editor_map import MapEditor
 from editor_media import Media
 from editor_trace import TraceView
 from editor_timeline import ActivityList, Timeline
-from editor_art import SIGNAL
+from editor_art import landscape, pixel_icon
 from editor_follow import Follow, ScriptChange
 from editor_ui import (
     BG,
@@ -79,7 +79,8 @@ class SnapshotExport(ExportPanel):
         win.transient(parent)
         win.title("PHOSPHOR Editor    /    导出游戏")
         win.protocol("WM_DELETE_WINDOW", self.close)
-        win.minsize(750, 500)
+        # 预留 Web 试玩广告的商店链接、字体选项和格式提示。
+        win.minsize(750, 540)
         win.configure(bg=BG)
         win.geometry(
             f"820x540+{max(0, parent.winfo_rootx() + (parent.winfo_width() - 820) // 2)}"
@@ -87,11 +88,11 @@ class SnapshotExport(ExportPanel):
         )
         header = tk.Frame(win, bg=PANEL, padx=22, pady=16)
         header.pack(fill="x")
-        label(header, "▍", fg=SIGNAL, size=18).pack(side="left")
+        label(header, "\ue74e", face="Segoe MDL2 Assets", size=18, fg=MINT).pack(side="left", padx=(0, 10))
         label(header, "导出游戏", size=18, fg=INK, bold=True).pack(side="left")
         label(header, revision, size=13).pack(side="right")
         self.caption = tk.StringVar(value=project.name)
-        project_title(header, self.caption, size=16, fg=MINT).pack(side="left", padx=15, fill="x", expand=True)
+        project_title(header, self.caption, size=14, fg=DIM).pack(side="left", padx=15, fill="x", expand=True)
         self.message = tk.StringVar(value="使用打开此窗口时的项目副本，导出期间可以继续开发")
         footer = tk.Frame(win, bg=PANEL, padx=22, pady=10)
         footer.pack(side="bottom", fill="x")
@@ -162,10 +163,11 @@ class Editor:
             root.bind(key, command)
         header = tk.Frame(root, bg=PANEL, padx=20, pady=12)
         header.pack(fill="x")
-        self.logo = ImageTk.PhotoImage(Image.open(ICON).resize((34, 34), Image.Resampling.LANCZOS))
-        label(header, image=self.logo).pack(side="left", padx=(0, 10))
+        self.logo = pixel_icon(header, "brand", 4)
+        self.standby = landscape(root, 3)
+        label(header, image=self.logo).pack(side="left", padx=(0, 3))
         label(header, "PHOSPHOR", face="Segoe UI", fg=INK, size=17, bold=True).pack(side="left")
-        label(header, "Editor", face="Segoe UI", fg=DIM, size=17).pack(side="left", padx=(6, 20))
+        label(header, "EDITOR", face="Segoe UI", fg=DIM, size=12, bold=True).pack(side="left", padx=(6, 20))
         self.back = Action(header, "项目总览", self.home, 113, "\ue72b", bg=PANEL, height=34)
         self.follow_btn = Action(header, "跟随 Agent", self.toggle_follow, 128, "\ue7f4", bg=PANEL, height=34)
         self.pause_btn = Action(header, "暂停观察", self.toggle, 110, "\ue769", bg=PANEL, height=34)
@@ -195,13 +197,13 @@ class Editor:
         scroll = ttk.Scrollbar(left, command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
-        self.tree.pack(fill="both", expand=True)
+        self.tree.pack(fill="both", expand=True, padx=(6, 0))
         self.tree.bind("<<TreeviewSelect>>", self.inspect)
         self.main = main = tk.Frame(self.detail, bg=BG, padx=20, pady=16)
         main.pack(fill="both", expand=True)
         bar = tk.Frame(main, bg=BG)
-        bar.pack(fill="x", pady=(0, 16))
-        self.export_btn = Action(bar, "导出游戏", self.open_export, 113, "\ue74e", True)
+        bar.pack(fill="x", pady=(0, 10))
+        self.export_btn = Action(bar, "导出游戏", self.open_export, 113, "\ue898", True)
         self.export_btn.pack(side="right")
         self.play_btn = Action(bar, "试玩", self.play_game, 86, "\ue768")
         self.play_btn.pack(side="right", padx=7)
@@ -314,7 +316,8 @@ class Editor:
         home = ttk.Frame(self.home_page, padding=(28, 24))
         home.pack(fill="both", expand=True)
         self.home_title = title = ttk.Frame(home)
-        self.count = label(title, "项目总览", size=23, bg=BG, fg=INK, bold=True)
+        label(title, "项目总览", size=23, bg=BG, fg=INK, bold=True).pack(side="left", padx=(0, 12))
+        self.count = label(title, size=13, bg=BG, fg=DIM)
         self.count.pack(side="left")
         Action(title, "新建项目", self.create, 116, "\ue710", True).pack(side="right")
         Action(title, "导入项目", self.import_project, 116, "\ue8e5").pack(side="right", padx=8)
@@ -333,8 +336,9 @@ class Editor:
         ):
             self.listing.heading(key, text=text, anchor="w")
             self.listing.column(key, width=width, minwidth=60, stretch=key == "path", anchor="w")
-        self.listing.tag_configure("odd", background="#1e2732")
+        self.listing.tag_configure("odd", background="#1c2230")
         self.listing.tag_configure("missing", foreground="#e6a68c")
+        self.listing.bind("<<TreeviewSelect>>", self.describe_selection)
         self.listing.bind("<Double-1>", self.open_row)
         self.listing.bind("<Return>", lambda _: self.open_selected())
         self.listing.bind("<Button-3>", self.context)
@@ -344,7 +348,7 @@ class Editor:
         self.empty = tk.Frame(home, bg=PANEL)
         center = tk.Frame(self.empty, bg=PANEL)
         center.place(relx=0.5, rely=0.47, anchor="center")
-        self.home_icon = ImageTk.PhotoImage(Image.open(ICON).resize((96, 96), Image.Resampling.LANCZOS))
+        self.home_icon = self.standby
         label(center, image=self.home_icon).pack()
         label(center, "开始一个游戏项目", fg=INK, bold=True, size=20).pack(pady=(10, 6))
         label(center, "选择任意目录创建项目，或导入已有的 Lua 卡带", size=14, fg=DIM).pack()
@@ -357,10 +361,26 @@ class Editor:
         )
         self.home_scroll = ttk.Scrollbar(home, command=self.listing.yview)
         self.listing.configure(yscrollcommand=self.home_scroll.set)
-        self.home_actions = bottom = tk.Frame(home, bg=BG)
-        Action(bottom, "进入并跟随", lambda: self.open_selected(follow=True), 138, "\ue7f4", True).pack(side="right")
-        Action(bottom, "进入项目", self.open_selected, 110, "\ue72a").pack(side="right", padx=8)
-        label(bottom, "右键管理项目    ·    双击直接进入", bg=BG, fg=DIM).pack(side="left")
+        self.home_actions = bottom = tk.Frame(home, bg=PANEL, padx=16, pady=15)
+        Action(bottom, "进入并跟随", lambda: self.open_selected(follow=True), 138, "\ue7f4", True, bg=PANEL).pack(side="right")
+        Action(bottom, "进入项目", self.open_selected, 110, "\ue72a", bg=PANEL).pack(side="right", padx=8)
+        self.thumb = landscape(bottom, 1)
+        label(bottom, image=self.thumb).pack(side="left", padx=(0, 14))
+        self.selected_name = tk.StringVar()
+        project_title(bottom, self.selected_name, size=16, fg=INK).pack(fill="x")
+        self.home_summary = label(bottom, size=12, fg=DIM)
+        self.home_summary.pack(fill="x", pady=(4, 0))
+        self.file_counts = {}
+
+    def describe_selection(self, event=None):
+        selected = self.listing.selection()
+        if not selected:
+            return
+        project = Path(selected[0])
+        self.selected_name.set(project.name)
+        files, scripts, maps = self.file_counts.get(project, (0, 0, 0))
+        detail = f"{files} 个文件    ·    {scripts} 个脚本    ·    {maps} 张地图"
+        self.home_summary.configure(text=detail if files else self.states.get(project, ("读取中", {}))[0])
 
     def fit_paths(self):
         width = self.listing.column("path", "width") - 24
@@ -370,7 +390,7 @@ class Editor:
             self.listing.set(row, "path", "  " + fit_tail(self.path_face, row, width))
 
     def refresh_home(self):
-        self.count.configure(text=f"项目总览    {len(self.paths)}")
+        self.count.configure(text=f"{len(self.paths)} 个项目    ·    双击进入，右键管理")
         if self.paths:
             self.home_title.pack(fill="x", pady=(0, 22))
             self.home_actions.pack(side="bottom", fill="x", pady=(16, 0))
@@ -389,8 +409,13 @@ class Editor:
             if Path(row) not in self.paths:
                 self.listing.delete(row)
         latest = {}
-        for (project, _), (stamp, _) in (self.watch.stable or {}).items():
+        self.file_counts.clear()
+        for (project, name), (stamp, _) in (self.watch.stable or {}).items():
             latest[project] = max(stamp, latest.get(project, 0))
+            counts = self.file_counts.setdefault(project, [0, 0, 0])
+            counts[0] += 1
+            counts[1] += name.suffix.lower() == ".lua"
+            counts[2] += name.suffix.lower() == ".map"
         for idx, path in enumerate(self.paths):
             updated = latest.get(path, 0)
             date = datetime.fromtimestamp(updated / 1e9).strftime("%m-%d  %H:%M") if updated else "—"
@@ -406,6 +431,7 @@ class Editor:
         self.fit_paths()
         if not self.listing.selection():
             self.listing.selection_set(str(self.paths[0]))
+        self.describe_selection()
 
     def context(self, event):
         row = self.listing.identify_row(event.y)
@@ -1086,15 +1112,14 @@ class Editor:
         self.origin.set(getattr(self, "label", ""))
         if self.image is None:
             if min(w, h) > 1:
-                c.create_text(
-                    w / 2, h / 2 - 42, text="\ue7f4", font=("Segoe MDL2 Assets", -34), fill="#728293"
-                )
+                y = h / 2
+                if h >= 200:
+                    c.create_image(w / 2, y - 42, image=self.standby)
+                    y += 34
                 title = "正在跟随当前项目" if self.follow else "预览游戏"
                 hint = "等待 Lua 修改、SDK 预览或试玩" if self.follow else "F5 生成预览    ·    F6 独立试玩"
-                c.create_text(w / 2, h / 2 + 1, text=title, font=(UI, -18, "bold"), fill=INK)
-                c.create_text(
-                    w / 2, h / 2 + 34, text=hint, font=(UI, -13), fill=DIM
-                )
+                c.create_text(w / 2, y, text=title, font=(UI, -18, "bold"), fill=INK)
+                c.create_text(w / 2, y + 32, text=hint, font=(UI, -13), fill=DIM)
                 if not self.follow:
                     c.addtag_all("preview")
             return

@@ -85,7 +85,7 @@ class Timeline(ScrollRows):
         self.indicator.pack(side="right")
         super().__init__(self.panel, browse)
         self.pitch = 54
-        self.configure(height=4 * self.pitch)
+        self.configure(height=self.pitch)
         self.pack(fill="x")
         tk.Frame(self.panel, bg=EDGE, height=1).pack(fill="x")
         self.button = Action(header, "固定视图", toggle, 132, bg=PANEL, height=34)
@@ -93,6 +93,10 @@ class Timeline(ScrollRows):
         self.pinned = False
         self.unread = 0
         self.bind("<Double-1>", self.click)
+
+    def populate(self, rows, selected=-1, reset=False):
+        self.configure(height=self.pitch * max(1, min(len(rows), 4)))
+        super().populate(rows, selected, reset)
 
     def start(self, before):
         self.panel.pack(fill="x", before=before)

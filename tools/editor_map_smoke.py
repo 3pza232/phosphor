@@ -119,9 +119,11 @@ def verify(tmp):
         wait(app)
         assert "0 错误" in app.status.get(), (errors, app.status.get())
         view = app
+        view.root.tk.call("tk", "scaling", 2.0)
         view.open_export()
         wait(view)
         app = view.export_dialog
+        app.root.geometry("750x500")
         path = app.project
         app.icon.set(str(path / "sample.png"))
         app.title.set("Map Lab")
@@ -178,6 +180,8 @@ def verify(tmp):
         app.store_url.set(link)
         for label, kind in app.WEB_FORMATS.items():
             app.web_format.set(label)
+            app.root.update_idletasks()
+            assert app.root.winfo_height() >= app.root.winfo_reqheight(), (kind, app.root.winfo_reqheight())
             ext = ".zip" if kind == "google" else ".html"
             with (
                 patch(
