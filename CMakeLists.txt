@@ -216,6 +216,13 @@ if(WIN32)
     foreach(entry IN ITEMS phosphor-mcp editor-entry)
         target_include_directories(${entry} PRIVATE src)
     endforeach()
+
+    # 仅移除交付程序中的静态符号表。开发库、测试和带调试信息的配置保留符号。
+    if(MINGW AND NOT PHOSPHOR_SANITY)
+        foreach(entry IN ITEMS phosphor_player phosphor-shell phosphor-cli phosphor-mcp editor-entry)
+            target_link_options(${entry} PRIVATE "$<$<CONFIG:Release>:-s>")
+        endforeach()
+    endif()
 endif()
 
 # --- 纯逻辑单元测试：不依赖 GL / GLFW / Lua，可无窗口、无显卡运行 ---

@@ -55,6 +55,8 @@ python tools/engine_stress.py --repeat 5 --baseline build/tests-out/engine-stres
 
 报告的 `player_bytes` 是本次构建的 `phosphor_player.exe` 文件大小，不含字体、游戏内容和外部动态库。带此字段的基线会额外显示体积变化。可用 `--max-player-bytes` 指定同一工具链、构建配置和符号处理方式下的字节预算，超出即失败。不要将开发构建的上限套用到发行版或其他平台。
 
+MinGW 的 Release 构建默认移除 Player、Shell、CLI 和两个启动器的静态符号表。库和测试保留符号。需要按源码行调试时使用 RelWithDebInfo。比较不同版本的程序体积时记录构建配置，移除符号表带来的磁盘节省不能直接折算成运行内存或帧率收益。
+
 ## 会话回收
 
 在 Windows 的 `build/` 下执行以下命令。CTest 的 `phosphor_sessions` 只跑 12 轮，长测按需执行。
