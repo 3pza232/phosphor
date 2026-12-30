@@ -99,11 +99,16 @@ def check_lua_annotations(source: str) -> list[str]:
 
 def main() -> int:
     from check_includes import DEPS
-    from package_release import source_version
+    from package_release import REPO_FILES, source_version
 
     tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
     files = {name: ROOT / name for name in tracked if name and (ROOT / name).is_file()}
     errors = check_links(files)
+    # 运行包和安装树的卡带与 SDK 目录不同。离线文档间的相对链接必须在两者中都成立。
+    offline = {name: path for name, path in files.items()
+               if name in REPO_FILES or (name.startswith("docs/") and not name.startswith("docs/engine/"))}
+    offline["README.md"] = files["package/README.md"]
+    errors.extend(f"离线文档 {error}" for error in check_links(offline))
     errors.extend(check_lua_annotations(files["package/devkit/phos.lua"].read_text(encoding="utf8")))
     version = source_version()
     filename = f"PHOSPHOR-Setup-{version}-x64.exe"

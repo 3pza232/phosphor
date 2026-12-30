@@ -3,7 +3,6 @@
 from importlib.util import find_spec
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -22,19 +21,16 @@ def package():
     name = "phosphor-editor"
     work = BUILD / "tests-out" / "editor" / "package"
     work.mkdir(parents=True, exist_ok=True)
-    # 编辑器自带校验与播放副本，试玩时不占用构建中的播放器。
-    isolated = work / "runtime"
+    # 逐个嵌入运行文件，避免增量打包把旧名播放器等残留文件带进 Editor。
+    extra = []
     for rel in (
         "phosphor-cli.exe",
         "phosphor-player.exe",
         "theme/font/default/font.ttf",
         "theme/font/default/font-cn.otf",
     ):
-        dest = isolated / rel
-        dest.parent.mkdir(exist_ok=True, parents=True)
-        shutil.copyfile(BUILD / rel, dest)
+        extra.extend(["--add-data", f"{BUILD / rel};{(Path('runtime') / rel).parent}"])
     output = BUILD / (name + ".exe")
-    extra = []
     if find_spec("fontTools"):
         extra.extend(["--collect-submodules", "fontTools.ttLib.tables"])
     with TemporaryDirectory(dir=work) as dist:
@@ -53,8 +49,6 @@ def package():
                 ROOT / "tools/art/phosphor-editor.ico",
                 "--add-data",
                 f"{ROOT / 'tools/art/phosphor-editor.ico'};art",
-                "--add-data",
-                f"{isolated};runtime",
                 "--specpath",
                 work,
                 "--workpath",

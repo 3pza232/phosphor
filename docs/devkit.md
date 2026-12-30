@@ -144,7 +144,7 @@ python tools/package_editor.py
 
 ### 地图编辑
 
-[折光航道](../package/devkit/examples/bankshot/level.map) 用每个字符表示一个格子，可直接摆放光源、镜子、墙和目标。地图页适合这类等宽 ASCII 关卡，左键拖动画笔，右键擦除。Ctrl+Z 撤销，Ctrl+Y 重做，Ctrl+S 保存。
+SDK 示例《折光航道》的 `devkit/examples/bankshot/level.map` 用每个字符表示一个格子，可直接摆放光源、镜子、墙和目标。地图页适合这类等宽 ASCII 关卡，左键拖动画笔，右键擦除。Ctrl+Z 撤销，Ctrl+Y 重做，Ctrl+S 保存。
 点击文件树的 `.map` 打开地图。宽和高各限 1 至 512 格，使用 LF 或 CRLF 换行，行内只接受可打印 ASCII 字符。保存前会检查外部改动，遇到冲突先检查磁盘内容。选用 `#` 作为墙，`.` 作为空格时，卡带可这样读图。
 
 ```lua
