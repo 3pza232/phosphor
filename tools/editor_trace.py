@@ -50,7 +50,7 @@ def read_trace(folder):
 
 
 class TraceView(ttk.Frame):
-    def __init__(self, parent):
+    def __init__(self, parent, pin):
         super().__init__(parent)
         self.photo = self.image = None
         self.steps = []
@@ -58,7 +58,12 @@ class TraceView(ttk.Frame):
         self.bind("<Unmap>", self.stop_replay)
         top = ttk.Frame(self)
         top.pack(fill="x", pady=(0, 12))
-        ttk.Button(top, text="←  开发记录", command=self.close).pack(side="left")
+        def back():
+            pin()
+            self.close()
+
+        self.back = ttk.Button(top, text="←  开发记录", command=back)
+        self.back.pack(side="left")
         self.summary = label(top, size=14, bold=True, bg=BG)
         self.summary.pack(side="left", padx=16)
         self.meta = label(top, bg=BG, fg=DIM)

@@ -155,7 +155,7 @@ class Timeline(ScrollRows):
             if isinstance(event, ScriptChange):
                 name, title, color = "脚本变更", event.path.as_posix(), "#9bc3ff"
             else:
-                name = {"play": "实时试玩", "scenario": "分步验收", "preview": "游戏预览"}[event.kind]
+                name = {"play": "SDK 试玩", "scenario": "验收回看", "preview": "预览截图"}[event.kind]
                 title, color = event.description, MINT
             if i == self.selected or i == self.hover:
                 self.create_rectangle(0, y, w, y + self.pitch, fill="#233945" if i == self.selected else SURFACE, width=0)

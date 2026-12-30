@@ -2,7 +2,7 @@
 
 import re
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font, ttk
 
 from editor_art import LED, SIGNAL, STEEL, VOID, box, plate
 
@@ -118,18 +118,35 @@ def label(parent, text="", *, size=13, fg=SOFT, bg=PANEL, bold=False, face=UI, *
     )
 
 
-def fit_tail(face, text, width):
-    """按实际字体宽度保留路径末尾，兼容中文和高 DPI。"""
+def fit_tail(face, text, width, *, middle=False):
+    """路径保留末尾，项目名同时保留开头与区分版本的后缀。"""
     if face.measure(text) <= width:
         return text
+
+    def clipped(count):
+        head = (count + 1) // 2 if middle else 0
+        return text[:head] + "…" + text[len(text) - count + head:]
+
     low, high = 0, len(text)
     while low + 1 < high:
-        middle = (low + high) // 2
-        if face.measure("…" + text[-middle:]) <= width:
-            low = middle
+        mid = (low + high) // 2
+        if face.measure(clipped(mid)) <= width:
+            low = mid
         else:
-            high = middle
-    return "…" + text[len(text) - low:]
+            high = mid
+    return clipped(low)
+
+
+def project_title(parent, name, **options):
+    title = label(parent, width=1, bold=True, **options)
+    face = font.Font(title, font=title["font"])
+
+    def resize(*_):
+        title.configure(text=fit_tail(face, name.get(), title.winfo_width(), middle=True))
+
+    title.bind("<Map>", resize)
+    title.bind("<Configure>", resize)
+    return title
 
 
 class Action(tk.Canvas):
@@ -486,6 +503,8 @@ class Tabs(ttk.Notebook):
         self.buttons = []
         super().__init__(parent)
         self.on_browse = on_browse
+        for key in ("<Left>", "<Right>", "<Control-Tab>", "<Control-Shift-Tab>", "<Control-ISO_Left_Tab>"):
+            self.bind(key, on_browse)
         self.bind("<<NotebookTabChanged>>", lambda _: self.update_nav())
 
     def add(self, child, text, *, tool=False):

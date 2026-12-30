@@ -42,6 +42,7 @@ from editor_ui import (
     ProjectTree,
     Tabs,
     fit_tail,
+    project_title,
     label,
     plot_timings,
     theme,
@@ -88,8 +89,9 @@ class SnapshotExport(ExportPanel):
         header.pack(fill="x")
         label(header, "▍", fg=SIGNAL, size=18).pack(side="left")
         label(header, "导出游戏", size=18, fg=INK, bold=True).pack(side="left")
-        label(header, project.name, size=16, fg=MINT, bold=True).pack(side="left", padx=15)
         label(header, revision, size=13).pack(side="right")
+        self.caption = tk.StringVar(value=project.name)
+        project_title(header, self.caption, size=16, fg=MINT).pack(side="left", padx=15, fill="x", expand=True)
         self.message = tk.StringVar(value="使用打开此窗口时的项目副本，导出期间可以继续开发")
         footer = tk.Frame(win, bg=PANEL, padx=22, pady=10)
         footer.pack(side="bottom", fill="x")
@@ -207,9 +209,7 @@ class Editor:
         ttk.Combobox(
             bar, values=("当前工作区", "Git 已提交"), state="readonly", width=12, textvariable=self.source
         ).pack(side="right", padx=10)
-        label(bar, textvariable=self.caption, fg=INK, face="Segoe UI", size=23, bold=True, bg=BG).pack(
-            anchor="w"
-        )
+        project_title(bar, self.caption, fg=INK, face="Segoe UI", size=23, bg=BG).pack(fill="x")
         label(bar, textvariable=self.subtitle, fg=DIM, size=12, bg=BG).pack(anchor="w", pady=(3, 0))
         self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9\ue8b7\ue91b\ue707\ue9f9", self.pin_view)
         self.tabs.pack(fill="both", expand=True)
@@ -235,7 +235,7 @@ class Editor:
         self.activity.configure(yscrollcommand=scroller.set)
         scroller.pack(side="right", fill="y")
         self.activity.pack(fill="both", expand=True)
-        self.trace = TraceView(activity)
+        self.trace = TraceView(activity, self.pin_view)
         self.activity.bind("<Double-1>", lambda e: self.show_artifact(self.activity.identify_row(e.y)))
         self.activity.bind("<Return>", lambda e: self.show_artifact(self.activity.focus()))
         self.tabs.add(activity, text="开发记录")
@@ -364,7 +364,9 @@ class Editor:
 
     def fit_paths(self):
         width = self.listing.column("path", "width") - 24
+        name_width = self.listing.column("name", "width") - 24
         for row in self.listing.get_children():
+            self.listing.set(row, "name", "  " + fit_tail(self.path_face, Path(row).name, name_width, middle=True))
             self.listing.set(row, "path", "  " + fit_tail(self.path_face, row, width))
 
     def refresh_home(self):
@@ -796,7 +798,7 @@ class Editor:
             return
         if self.mirroring:
             self.toggle_mirror()
-        self.show(image, f"SDK    /    {stamp}    ·    {desc}")
+        self.show(image, f"SDK 历史截图    /    {stamp}    ·    {desc}")
         self.tabs.select(0)
         self.status.set("已打开历史截图    ·    没有重新运行游戏")
 
@@ -989,8 +991,8 @@ class Editor:
         elif event.kind == "play":
             self.player_target = event.target
             self.tabs.select(0)
-            self.draw()
             self.status.set("SDK 试玩    ·    只读旁观，不转发输入")
+            self.draw()
         else:
             self.open_record(event.target, event.stamp, event.description,
                              "SDK   " + event.kind, automatic=automatic)
@@ -1064,14 +1066,16 @@ class Editor:
         if (self.mirroring or self.player_target) and c.winfo_ismapped() and not self.paused:
             if self.mirror.connect(c, self.player_target):
                 self.mirror.position(c)
-                scope = "当前项目    /    SDK 试玩" if self.player_target else "手动旁观    /    未限定项目"
+            if self.mirror.thumb:
+                scope = "实时旁观    /    当前项目 SDK" if self.player_target else "手动旁观    /    未限定项目"
                 self.origin.set(f"{scope}    ·    {self.mirror.name}")
                 return
             if self.player_target:
                 pid = int(self.player_target.split(":")[1])
                 if player_token(pid) != self.player_target:
                     self.player_target = None
-                    self.show(None, "SDK 试玩已结束    ·    继续跟随当前项目")
+                    self.status.set("原试玩窗口已失效    ·    不会启动或切换到其他游戏")
+                    self.show(None, "SDK 试玩已结束或无法确认原进程")
                     return
                 self.origin.set("当前项目    /    SDK 试玩窗口尚未就绪或已退出")
                 c.create_text(w / 2, h / 2, fill=DIM, text="等待当前项目的试玩画面", font=(UI, -15))

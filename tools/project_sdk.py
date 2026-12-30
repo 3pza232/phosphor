@@ -128,12 +128,16 @@ def player_token(pid):
 
     kernel = ct.WinDLL("kernel32")
     kernel.OpenProcess.restype = w.HANDLE
-    process = w.HANDLE(kernel.OpenProcess(0x1000, False, w.DWORD(pid)))
+    # 启动器仍持有句柄时，已退出的进程也能查到创建时间。用同一句柄检查退出状态，不阻塞扫描。
+    query_limited, synchronize, wait_timeout = 0x1000, 0x100000, 0x102
+    process = w.HANDLE(kernel.OpenProcess(query_limited | synchronize, False, w.DWORD(pid)))
     if not process:
         return ""
     try:
         times = [w.FILETIME() for _ in range(4)]
         if not kernel.GetProcessTimes(process, *(ct.byref(t) for t in times)):
+            return ""
+        if kernel.WaitForSingleObject(process, 0) != wait_timeout:
             return ""
         created = times[0].dwHighDateTime << 32 | times[0].dwLowDateTime
         return f"player:{pid}:{created}"

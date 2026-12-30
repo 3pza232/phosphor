@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 
 from editor import Editor, BUILD, ROOT, OUT
-from editor_follow import Follow, HISTORY_LIMIT, TEXT_BUDGET, ScriptChange
+from editor_follow import Activity, Follow, HISTORY_LIMIT, TEXT_BUDGET, ScriptChange
 from project_sdk import Project, player_token
 from editor_watch import Watch, catalog, files, git, sdk_events
 
@@ -71,6 +71,37 @@ def check_event_stream(project):
     assert follow.scan() == []
     log.write_bytes(second)
     assert follow.scan() == []
+    # 日志截短后恢复原尾部，已看过的预览不应抢走当前页面。
+    log.write_bytes(preview)
+    assert follow.scan() == []
+    third = preview.replace(b"abcdefgh", b"qrstuvwx")
+    log.write_bytes(preview + second + third)
+    assert [e.target for e in follow.scan()] == ["20261230-123456-qrstuvwx"]
+
+
+def check_project_isolation(base):
+    projects = [base / "one", base / "two"]
+    for path in projects:
+        path.mkdir()
+        (path / "manifest.lua").touch()
+        (path / "main.lua").touch()
+    first, second = map(Follow, projects)
+
+    def scan():
+        data = catalog(projects)
+        return first.scan(data), second.scan(data)
+
+    assert scan() == ([], [])
+    (projects[0] / "main.lua").write_bytes(b"return 123")
+    (projects[1] / "main.lua").write_bytes(b" " * (129 * 1024))
+    assert scan() == ([], [])
+    a, b = scan()
+    assert len(a) == len(b) == 1
+    assert "+return 123" in a[0].text and "缺少可比较" in b[0].text
+    (projects[0] / "main.lua").write_bytes(b"")
+    assert scan() == ([], [])
+    a, b = scan()
+    assert "-return 123" in a[0].text and not b
 
 
 def check_follow(view, project, scan):
@@ -127,7 +158,7 @@ def check_follow(view, project, scan):
         sdk.preview(12, ["right"])
         scan()
         assert view.tabs.index("current") == 0 and "right" in view.origin.get()
-        assert view.image.size == (640, 360)
+        assert view.image.size == (640, 360) and "SDK 历史截图" in view.origin.get()
         sdk.scenario([{"keys": ["a"], "capture": True}, {"frames": 3, "expect": {"mode": "wrong"}}])
         scan()
         assert view.tabs.index("current") == 6 and view.trace.rows.selection() == ("1",)
@@ -141,12 +172,37 @@ def check_follow(view, project, scan):
             view.root.update()
             time.sleep(.01)
         assert view.trace.rows.selection() == ("1",) and view.trace.image
-        view.trace.close()
+        view.trace.back.invoke()
+        assert timeline.pinned and not view.trace.timer
         view.tabs.select(1)
         with (project / ".phosphor/events.jsonl").open("a", encoding="utf8") as log:
             log.write(json.dumps(["date", "SDK   preview", "invalid", "../outside"]) + "\n")
         scan()
         assert view.tabs.index("current") == 1
+        view.toggle_pin()
+        # 即使在已进入地图页后才开启跟随，也要保留尚未写盘的编辑。
+        view.tabs.select(view.editor)
+        view.editor.open(project / "level.map")
+        view.editor.rows[0] = "@" + view.editor.rows[0][1:]
+        assert view.editor.rows != view.editor.saved
+        sdk.preview(8)
+        scan()
+        assert timeline.pinned and view.tabs.select() == str(view.editor)
+        view.toggle_pin()
+        assert timeline.pinned and view.editor.rows[0].startswith("@")
+        view.editor.reset()
+        view.toggle_pin()
+        assert "8 帧" in view.origin.get()
+        view.open_export()
+        scan()
+        assert view.export_dialog and timeline.pinned
+        sdk.preview(9)
+        scan()
+        view.toggle_pin()
+        assert timeline.pinned and "8 帧" in view.origin.get()
+        view.export_dialog.close()
+        view.toggle_pin()
+        assert "9 帧" in view.origin.get()
     player = sdk.play()
     try:
         token = player_token(player.pid)
@@ -165,6 +221,16 @@ def check_follow(view, project, scan):
         if player.poll() is None and not close_window(player.pid):
             player.terminate()
         player.wait(timeout=10)
+    assert not player_token(player.pid), "启动器仍持有句柄，已退出的 Player 不应继续参与匹配"
+    view.toggle_follow()
+    scan()
+    with patch("editor_mirror.player_token", return_value=token + "0"), \
+         patch("editor.player_token", return_value=token + "0"):
+        view.follow_event(Activity("play", "", "", token))
+        view.root.update()
+        assert not view.mirror.thumb and not view.player_target
+        assert "已结束" in view.origin.get() and "只读旁观" not in view.status.get()
+    view.toggle_follow()
     assert files(project) == before
     view.tabs.select(1)
     sdk.preview()
@@ -471,6 +537,7 @@ def run():
     with TemporaryDirectory(dir=out) as folder:
         base = Path(folder)
         check_event_stream(base / "event-stream")
+        check_project_isolation(base)
         carts, examples = base / "package/carts", base / "package/devkit/examples"
         carts.mkdir(parents=True)
         project = examples / "bankshot"

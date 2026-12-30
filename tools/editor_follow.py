@@ -92,15 +92,22 @@ class Follow:
         records = []
         if events is not None:
             # 同秒多次检查的文本可能完全相同。只有带独立产物或进程标识的记录才能作游标。
-            actions = [event for row in events if (event := activity(row))]
+            actions = {}
+            for row in events:
+                if event := activity(row):
+                    actions.setdefault(event.target, event)
             if self.recent is not None:
-                for event in actions:
+                for event in actions.values():
                     if event.target in self.recent:
                         break
                     records.append(event)
-            # 日志轮换或读取到半行时保留游标，不重播上一轮试玩。
-            if actions or self.recent is None:
-                self.recent = {event.target for event in actions}
+            # 截短后再补回尾部时，上一轮可见的记录仍然是历史。只留两页标识，不缓存日志正文。
+            if self.recent is None:
+                self.recent = {}
+            if actions:
+                seen = dict.fromkeys(actions)
+                seen.update(self.recent)
+                self.recent = dict.fromkeys(islice(seen, 200))
 
         current = {(self.project, k): v for k, v in listing.items()}
         initial = self.watch.stable is None
