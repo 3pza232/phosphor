@@ -110,14 +110,16 @@ class MapEditor(ttk.Frame):
 
     def open(self, path=None):
         if not self.project or not self.confirm():
-            return
+            return False
         filename = path or filedialog.askopenfilename(initialdir=self.project,
                                                        filetypes=[("字符地图", "*.map *.txt")])
         if filename:
             try:
                 self.reset(path=map_path(self.project, filename))
+                return True
             except (OSError, ValueError) as err:
                 messagebox.showerror("无法打开", str(err))
+        return False
 
     def save(self):
         if not self.project:

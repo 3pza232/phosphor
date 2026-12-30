@@ -81,8 +81,12 @@ def verify(tmp):
             assert m.timer and sound.called
             m.stop()
             assert not m.timer
+        sample = path / "sample.map"
+        sample.write_bytes(b"..\n##\n")
+        assert app.editor is None and app.show_map(sample)
         editor = app.editor
-        app.tabs.select(editor)
+        assert editor.rows == ["..", "##"] and app.map_active()
+        editor.reset()
         root.update()
         c = editor.canvas
         c.event_generate("<Button-1>", x=6, y=6)

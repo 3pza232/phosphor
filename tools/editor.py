@@ -138,7 +138,7 @@ class Editor:
         self.caption = tk.StringVar()
         self.subtitle = tk.StringVar()
         self.origin = tk.StringVar()
-        self.live = tk.StringVar(value="●  观察中")
+        self.live = tk.StringVar(value="●  只读观察")
         self.large = False
         root.title("PHOSPHOR Editor")
         root.iconbitmap(default=str(ICON))
@@ -156,7 +156,7 @@ class Editor:
         root.bind(
             "<Control-s>",
             lambda _: self.editor.save()
-            if self.project and self.tabs.select() == str(self.editor)
+            if self.map_active()
             else None,
         )
         for key, command in (("<Control-z>", self.undo), ("<Control-y>", self.redo)):
@@ -177,10 +177,11 @@ class Editor:
         tk.Frame(root, bg=EDGE, height=1).pack(fill="x")
         footer = tk.Frame(root, bg=PANEL, padx=18, pady=8)
         footer.pack(side="bottom", fill="x")
-        label(footer, "F5 预览    ·    F6 试玩    ·    Ctrl+E 导出    ·    F11 展开", size=12, fg=DIM).pack(
-            side="right"
+        self.shortcuts = label(footer, size=12, fg=DIM)
+        self.shortcuts.pack(side="right")
+        project_title(footer, self.status, fg=SOFT, size=12, bold=False).pack(
+            side="left", fill="x", expand=True, padx=(0, 20)
         )
-        label(footer, textvariable=self.status, fg=SOFT, size=12).pack(side="left", fill="x", expand=True)
         self.home_page = ttk.Frame(root)
         self.build_home()
         self.detail = ttk.Frame(root)
@@ -199,6 +200,7 @@ class Editor:
         scroll.pack(side="right", fill="y")
         self.tree.pack(fill="both", expand=True, padx=(6, 0))
         self.tree.bind("<<TreeviewSelect>>", self.inspect)
+        self.tree.bind("<Return>", self.inspect)
         self.main = main = tk.Frame(self.detail, bg=BG, padx=20, pady=16)
         main.pack(fill="both", expand=True)
         bar = tk.Frame(main, bg=BG)
@@ -213,26 +215,28 @@ class Editor:
         ).pack(side="right", padx=10)
         project_title(bar, self.caption, fg=INK, face="Segoe UI", size=23, bg=BG).pack(fill="x")
         label(bar, textvariable=self.subtitle, fg=DIM, size=12, bg=BG).pack(anchor="w", pady=(3, 0))
-        self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9\ue8b7\ue91b\ue707\ue9f9", self.pin_view)
+        self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9\ue8b7\ue91b\ue9f9", self.pin_view)
         self.tabs.pack(fill="both", expand=True)
         stage = tk.Frame(self.tabs, bg=EDGE, padx=1, pady=1)
-        self.source_view = SourceView(self.tabs, self.pin_view)
+        self.files_page = tk.Frame(self.tabs, bg=BG)
+        self.source_view = SourceView(self.files_page, self.pin_view)
+        self.source_view.pack(fill="both", expand=True)
+        self.draft = Action(self.files_page, "返回未保存的地图", self.show_draft, 172, "\ue72b")
         perf = ttk.Frame(self.tabs)
         self.tabs.add(stage, text="游戏预览")
-        self.tabs.add(self.source_view, text="文件内容")
+        self.tabs.add(self.files_page, text="文件内容")
         self.tabs.add(perf, text="性能报告", tool=True)
         self.assets = AssetView(self.tabs)
         self.tabs.add(self.assets, text="资源占用", tool=True)
         self.media = Media(self.tabs, self.status.set)
-        self.editor = MapEditor(self.tabs, self.status.set, lambda: self.schedule(1))
-        activity = ttk.Frame(self.tabs)
+        self.editor = None
+        self.activity_page = activity = ttk.Frame(self.tabs)
         actions = ttk.Frame(activity)
         actions.pack(fill="x", pady=(0, 12))
         Action(actions, "复制 MCP 配置", self.copy_mcp, 144, "\ue8c8").pack(side="right")
         label(actions, "双击高亮记录查看预览截图或逐步验收结果", bg=BG, fg=DIM).pack(side="left")
         self.activity = ActivityList(activity)
         self.tabs.add(self.media, text="媒体", tool=True)
-        self.tabs.add(self.editor, text="地图", tool=True)
         scroller = ttk.Scrollbar(activity, command=self.activity.yview)
         self.activity.configure(yscrollcommand=scroller.set)
         scroller.pack(side="right", fill="y")
@@ -267,11 +271,11 @@ class Editor:
         self.schedule(1)
 
     def undo(self, event):
-        if self.project and self.tabs.select() == str(self.editor):
+        if self.map_active():
             self.editor.undo()
 
     def redo(self, event):
-        if self.project and self.tabs.select() == str(self.editor):
+        if self.map_active():
             self.editor.redo()
 
     def expand(self):
@@ -321,6 +325,24 @@ class Editor:
         self.count.pack(side="left")
         Action(title, "新建项目", self.create, 116, "\ue710", True).pack(side="right")
         Action(title, "导入项目", self.import_project, 116, "\ue8e5").pack(side="right", padx=8)
+        self.query = tk.StringVar()
+        search = tk.Frame(title, bg=PANEL, highlightbackground=EDGE, highlightthickness=1)
+        search.pack(side="right", padx=(8, 12), fill="y")
+        label(search, "\ue721", face="Segoe MDL2 Assets", fg=DIM).pack(side="left", padx=9)
+        self.search = tk.Entry(search, textvariable=self.query, width=14, font=(UI, -13),
+                               bg=PANEL, fg=INK, insertbackground=MINT, relief="flat", highlightthickness=0)
+        self.search.pack(side="left")
+        self.placeholder = label(self.search, "搜索名称或路径", fg=DIM, size=13, cursor="xterm")
+        self.placeholder.bind("<Button-1>", lambda _: self.search.focus_set())
+        self.search.bind("<FocusIn>", lambda _: self.placeholder.place_forget())
+        self.search.bind("<FocusOut>", lambda _: self.search_hint())
+        self.search.bind("<Escape>", lambda _: self.query.set(""))
+        self.search.bind("<Return>", lambda _: self.open_selected())
+        self.clear_query = label(search, "\ue711", face="Segoe MDL2 Assets", fg=DIM, cursor="hand2", size=11)
+        self.clear_query.bind("<Button-1>", lambda _: self.query.set(""))
+        self.clear_query.pack(side="right", padx=8)
+        self.root.bind("<Control-f>", self.focus_search)
+        self.query.trace_add("write", lambda *_: self.filter_home())
         self.listing = ttk.Treeview(
             home,
             style="Projects.Treeview",
@@ -371,6 +393,20 @@ class Editor:
         self.home_summary = label(bottom, size=12, fg=DIM)
         self.home_summary.pack(fill="x", pady=(4, 0))
         self.file_counts = {}
+        self.latest = {}
+        self.no_results = label(self.listing, "没有匹配的项目，按 Esc 清空搜索", fg=DIM)
+
+    def focus_search(self, event):
+        if not self.project and self.paths:
+            self.search.focus_set()
+            self.search.selection_range(0, "end")
+
+    def search_hint(self):
+        self.clear_query.configure(fg=DIM if self.query.get() else PANEL)
+        if not self.query.get() and self.root.focus_get() != self.search:
+            self.placeholder.place(x=0, rely=0.5, anchor="w")
+        else:
+            self.placeholder.place_forget()
 
     def describe_selection(self, event=None):
         selected = self.listing.selection()
@@ -378,8 +414,8 @@ class Editor:
             return
         project = Path(selected[0])
         self.selected_name.set(project.name)
-        files, scripts, maps = self.file_counts.get(project, (0, 0, 0))
-        detail = f"{files} 个文件    ·    {scripts} 个脚本    ·    {maps} 张地图"
+        files, scripts = self.file_counts.get(project, (0, 0))
+        detail = f"{files} 个文件    ·    {scripts} 个 Lua 脚本"
         self.home_summary.configure(text=detail if files else self.states.get(project, ("读取中", {}))[0])
 
     def fit_paths(self):
@@ -390,34 +426,45 @@ class Editor:
             self.listing.set(row, "path", "  " + fit_tail(self.path_face, row, width))
 
     def refresh_home(self):
-        self.count.configure(text=f"{len(self.paths)} 个项目    ·    双击进入，右键管理")
-        if self.paths:
-            self.home_title.pack(fill="x", pady=(0, 22))
-            self.home_actions.pack(side="bottom", fill="x", pady=(16, 0))
-        else:
+        if not self.paths:
             self.home_title.pack_forget()
             self.home_actions.pack_forget()
-        if not self.paths:
             self.listing.pack_forget()
             self.home_scroll.pack_forget()
             self.empty.pack(fill="both", expand=True)
             return
         self.empty.pack_forget()
-        self.home_scroll.pack(side="right", fill="y")
-        self.listing.pack(fill="both", expand=True)
-        for row in self.listing.get_children():
-            if Path(row) not in self.paths:
-                self.listing.delete(row)
-        latest = {}
+        self.home_title.pack(fill="x", pady=(0, 22))
+        self.latest.clear()
         self.file_counts.clear()
         for (project, name), (stamp, _) in (self.watch.stable or {}).items():
-            latest[project] = max(stamp, latest.get(project, 0))
-            counts = self.file_counts.setdefault(project, [0, 0, 0])
+            self.latest[project] = max(stamp, self.latest.get(project, 0))
+            counts = self.file_counts.setdefault(project, [0, 0])
             counts[0] += 1
             counts[1] += name.suffix.lower() == ".lua"
-            counts[2] += name.suffix.lower() == ".map"
-        for idx, path in enumerate(self.paths):
-            updated = latest.get(path, 0)
+        self.filter_home()
+
+    def filter_home(self):
+        if not self.paths:
+            return
+        self.search_hint()
+        query = self.query.get().strip().casefold()
+        paths = [p for p in self.paths if query in str(p).casefold()]
+        self.count.configure(text=f"{len(paths)} / {len(self.paths)}" if query else f"{len(paths)} 个项目")
+        self.home_scroll.pack(side="right", fill="y")
+        self.listing.pack(fill="both", expand=True)
+        if paths:
+            self.no_results.place_forget()
+            self.home_actions.pack(side="bottom", before=self.home_scroll, fill="x", pady=(16, 0))
+        else:
+            self.home_actions.pack_forget()
+            self.no_results.place(relx=0.5, rely=0.5, anchor="center")
+        visible = set(paths)
+        for row in self.listing.get_children():
+            if Path(row) not in visible:
+                self.listing.delete(row)
+        for idx, path in enumerate(paths):
+            updated = self.latest.get(path, 0)
             date = datetime.fromtimestamp(updated / 1e9).strftime("%m-%d  %H:%M") if updated else "—"
             state = self.states.get(path, ("读取中", {}))[0]
             values = ("  " + path.name, "  " + str(path), "  " + state, date)
@@ -429,8 +476,9 @@ class Editor:
                 self.listing.insert("", idx, iid=str(path), values=values, tags=tags)
 
         self.fit_paths()
-        if not self.listing.selection():
-            self.listing.selection_set(str(self.paths[0]))
+        if paths and not self.listing.selection():
+            self.listing.selection_set(str(paths[0]))
+            self.listing.focus(str(paths[0]))
         self.describe_selection()
 
     def context(self, event):
@@ -509,6 +557,8 @@ class Editor:
         try:
             project = project_root(path)
             self.library.add(project)
+            if self.query.get():
+                self.query.set("")
             self.paths = self.library.paths()
             self.enter(project)
         except (ValueError, OSError) as error:
@@ -528,23 +578,26 @@ class Editor:
         if self.launching or self.trial:
             self.status.set("请等待当前操作完成或先关闭试玩窗口")
             return
-        if self.project and not self.editor.confirm():
+        if self.editor and not self.editor.confirm():
             return
         self.stop_follow()
         if self.mirroring:
             self.toggle_mirror()
         self.media.clear()
         self.trace.close()
-        self.editor.reset()
-        self.editor.project = self.project = None
+        if self.editor:
+            self.editor.destroy()
+            self.editor = None
+        self.project = None
         self.tree.reset()
         self.activity.reset()
         self.image = self.photo = None
         self.screen.delete("all")
-        self.source_view.show("")
+        self.show_source("")
         self.detail.pack_forget()
         self.back.pack_forget()
         self.follow_btn.pack_forget()
+        self.shortcuts.configure(text="Ctrl+F 搜索    ·    Enter 进入    ·    右键管理")
         self.home_page.pack(fill="both", expand=True)
         self.paths = self.library.paths()
         self.refresh_home()
@@ -562,7 +615,8 @@ class Editor:
         self.detail.pack(fill="both", expand=True)
         self.back.pack(side="left")
         self.follow_btn.pack(side="left", padx=8)
-        self.project = self.editor.project = project
+        self.shortcuts.configure(text="F5 预览    ·    F6 试玩    ·    Ctrl+E 导出    ·    F11 展开")
+        self.project = project
         self.source.set("当前工作区")
         self.caption.set(project.name)
         self.root.title(f"{project.name}    /    PHOSPHOR Editor")
@@ -570,7 +624,7 @@ class Editor:
         self.tree.reset()
         self.update_detail()
         self.show(None, "按需运行，使用独立的存档与副本")
-        self.source_view.show("选择文件查看内容")
+        self.show_source("选择文件查看内容")
         self.status.set(str(project))
         self.schedule(1)
 
@@ -762,7 +816,7 @@ class Editor:
                 self.update_detail()
             elif operations.get(project) != old_operations.get(project):
                 self.update_activity(states.get(project, ("", {}))[1])
-        self.live.set("●   观察中     " + now())
+        self.live.set("●  只读观察")
         if self.mirroring:
             self.draw()
 
@@ -809,7 +863,7 @@ class Editor:
         if op == "SDK   scenario":
             try:
                 self.trace.open(directory, stamp, automatic=automatic)
-                self.tabs.select(6)
+                self.tabs.select(self.activity_page)
                 self.status.set("历史验收    ·    上下键切换步骤")
             except (OSError, ValueError, RuntimeError):
                 self.status.set("验收记录已清理或不可读")
@@ -847,9 +901,11 @@ class Editor:
                 label, mismatch = str(error), True
             if mismatch and not messagebox.askyesno("SDK 不一致", label + "\n仍使用本机安装版继续？"):
                 return
-        if not creating and self.source.get() == "当前工作区" and self.editor.rows != self.editor.saved:
+        if not creating and self.source.get() == "当前工作区" and self.map_dirty():
             if not self.editor.confirm():
                 return
+            if not self.map_dirty():
+                self.draft.pack_forget()
         self.detach_player()
         self.launching = True
         self.status.set(
@@ -889,7 +945,7 @@ class Editor:
                 f"{project.name}    /    {report['errors']} 错误   ·   {report['warnings']} 警告"
             )
             if report["issues"]:
-                self.source_view.show(
+                self.show_source(
                     "检查结果\n\n"
                     + "\n".join(f"{r['where']}  {r['line']}   {r['message']}" for r in report["issues"])
                 )
@@ -1001,7 +1057,7 @@ class Editor:
 
     def can_follow(self):
         return not (
-            self.launching or self.trial or self.editor.rows != self.editor.saved
+            self.launching or self.trial or self.map_dirty()
             or (self.export_dialog and self.export_dialog.root.winfo_exists())
         )
 
@@ -1009,7 +1065,7 @@ class Editor:
         self.trace.stop_replay()
         self.detach_player()
         if isinstance(event, ScriptChange):
-            self.source_view.show(event.text, diff=True)
+            self.show_source(event.text, diff=True)
             self.tabs.select(1)
             if self.tree.exists(event.path.as_posix()):
                 self.tree.see(event.path.as_posix())
@@ -1050,6 +1106,38 @@ class Editor:
 
         self.launch(lambda project: preview(use_git, project, self.runtime), ready)
 
+    def map_active(self):
+        return bool(self.editor and self.editor.winfo_manager() and self.tabs.select() == str(self.files_page))
+
+    def map_dirty(self):
+        return bool(self.editor and self.editor.rows != self.editor.saved)
+
+    def show_source(self, text, *, diff=False):
+        if self.editor:
+            self.editor.pack_forget()
+        self.draft.pack_forget()
+        self.source_view.pack(fill="both", expand=True)
+        if self.map_dirty():
+            self.draft.pack(before=self.source_view, anchor="w", pady=(0, 6))
+        self.source_view.show(text, diff=diff)
+
+    def show_draft(self):
+        self.pin_view()
+        self.source_view.pack_forget()
+        self.draft.pack_forget()
+        self.editor.pack(fill="both", expand=True)
+        self.tabs.select(self.files_page)
+
+    def show_map(self, path):
+        # 地图只在首次打开对应文件时创建，切回同一份草稿不重读磁盘。
+        if self.editor is None:
+            self.editor = MapEditor(self.files_page, self.status.set, lambda: self.schedule(1))
+            self.editor.project = self.project
+        if not (self.map_dirty() and self.editor.path == path) and not self.editor.open(path):
+            return False
+        self.show_draft()
+        return True
+
     def inspect(self, event):
         selection = self.tree.selection()
         if not selection or not self.project:
@@ -1065,11 +1153,11 @@ class Editor:
                 self.media.open(name, shared_read(path, 64 * 1024**2))
                 self.tabs.select(self.media)
             elif suffix == ".map":
-                self.editor.open(path)
-                self.tabs.select(self.editor)
+                if not self.show_map(path):
+                    return
             else:
                 data = shared_read(path, 512 * 1024)
-                self.source_view.show(
+                self.show_source(
                     f"{name.as_posix()}    /    工作区文件    ·    只读预览\n\n"
                     + data.decode("utf-8-sig", "replace")
                 )
@@ -1148,7 +1236,7 @@ class Editor:
         if self.export_dialog and self.export_dialog.root.winfo_exists():
             self.export_dialog.root.lift()
             return
-        if self.project and not self.editor.confirm():
+        if self.editor and not self.editor.confirm():
             return
         self.media.clear()
         self.library.db.close()

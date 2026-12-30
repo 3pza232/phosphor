@@ -139,8 +139,8 @@ def fit_tail(face, text, width, *, middle=False):
     return clipped(low)
 
 
-def project_title(parent, name, **options):
-    title = label(parent, width=1, bold=True, **options)
+def project_title(parent, name, *, bold=True, **options):
+    title = label(parent, width=1, bold=bold, **options)
     face = font.Font(title, font=title["font"])
 
     def resize(*_):
@@ -382,6 +382,7 @@ class ProjectTree(ttk.Treeview):
 class SourceView(tk.Frame):
     """只读源码与跟随差异。导航只定位已保存的文本，不重新读取项目。"""
 
+    hunk = re.compile(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
     tokens = re.compile(
         r"(?P<comment>--[^\n]*)|(?P<literal>\"[^\"\n]*\"|'[^'\n]*')|"
         r"(?P<key>\b(?:and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)\b)|"
@@ -407,15 +408,21 @@ class SourceView(tk.Frame):
 
         self.content = tk.Frame(self, bg=PANEL)
         self.content.pack(fill="both", expand=True)
+        self.numbers = {}
+        self.gutter = tk.Canvas(self.content, bg=DEEP, bd=0, highlightthickness=0)
         self.body = body = tk.Text(
             self.content, bg=PANEL, fg=INK, font=("Consolas", -15), relief="flat", padx=15, pady=12,
             height=6, width=30, state="disabled", wrap="none", spacing1=3,
         )
-        for axis, key, view in (("horizontal", "x", body.xview), ("vertical", "y", body.yview)):
-            scroll = ttk.Scrollbar(self.content, orient=axis, command=view)
-            scroll.pack(side="bottom" if key == "x" else "right", fill=key)
+        horizontal = ttk.Scrollbar(self.content, orient="horizontal", command=body.xview)
+        self.vertical = ttk.Scrollbar(self.content, command=body.yview)
+        horizontal.pack(side="bottom", fill="x")
+        self.vertical.pack(side="right", fill="y")
+        for scroll in (horizontal, self.vertical):
             scroll.bind("<ButtonPress-1>", pin, add="+")
-            body.configure(**{key + "scrollcommand": scroll.set})
+        body.configure(xscrollcommand=horizontal.set, yscrollcommand=self.scrolled)
+        self.gutter.bind("<Configure>", self.draw_numbers)
+        self.gutter.bind("<MouseWheel>", lambda e: body.event_generate("<MouseWheel>", delta=e.delta))
         body.pack(fill="both", expand=True)
         for gesture in ("<ButtonPress-1>", "<KeyPress>", "<MouseWheel>"):
             body.bind(gesture, pin, add="+")
@@ -427,7 +434,34 @@ class SourceView(tk.Frame):
                             ("@", "#98c9ff", "#213347")):
             body.tag_configure(tag, foreground=fg, background=bg)
         body.tag_configure("current", foreground="#e1efff", background="#30537a")
+        body.tag_configure("file", foreground=SOFT, font=(UI, -13, "bold"))
         body.tag_raise("sel")
+
+    def scrolled(self, first, last):
+        self.vertical.set(first, last)
+        self.draw_numbers()
+
+    def draw_numbers(self, event=None):
+        # 只查询视口内的行。独立侧栏不影响复制，中文字体回退时也按实际行高对齐。
+        if not self.gutter.winfo_manager():
+            return
+        self.gutter.delete("all")
+        n = int(self.body.index("@0,0").split(".")[0])
+        while info := self.body.dlineinfo(f"{n}.0"):
+            if self.hunks and n == 1:
+                for x, caption in ((43, "原版"), (94, "新版")):
+                    self.gutter.create_text(x, info[1] + info[3] // 2 + 1, text=caption,
+                                            anchor="e", font=(UI, -12), fill=DIM)
+                n += 1
+                continue
+            if self.hunks:
+                value = self.numbers.get(n)
+            else:
+                value = str(n - 2) if n > 2 else ""
+            if value:
+                self.gutter.create_text(self.gutter.winfo_width() - 10, info[1] + info[3] // 2 + 1,
+                                        text=value, anchor="e", font=("Consolas", -13), fill=DIM)
+            n += 1
 
     def jump(self, offset):
         if self.hunks:
@@ -444,7 +478,7 @@ class SourceView(tk.Frame):
         self.body.tag_add("current", start, f"{start} lineend+1c")
         # 按统一差异头里的行号定位，跳过区段开头未改动的上下文。
         lines = self.body.get(start, f"{start} +5lines").split("\n")
-        match = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", lines[0])
+        match = self.hunk.match(lines[0])
         location = ""
         if match:
             for offset, text in enumerate(lines[1:]):
@@ -458,6 +492,8 @@ class SourceView(tk.Frame):
     def show(self, content, *, diff=False):
         self.bar.pack_forget()
         self.hunks.clear()
+        self.numbers.clear()
+        self.gutter.pack_forget()
         self.index = 0
         body = self.body
         body.configure(state="normal")
@@ -469,9 +505,19 @@ class SourceView(tk.Frame):
         lua = ".lua " in content.partition("\n")[0].lower()
         if not diff and not lua:
             return
+        body.tag_add("file", "1.0", "1.end")
         # 按标签批量发送范围，避免每个词都跨一次 Python/Tk 边界。
         spans = {}
+        old = new = 0
         for n, line in enumerate(content[:65536].split("\n")[2:], 3):
+            if diff and (match := self.hunk.match(line)):
+                old, new = int(match[1]), int(match[2])
+            elif diff and line.startswith((" ", "+", "-")):
+                left = str(old) if line[0] != "+" else ""
+                right = str(new) if line[0] != "-" else ""
+                self.numbers[n] = f"{left:>5}  {right:>5}"
+                old += bool(left)
+                new += bool(right)
             if diff and line.startswith(("+", "-", "@@")):
                 tag = line[0]
                 spans.setdefault(tag, []).extend((f"{n}.0", f"{n}.end+1c"))
@@ -482,6 +528,10 @@ class SourceView(tk.Frame):
                     spans.setdefault(m.lastgroup, []).extend((f"{n}.{m.start()}", f"{n}.{m.end()}"))
         for tag, ranges in spans.items():
             body.tag_add(tag, *ranges)
+        if self.hunks or not diff:
+            self.gutter.configure(width=104 if self.hunks else 60)
+            self.gutter.pack(side="left", fill="y", before=body)
+            self.draw_numbers()
         if self.hunks:
             self.truncated = content.endswith("\n… 差异已截断")
             self.added.configure(text=f"+{len(spans.get('+', ())) // 2}")

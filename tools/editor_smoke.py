@@ -161,7 +161,7 @@ def check_follow(view, project, scan):
         assert view.image.size == (640, 360) and "SDK 历史截图" in view.origin.get()
         sdk.scenario([{"keys": ["a"], "capture": True}, {"frames": 3, "expect": {"mode": "wrong"}}])
         scan()
-        assert view.tabs.index("current") == 6 and view.trace.rows.selection() == ("1",)
+        assert view.tabs.select() == str(view.activity_page) and view.trace.rows.selection() == ("1",)
         assert len(view.trace.steps) == 2
         view.trace.close()
         sdk.scenario([{"keys": ["right"], "capture": True}, {"keys": ["a"], "capture": True}])
@@ -180,16 +180,28 @@ def check_follow(view, project, scan):
         scan()
         assert view.tabs.index("current") == 1
         view.toggle_pin()
-        # 即使在已进入地图页后才开启跟随，也要保留尚未写盘的编辑。
-        view.tabs.select(view.editor)
-        view.editor.open(project / "level.map")
+        assert view.editor is None and all(view.tabs.tab(t, "text") != "地图" for t in view.tabs.tabs())
+        view.tree.selection_set("level.map")
+        scan()
+        assert view.map_active()
         view.editor.rows[0] = "@" + view.editor.rows[0][1:]
         assert view.editor.rows != view.editor.saved
         sdk.preview(8)
         scan()
-        assert timeline.pinned and view.tabs.select() == str(view.editor)
+        assert timeline.pinned and view.map_active()
         view.toggle_pin()
         assert timeline.pinned and view.editor.rows[0].startswith("@")
+        view.tree.selection_set("main.lua")
+        scan()
+        assert view.map_dirty() and not view.map_active() and view.draft.winfo_manager()
+        with patch("tkinter.messagebox.askyesnocancel", return_value=None):
+            view.home()
+        assert view.project == project and view.map_dirty()
+        view.draft.command()
+        assert view.map_active() and view.editor.rows[0].startswith("@")
+        with patch("tkinter.messagebox.askyesnocancel", side_effect=AssertionError):
+            assert view.show_map(project / "level.map")
+        assert view.map_dirty()
         view.editor.reset()
         view.toggle_pin()
         assert "8 帧" in view.origin.get()
@@ -252,6 +264,9 @@ def check_follow(view, project, scan):
     source = view.source_view
     change = "main.lua    /    修改\n\n@@ -1 +1 @@\n-return 0\n+return 1\n@@ -90 +90 @@\n+-- 备注"
     view.follow_event(ScriptChange(Path("main.lua"), change, 1))
+    view.root.update_idletasks()
+    assert source.gutter.find_all() and source.numbers[4].startswith("    1")
+    assert source.numbers[5].endswith("    1") and source.numbers[7].endswith("   90")
     assert source.hunks == ["3.0", "6.0"] and source.bar.winfo_manager()
     assert source.added["text"] == "+2" and source.removed["text"] == "−1"
     assert source.index == 0 and not timeline.pinned
@@ -264,7 +279,16 @@ def check_follow(view, project, scan):
     source.prev_btn.command()
     assert source.index == 1
     source.show("main.lua    /    工作区文件\n\nreturn 42")
+    view.root.update_idletasks()
+    assert not source.numbers and len(source.gutter.find_all()) == 1
     assert not source.hunks and not source.bar.winfo_manager() and not source.body.tag_ranges("+")
+    source.show("main.lua    /    工作区文件\n\n" + "\n".join(["-- 行"] * 10000))
+    source.body.yview_moveto(1)
+    view.root.update_idletasks()
+    numbers = [source.gutter.itemcget(i, "text") for i in source.gutter.find_all()]
+    assert len(numbers) < 100 and numbers[-1] == "10000", numbers
+    source.show("检查结果\n\n无错误")
+    assert not source.gutter.winfo_manager()
     view.home()
 
 
@@ -351,6 +375,15 @@ def observe(carts, examples, base, project):
         view.home()
         root.update()
         assert view.right.winfo_ismapped() and view.listing.exists(str(project))
+
+        view.query.set("no-such-project-xyz")
+        assert not view.listing.selection() and not view.home_actions.winfo_manager()
+        view.open_selected()
+        assert view.project is None
+        view.query.set(str(project).upper())
+        assert view.listing.selection() == (str(project),)
+        view.query.set("")
+        root.update()
 
         def click(widget, x, y, stamp):
             widget.event_generate("<ButtonPress-1>", x=x, y=y, time=stamp)
@@ -475,7 +508,7 @@ def observe(carts, examples, base, project):
         )
         assert not report["ok"]
         scan()
-        view.tabs.select(6)
+        view.tabs.select(view.activity_page)
         view.show_artifact(next(iter(view.activity.artifacts)))
         root.update()
         assert view.trace.rows.selection() == ("0",) and view.trace.image.size == (640, 360)
