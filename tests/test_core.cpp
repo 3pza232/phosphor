@@ -46,6 +46,11 @@ namespace phos {
 struct AudioTestDriver {
     static void start(Audio& audio) { audio.active_ = true; }
     static void consume(Audio& audio) { audio.drain_requests(); }
+    static float mix_block(Audio& audio) {
+        float output[512 * 2];
+        audio.mix(output, 512);
+        return audio.out_gain_;
+    }
 };
 } // namespace phos
 
@@ -2319,6 +2324,28 @@ TEST(save_store_open_clears_previous_data) {
     fs::remove_all(dir, ec);
 }
 
+TEST(host_mute_consumes_commands_and_preserves_cart_volume) {
+    Audio audio;
+    AudioTestDriver::start(audio);
+    audio.set_host_muted(true);
+    CHECK_EQ(AudioTestDriver::mix_block(audio), 0.f);
+    Tune silence;
+    silence.patterns.push_back({"idle", {TuneTrack{"empty", {"-"}}}});
+    silence.order = {"idle"};
+    audio.set_master_volume(.25f);
+    audio.play_tune(silence);
+    CHECK_EQ(AudioTestDriver::mix_block(audio), 0.f);
+    CHECK(audio.music_on());
+    audio.set_host_paused(true);
+    audio.set_host_muted(false);
+    audio.stop_all();
+    CHECK_EQ(AudioTestDriver::mix_block(audio), 0.f);
+    CHECK(audio.music_on());
+    audio.set_host_paused(false);
+    CHECK_EQ(AudioTestDriver::mix_block(audio), .25f);
+    CHECK(!audio.music_on());
+}
+
 TEST(audio_shutdown_and_full_queue_stop) {
     Audio audio;
     Tune silence;
@@ -2700,6 +2727,26 @@ TEST(input_hold_repeats_focus_and_reload) {
     input.set_key("a", true);
     input.reset_session();
     CHECK(input.names().size() == count && !input.down("a") && !input.released("a"));
+}
+
+TEST(suspend_preserves_only_releases_for_previously_held_keys) {
+    Input input;
+    input.set_key("mouse1", true);
+    input.set_key("a", true);
+    input.next_frame();
+    input.set_key("mouse1", false);  // 系统先取消触摸
+    input.set_key("b", true);        // 暂停前游戏没有见过这次按下
+    input.push_text("x");
+    input.pointer = {2, 3, 4, 5, 1, true};
+    input.suspend();
+    input.suspend();
+    CHECK(input.released("mouse1") && input.released("a"));
+    CHECK(!input.down("a") && !input.down("b") && !input.released("b"));
+    CHECK(input.any_pressed().empty() && input.text().empty());
+    CHECK(!input.pointer.inside && !input.pointer.dx && !input.pointer.wheel);
+    input.next_frame();
+    input.suspend();
+    CHECK(!input.released("a") && !input.released("mouse1"));
 }
 
 TEST(pointer_edges_and_frame_reset) {

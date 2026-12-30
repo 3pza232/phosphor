@@ -186,15 +186,14 @@ void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts
         if (settings) {
             settings = false;
             muted = !muted;
-            game.set_volume(muted ? 0.f : 0.8f);
+            game.mute_audio(muted);
         }
         if (esc) {
             esc = false;
             if (!o.frames) {
                 paused = !paused;
                 game.pause_audio(paused);
-                game.input().release_all();
-                game.input().next_frame();
+                if (paused) game.input().suspend();
                 if (paused) window.set_ime_enabled(false);
                 next = Clock::now();
             }

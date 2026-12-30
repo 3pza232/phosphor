@@ -20,7 +20,7 @@ EMSCRIPTEN_KEEPALIVE int phos_load(const char* language, int audio) {
     game.reset();
     image = {};
     game = std::make_unique<phos::Runtime>("/saves", std::vector<std::string>{"/font.ttf", "/font-cn.otf"},
-        language, phos::RuntimeServices{audio != 0, false, cell});
+        language, phos::RuntimeServices{audio != 0, false, cell, true});
     return game->load("/game.phos");
 }
 
@@ -32,7 +32,7 @@ EMSCRIPTEN_KEEPALIVE const char* phos_title() {
 }
 
 EMSCRIPTEN_KEEPALIVE int phos_audio() { return game->audio_available(); }
-EMSCRIPTEN_KEEPALIVE void phos_mute(int muted) { game->set_volume(muted ? 0.f : 1.f); }
+EMSCRIPTEN_KEEPALIVE void phos_mute(int muted) { game->mute_audio(muted != 0); }
 
 EMSCRIPTEN_KEEPALIVE const char* phos_observe() {
     result = game->observe();
@@ -55,10 +55,7 @@ EMSCRIPTEN_KEEPALIVE void phos_pointer(double x, double y, double dx, double dy,
 
 EMSCRIPTEN_KEEPALIVE void phos_pause(int paused) {
     game->pause_audio(paused != 0);
-    if (paused) {
-        game->input().release_all();
-        game->input().next_frame();
-    }
+    if (paused) game->input().suspend();
 }
 
 EMSCRIPTEN_KEEPALIVE const unsigned char* phos_frame(int steps) {

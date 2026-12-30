@@ -24,12 +24,21 @@ def probe(folder):
         'return {id="nextgen",name="API",entry="main.lua",phos_api=16,save=true}', encoding="utf8")
     images(cart)
     (cart / "main.lua").write_text(SOURCE + """
-local start=init
+local start,step=init,update
+local held,releases=false,0
 function init()
   start()
+  phos.audio.volume(.25)
   local count=(phos.save.read("visits") or 0)+1
   assert(phos.save.write("visits",count))
-  phos.observe({visits=function() return count end, phase=function() return phase end})
+  phos.observe({visits=function() return count end, phase=function() return phase end,
+                held=function() return held end, releases=function() return releases end,
+                volume=function() return phos.audio.volume() end})
+end
+function update()
+  step()
+  held=phos.input.down("a")
+  if phos.input.released("a") then releases=releases+1 end
 end
 """, encoding="utf8")
     packed = folder / "nextgen.phos"
@@ -41,6 +50,24 @@ def load(page, file):
     page.goto(file.as_uri())
     page.wait_for_function("document.body.dataset.failed || window.phosphor?.stats().frame > 0", timeout=10000)
     assert not page.locator("output").is_visible(), page.locator("output").text_content()
+
+
+def pause_held_key(page):
+    """失焦、手动暂停可重叠。恢复后游戏必须看到一次松开，避免拖拽或蓄力卡住。"""
+    if page.evaluate("phosphor.stats().audio"):
+        for _ in range(2):
+            page.locator("#sound").click()
+            assert page.evaluate("phosphor.observe().volume") == .25
+    page.keyboard.down("a")
+    page.wait_for_function("phosphor.observe().held", timeout=3000)
+    page.locator("#pause").click()
+    page.keyboard.up("a")
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    frame = page.evaluate("phosphor.stats().frame")
+    page.locator("#pause").click()
+    page.wait_for_function("n => phosphor.stats().frame > n+2", arg=frame, timeout=3000)
+    state = page.evaluate("phosphor.observe()")
+    assert not state["held"] and state["releases"] == 1, state
 
 
 def bankshot(page, file, mobile):
@@ -274,6 +301,7 @@ def run(channel):
                         load(page, other)
                         page.wait_for_function("phosphor.observe().phase===2", timeout=5000)
                         assert page.evaluate("phosphor.observe().visits") == visits
+                        pause_held_key(page)
                     # 隐私模式中没有持久存储，仍应可以启动、写入本局进度。
                     page.add_init_script("Object.defineProperty(window,'localStorage',{get(){throw Error('disabled')}})")
                     load(page, other)

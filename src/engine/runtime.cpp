@@ -46,6 +46,7 @@ Runtime::Runtime(std::string save_dir, std::vector<std::string> fonts, std::stri
     h.cell_px = std::clamp(services.cell_px, 1, 64);
     if (services.audio) {
         s.audio = std::make_unique<Audio>();
+        s.audio->set_host_muted(services.muted);
         if (s.audio->init(error)) h.audio = s.audio.get();
         else log::warn(error);
     }
@@ -141,6 +142,9 @@ void Runtime::set_volume(float gain) {
 }
 void Runtime::pause_audio(bool pause) {
     if (auto* audio = state_->host.audio) audio->set_host_paused(pause);
+}
+void Runtime::mute_audio(bool muted) {
+    if (auto* audio = state_->host.audio) audio->set_host_muted(muted);
 }
 
 std::string Runtime::title() const {

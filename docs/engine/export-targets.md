@@ -4,6 +4,8 @@
 
 Web 和 Android 是可选的实验目标。安装版自带运行库和模板，详见[安装版导出](../devkit.md#从命令行导出)。以下构建和证书位置适用于源码维护者。引擎升级后重新构建对应运行库，再导出卡带。以下命令从仓库根目录执行，默认输出位于 `build/tests-out/exports/`。
 
+Web 和 Android 的宿主静音保留卡带设置的音量，静音期间音效照常结束。暂停会冻结逻辑与音频，恢复首帧可通过 `phos.input.released` 结束暂停前持续的按键或拖拽。
+
 ## 导出离线网页
 
 先完成仓库根目录的 `cmake --preset dev` 和 `cmake --build --preset dev`，准备好 CLI、独立播放器、Python 与 Pillow。在已激活 Emscripten SDK 的终端中执行下列命令。本次使用 Emscripten 4.0.23、CMake 与 Ninja，交叉编译单独放在 `build/web/`，不要在浏览器工具链中重配桌面目标。

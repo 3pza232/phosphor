@@ -118,11 +118,16 @@ public:
 
     void next_frame() {
         pointer.dx = pointer.dy = pointer.wheel = 0;
-        for (auto& key : keys_) key.pressed = key.released = false;
+        for (auto& key : keys_) {
+            key.was_down = key.down;
+            key.pressed = key.released = false;
+        }
         text_.clear();
         ++frame_;
     }
     void release_all();
+    /// 暂停不消耗逻辑帧。恢复时只为上一帧确实按住的键报告一次松开。
+    void suspend();
     /// 换卡时丢弃整段输入历史，不能让上一局的按键在下一局产生松开事件。
     /// 窗口失焦仍使用 release_all()，让同一局可以观察到松开。
     void reset_session();
@@ -133,6 +138,7 @@ private:
     struct KeyState {
         std::uint64_t since = 0;
         bool down = false;
+        bool was_down = false;
         bool pressed = false;
         bool released = false;
     };

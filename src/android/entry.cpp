@@ -75,11 +75,9 @@ JNIEXPORT void JNICALL Java_org_phosphor_player_GameActivity_pointer(
 JNIEXPORT void JNICALL Java_org_phosphor_player_GameActivity_suspend(
     JNIEnv*, jclass, jlong id, jboolean paused, jboolean mute) {
     auto& game = session(id).game;
-    if (paused) {
-        game.input().release_all();
-        game.input().next_frame();
-    }
-    game.pause_audio(paused || mute);
+    if (paused) game.input().suspend();
+    game.mute_audio(mute);
+    game.pause_audio(paused);
 }
 
 JNIEXPORT void JNICALL Java_org_phosphor_player_GameActivity_tick(

@@ -116,6 +116,8 @@ public:
     /// 主机级暂停（调试台"打开即暂停"）：与卡带自己的 paused **各记一个**、任一为真即静音——
     /// 否则主机每帧 `set_paused` 会把卡带自己设的暂停盖掉，音乐就一直在放
     void set_host_paused(bool paused) { host_paused_.store(paused); }
+    /// 静音只压低最终输出，仍消费请求、推进声部，保留卡带设置的主音量。
+    void set_host_muted(bool muted) { host_muted_.store(muted); }
 
     /// 音效音量（beep / note / perc / 采样）
     void set_sfx_volume(float volume);
@@ -262,6 +264,7 @@ private:
     std::atomic<float> ui_volume_{1.0f};
     std::atomic<bool> paused_{false};
     std::atomic<bool> host_paused_{false};  // 主机级暂停（调试台），与 paused_ 取或
+    std::atomic<bool> host_muted_{false};
 
     // ducking 请求（主线程写、音频线程取）：seq 变化才重新锁存；其余为音频线程独占
     std::atomic<uint32_t> duck_seq_{0};
@@ -276,7 +279,7 @@ private:
 
     // 输出增益斜坡（音频线程独占的普通成员，不加锁；主线程只写上面的 atomic）。
     // "该静音"与 master 音量在音频线程收成同一条逐样本斜坡，暂停/恢复/音量突变因此
-    // 都不硬切波形；稳态时 out_gain_ 等于 master 音量
+    // 都不硬切波形；正常播放且未静音时稳态增益等于 master 音量
     float out_gain_ = 1.0f;    // 当前输出增益
     float out_target_ = 1.0f;  // 上一块看到的目标增益
     float out_step_ = 0.0f;    // 每样本步长（0 = 已到位）

@@ -204,9 +204,9 @@ bool Audio::init(std::string& err) {
     }
     sample_rate_ = static_cast<int>(device_->sampleRate);
     if (sample_rate_ <= 0) sample_rate_ = 48000;
-    // 输出增益的稳态值 = master 音量；声部停止淡出用固定的 1→0 每样本步长。
+    // 默认静音的宿主从零增益启动，首个回调不能漏出卡带初始化时的声音。
     // 都在设备启动前写好（音频线程此刻还没起，之后只由音频线程读写）
-    out_gain_ = out_target_ = master_volume_.load();
+    out_gain_ = out_target_ = host_muted_.load() ? 0.f : master_volume_.load();
     fade_step_ = 1.0f / (kFadeSeconds * static_cast<float>(sample_rate_));
 
     voices_.reserve(kMaxVoices + kPreemptTails);
@@ -682,7 +682,7 @@ void Audio::mix(float* out, uint32_t frames) {
     // "要不要静音"与 master 音量都只写原子量；音频线程在这里把两者收成**同一个**
     // 逐样本输出增益：目标一变就按 kFadeSeconds 重算步长，于是暂停/恢复与音量突变
     // 共用同一条斜坡，不会硬切
-    const float target = want_silence ? 0.0f : master_volume_.load();
+    const float target = (want_silence || host_muted_.load()) ? 0.0f : master_volume_.load();
     if (target != out_target_) {
         out_target_ = target;
         const float distance = std::abs(target - out_gain_);

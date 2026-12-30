@@ -107,6 +107,17 @@ void Input::release_all() {
     }
 }
 
+void Input::suspend() {
+    // 系统取消触摸可能先于暂停，焦点和生命周期通知也可能重复到达。
+    pointer.dx = pointer.dy = pointer.wheel = 0;
+    pointer.inside = false;
+    text_.clear();
+    for (auto& key : keys_) {
+        key.released = key.was_down;
+        key.down = key.pressed = false;
+    }
+}
+
 void Input::reset_session() {
     const bool focused = pointer.focused;
     pointer = {};

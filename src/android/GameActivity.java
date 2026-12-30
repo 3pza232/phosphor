@@ -97,6 +97,8 @@ public final class GameActivity extends Activity {
     @Override protected void onDestroy() {
         resumed = false;
         sync();
+        // 窗口失焦回调可能晚于 onDestroy。断开视图，防止再把空句柄交给 JNI。
+        game = null;
         if (session != 0) destroy(session);
         session = 0;
         super.onDestroy();
@@ -240,6 +242,7 @@ public final class GameActivity extends Activity {
         }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
+            if (session == 0 || failed) return false;
             int index = e.getActionIndex(), id = e.getPointerId(index);
             float x = e.getX(index), y = e.getY(index);
             switch (e.getActionMasked()) {
