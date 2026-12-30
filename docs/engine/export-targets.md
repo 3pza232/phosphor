@@ -83,5 +83,6 @@ python tools/android_smoke.py
 Editor 选「Android」也会生成包含两种架构的 APK。支持 `--title`、`--lang en`、`--icon`、`--full-font`、`--out` 和 `--force`。留空标题时取卡带标题。导出器检查卡带，用桌面播放器离线试跑 3 帧，打包后验证签名和对齐。
 
 - **运行**　Android 8.0 及以上，目标 API 35。自有 [GameActivity](../../src/android/GameActivity.java) 通过 [JNI](../../src/android/entry.cpp) 调用 `phos::engine`，将 640×360 图像交给 Android 显示。可用触控按键或直接触摸画面。旋转屏幕保留当前局面，切到后台暂停，系统回收进程后只有已保存的数据可以恢复。没有桌面外壳、控制通道和联机功能。
+- **画面缓冲**　逻辑更新完成后，JNI 在绘制期间锁定 Activity 的 RGBA8 位图，按 Android 返回的行距直接写像素。失败路径也释放锁。与先生成 640×360 中间图再逐行复制相比，每个会话少用 900 KiB 像素缓冲，每帧少复制 921,600 字节。系统显示和纹理上传仍有自身开销。
 - **签名**　仅供本地试玩，默认使用 `build/android/debug.jks`。清理构建目录会丢失本地证书，之后可能无法覆盖安装旧包。不要将调试密钥用于发布。未接入正式签名和 AAB。
 - **验收**　`android_smoke.py` 默认只检查测试包。安装 Android CLI 与 adb 后，可加 `--device emulator-5580`，将编号改成已运行的测试模拟器，安装或更新《折光航道》并检查进程。触屏、旋转、恢复及声音需在目标设备上另测。

@@ -120,18 +120,31 @@ std::optional<ScreenImage> Runtime::render(int px) {
 }
 
 bool Runtime::render_into(ScreenImage& target, int px) {
+    return render_frame(&target, {}, px);
+}
+
+bool Runtime::render_into(RgbaBuffer target, int px) {
+    return render_frame(nullptr, target, px);
+}
+
+bool Runtime::render_frame(ScreenImage* owned, RgbaBuffer target, int px) {
     auto& s = *state_;
     if (!s.binding || px < 1 || px > 64) {
         s.error = s.binding ? "cell size must be 1..64" : "no cart loaded";
         return false;
     }
     s.error.clear();
+    if (owned) {
+        owned->width = kContentW * px;
+        owned->height = kContentH * px;
+        owned->rgba.resize(size_t(owned->width) * owned->height * 4);
+        target = {owned->rgba.data(), owned->rgba.size(), size_t(owned->width) * 4};
+    }
     ScreenImageOptions opts;
     opts.cell_w = opts.cell_h = px;
-    opts.font = &s.fonts;
     opts.crt.glow = 0;
-    return render_screen_into(target, s.base, {}, opts, s.error, &s.host.layers, 0, 0,
-                              frame_view().overlay ? &s.overlay : nullptr);
+    return render_screen_pixels(target, s.base, s.fonts, opts, s.error, &s.host.layers, 0, 0,
+                                frame_view().overlay ? &s.overlay : nullptr);
 }
 
 bool Runtime::captures_escape() const { return state_->capture; }

@@ -54,12 +54,15 @@ public:
     std::optional<ScreenImage> render(int cell_px = 16);
     /// 复用调用方的图像缓冲区。失败返回 false，此时不要呈现 target。
     bool render_into(ScreenImage& target, int cell_px = 16);
+    /// 直接绘制到宿主的缓冲区，只写有效像素，不保留指针。行尾填充不变。
+    bool render_into(RgbaBuffer target, int cell_px = 16);
     /// 执行卡带观察回调并返回 JSON。未加载、未提供观察状态或观察失败时可能为空串。
     std::string observe();
     /// 在相关调用报告失败后读取。返回的字符串由宿主持有，后续操作可能更新它。
     const std::string& error() const;
 
 private:
+    bool render_frame(ScreenImage* owned, RgbaBuffer target, int px);
     struct State;
     std::unique_ptr<State> state_;
 };

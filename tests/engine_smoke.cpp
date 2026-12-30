@@ -4,8 +4,31 @@
 
 #include <algorithm>
 #include <iostream>
+#include <limits>
 
 int session_soak(const std::string& path, int rounds);
+
+// 模拟 Android 行尾填充、未对齐的首地址和只覆盖末行有效像素的最小容量。
+static bool borrowed_frame(phos::Runtime& game, const phos::ScreenImage& frame, int px) {
+    const size_t row = size_t(frame.width) * 4, stride = row + 13;
+    const size_t bytes = stride * (frame.height - 1) + row;
+    std::vector<unsigned char> data(bytes + 2, 0xad);
+    auto* start = data.data() + 1;
+    if (game.render_into({nullptr, bytes, stride}, px) ||
+        game.render_into({start, bytes - 1, stride}, px) ||
+        game.render_into({start, bytes, row - 1}, px) ||
+        game.render_into({start, bytes, std::numeric_limits<size_t>::max()}, px) ||
+        game.render_into({start, bytes, 0}, px) || game.error().empty()) return false;
+    if (!std::all_of(data.begin(), data.end(), [](auto v) { return v == 0xad; })) return false;
+    if (!game.render_into({start, bytes, stride}, px) || !game.error().empty()) return false;
+    for (int y = 0; y < frame.height; ++y) {
+        auto* line = start + y * stride;
+        if (!std::equal(line, line + row, frame.rgba.data() + y * row)) return false;
+        if (y + 1 < frame.height && !std::all_of(line + row, line + stride,
+                                                  [](auto v) { return v == 0xad; })) return false;
+    }
+    return data.front() == 0xad && data.back() == 0xad;
+}
 
 int main(int argc, char** argv) {
     if (argc == 4 && std::string(argv[1]) == "--soak") {
@@ -53,6 +76,11 @@ int main(int argc, char** argv) {
             return 4;
         }
         phos::ScreenImage buffer;
+        if (!borrowed_frame(game, *frame, 8)) return 23;
+        if (std::string(path) == "carts/bumble") {
+            auto wide = game.render(17);  // 跨过横向取样分块边界
+            if (!wide || !borrowed_frame(game, *wide, 17)) return 24;
+        }
         if (!game.render_into(buffer, 8) || buffer.rgba != frame->rgba) return 8;
         const auto* first = buffer.rgba.data();
         std::fill(buffer.rgba.begin(), buffer.rgba.end(), 0x55);

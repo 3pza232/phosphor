@@ -574,7 +574,7 @@ void Renderer::draw_pixels(const RasterImage& image, int ox, int oy, int w, int 
 }
 
 void Renderer::draw_layers(const LayeredScreen& layers, int origin_x, int origin_y) {
-    for (const Layer* layer : layers.ordered()) {
+    for (const Layer* layer : layers.draw_order()) {
         if (!layer->visible) continue;
         if (layer->has_pixels)
             draw_pixels(layer->pixels, origin_x, origin_y, layer->cells.width(), layer->cells.height());

@@ -1199,6 +1199,24 @@ TEST(layered_find_create_and_limit) {
     CHECK(!ls.remove("a"));
 }
 
+TEST(layered_stable_draw_order) {
+    LayeredScreen layers;
+    layers.reset(4, 1);
+    CHECK(layers.ordered().empty());
+    for (int i = 0; i < LayeredScreen::kMaxLayers; ++i)
+        layers.create(std::to_string(i), 2 - i / 2);
+    auto order = layers.ordered();
+    CHECK_EQ(order.size(), size_t(LayeredScreen::kMaxLayers));
+    for (size_t i = 1; i < order.size(); ++i) {
+        CHECK(order[i-1]->z <= order[i]->z);
+        if (order[i-1]->z == order[i]->z) CHECK(order[i-1]->name < order[i]->name);
+    }
+    layers.find("0")->z = -1;
+    CHECK(layers.ordered().front()->name == "0");
+    CHECK(layers.remove("0"));
+    CHECK(layers.ordered().size() == order.size() - 1);
+}
+
 TEST(layered_merge_transparent_and_overlay) {
     LayeredScreen ls;
     ls.reset(4, 1);

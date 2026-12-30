@@ -109,12 +109,17 @@ bool LayeredScreen::remove(const std::string& name) {
     return false;
 }
 
-std::vector<const Layer*> LayeredScreen::ordered() const {
-    std::vector<const Layer*> out;
-    out.reserve(layers_.size());
-    for (const Layer& layer : layers_) out.push_back(&layer);
-    std::stable_sort(out.begin(), out.end(),
-                     [](const Layer* a, const Layer* b) { return a->z < b->z; });
+LayeredScreen::DrawOrder LayeredScreen::draw_order() const {
+    // 上限六层。稳定插入只移动指针，直接反映本帧对 z 的修改，无需维护缓存。
+    DrawOrder out;
+    for (const Layer& layer : layers_) {
+        size_t i = out.count_++;
+        while (i && out.entries_[i - 1]->z > layer.z) {
+            out.entries_[i] = out.entries_[i - 1];
+            --i;
+        }
+        out.entries_[i] = &layer;
+    }
     return out;
 }
 
@@ -123,12 +128,11 @@ bool LayeredScreen::merge_over(Screen& target, int origin_x, int origin_y) const
     if (std::none_of(layers_.begin(), layers_.end(), [](const Layer& l) { return l.visible; }))
         return false;
 
-    const std::vector<const Layer*> order = ordered();
     // 所有层同尺寸（由 reset 统一给定），按第一层定循环上界
-    const int w = std::min(width_, order.front()->cells.width());
-    const int h = std::min(height_, order.front()->cells.height());
+    const int w = std::min(width_, layers_.front().cells.width());
+    const int h = std::min(height_, layers_.front().cells.height());
 
-    for (const Layer* layer : order) {
+    for (const Layer* layer : draw_order()) {
         if (!layer->visible) continue;
         const Screen& src = layer->cells;
         for (int y = 0; y < h; ++y) {

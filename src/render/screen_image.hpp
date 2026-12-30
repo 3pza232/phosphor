@@ -4,6 +4,7 @@
 #include "core/cabinet.hpp"
 #include "core/screen.hpp"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include "core/layered_screen.hpp"
@@ -27,6 +28,13 @@ struct ScreenImage {
     int width = 0;
     int height = 0;
     std::vector<unsigned char> rgba;  // width * height * 4
+};
+
+/// 借用的可写 RGBA8，按从上到下的行排列。容量和行距均以字节计。
+struct RgbaBuffer {
+    unsigned char* data;
+    std::size_t bytes;
+    std::size_t stride;
 };
 
 /// 把字符网格光栅化为图像。**CPU 光栅化，不需要 GL 上下文**，因此无头模式同样可用。
@@ -55,6 +63,11 @@ bool render_screen_into(ScreenImage& image, const Screen& screen,
                         const std::vector<std::string>& font_files, const ScreenImageOptions& options,
                         std::string& error, const LayeredScreen* layers = nullptr,
                         int origin_x = 0, int origin_y = 0, const Screen* overlay = nullptr);
+
+/// 仅绘制网格和图层。调用方提供已加载的字体，机壳由截图入口另行合成。
+bool render_screen_pixels(RgbaBuffer target, const Screen& screen, FontChain& fonts,
+                          const ScreenImageOptions& options, std::string& error,
+                          const LayeredScreen* layers, int origin_x, int origin_y, const Screen* overlay);
 
 /// 写出 PNG（父目录按需创建）
 bool write_png(const ScreenImage& image, const std::string& path, std::string& error);

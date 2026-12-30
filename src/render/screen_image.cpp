@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 
 namespace phos {
 
@@ -28,22 +29,55 @@ struct Canvas {
     int width = 0;
     int height = 0;
 
+    size_t stride = 0;
+
     unsigned char* at(int x, int y) {
-        return data + (static_cast<size_t>(y) * static_cast<size_t>(width) + x) * 4;
+        return data + size_t(y) * stride + size_t(x) * 4;
     }
 };
 
 /// 单元格底：整格填充背景色（与窗口渲染的每格背景四边形一致）
 void fill_cell(Canvas& canvas, int x0, int y0, int cell_w, int cell_h, const Color& bg) {
-    for (int y = y0; y < y0 + cell_h; ++y) {
-        if (y < 0 || y >= canvas.height) continue;
-        for (int x = x0; x < x0 + cell_w; ++x) {
-            if (x < 0 || x >= canvas.width) continue;
-            unsigned char* p = canvas.at(x, y);
+    const int left = std::max(0, x0), right = std::min(canvas.width, x0 + cell_w);
+    if (left >= right) return;
+    for (int y = std::max(0, y0); y < std::min(canvas.height, y0 + cell_h); ++y) {
+        auto* p = canvas.at(left, y);
+        for (int x = left; x < right; ++x, p += 4) {
             p[0] = bg.r;
             p[1] = bg.g;
             p[2] = bg.b;
             p[3] = 255;
+        }
+    }
+}
+
+// 按目标像素中心取最近邻，匹配 GL_NEAREST。横向映射在各行复用，分块限制栈开销。
+void composite(Canvas& canvas, const RasterImage& src, int x0, int y0, int w, int h) {
+    const int left = std::max(0, -x0), right = std::min(w, canvas.width - x0);
+    const int top = std::max(0, -y0), bottom = std::min(h, canvas.height - y0);
+    if (left >= right || top >= bottom) return;
+    constexpr int block = 1024;
+    int columns[block];
+    for (int start = left; start < right; start += block) {
+        const int count = std::min(block, right - start);
+        for (int i = 0; i < count; ++i)
+            columns[i] = int((2LL * (start + i) + 1) * src.width / (2LL * w));
+        for (int j = top; j < bottom; ++j) {
+            const int sy = int((2LL * j + 1) * src.height / (2LL * h));
+            const auto* row = src.data.data() + size_t(sy) * src.width;
+            auto* dst = canvas.at(x0 + start, y0 + j);
+            for (int i = 0; i < count; ++i, dst += 4) {
+                Pixel p = row[columns[i]];
+                if (!p.a) continue;
+                if (p.a != 255) {
+                    Pixel result{dst[0], dst[1], dst[2], 255};
+                    result.over(p);
+                    p = result;
+                }
+                dst[0] = p.r;
+                dst[1] = p.g;
+                dst[2] = p.b;
+            }
         }
     }
 }
@@ -63,11 +97,12 @@ void blend_glyph(Canvas& canvas, const std::vector<unsigned char>& glyph, int gw
             const int x = origin_x + gx;
             if (x < 0 || x >= canvas.width) continue;
 
-            const float core = sample(gx, gy);
-            const float halo =
-                (sample(gx - 1, gy) + sample(gx + 1, gy) + sample(gx, gy - 1) + sample(gx, gy + 1)) *
-                0.25f;
-            const float alpha = std::max(core, halo * glow);
+            float alpha = sample(gx, gy);
+            if (glow > 0) {
+                const float halo = (sample(gx - 1, gy) + sample(gx + 1, gy) +
+                                    sample(gx, gy - 1) + sample(gx, gy + 1)) * 0.25f;
+                alpha = std::max(alpha, halo * glow);
+            }
             if (alpha <= 0.0f) continue;
 
             unsigned char* p = canvas.at(x, y);
@@ -141,146 +176,19 @@ bool render_screen_into(ScreenImage& image, const Screen& screen,
         for (const std::string& path : font_files)
             if (!fonts.add(path, load_error)) load_error.clear();
     }
-    if (fonts.empty()) {
-        error = "no usable font file";
+    const auto w = int64_t(screen.width()) * std::max(1, options.cell_w);
+    const auto h = int64_t(screen.height()) * std::max(1, options.cell_h);
+    if (w <= 0 || h <= 0 || w > std::numeric_limits<int>::max() ||
+        h > std::numeric_limits<int>::max() || size_t(w) > image.rgba.max_size() / 4 / size_t(h)) {
+        error = "invalid screen dimensions";
         return false;
     }
-
-    const int cell_w = std::max(1, options.cell_w);
-    const int cell_h = std::max(1, options.cell_h);
-
-    image.width = screen.width() * cell_w;
-    image.height = screen.height() * cell_h;
-    if (image.width <= 0 || image.height <= 0) {
-        error = "screen is empty";
+    image.width = int(w);
+    image.height = int(h);
+    image.rgba.resize(size_t(w) * size_t(h) * 4);
+    const RgbaBuffer target{image.rgba.data(), image.rgba.size(), size_t(w) * 4};
+    if (!render_screen_pixels(target, screen, fonts, options, error, layers, origin_x, origin_y, overlay))
         return false;
-    }
-
-    Canvas canvas;
-    canvas.width = image.width;
-    canvas.height = image.height;
-    image.rgba.resize(static_cast<size_t>(image.width) * static_cast<size_t>(image.height) * 4);
-    std::fill(image.rgba.begin(), image.rgba.end(), 0);
-    canvas.data = image.rgba.data();
-
-    // 一格的字形：先按**追加顺序**画笔迹，最后画 ch —— ch 是最前面那一笔。
-    // 顺序必须与 GL 那条路（Renderer::emit_glyphs）一致：两条路画的是同一张图，
-    // 截图与无头回归才有意义
-    const auto draw_pens = [&](const Screen& grid, int cx, int cy, int x0, int y0, int scale) {
-        const Cell& cell = grid.at(cx, cy);
-        const int sc = scale < 1 ? 1 : scale;
-        // 字形按 cell_h 光栅化；基线取主字体的 ascent（全角字形已按主字体基线对齐）。
-        // 缩放块的头格把两者都放大到 sc 倍
-        const float px = static_cast<float>(cell_h * sc);
-        const float base = fonts.ascent(px);
-        const auto one = [&](char32_t ch, const Color& fg) {
-            if (ch == U' ') return;
-            const auto& first = fonts.glyph(ch, int(px));
-            const auto& bitmap = first.width > 0 && first.height > 0
-                ? first : fonts.glyph(U'?', int(px));
-            if (!bitmap.width || !bitmap.height) return;
-            // 全角字形把"字身框"在两格槽里居中：字体的推进宽度只有一格（16px），
-            // 不居中的话汉字会挤在左边、右边空出一格。半角直接用字体的推进位置
-            int glyph_x = x0 + bitmap.xoff;
-            if (cell.cols == 2) glyph_x += (cell_w * 2 * sc - bitmap.advance) / 2;
-            blend_glyph(canvas, bitmap.pixels, bitmap.width, bitmap.height, glyph_x,
-                        y0 + static_cast<int>(base) + bitmap.yoff, fg, options.crt.glow);
-        };
-        for (const Screen::Ink& ink : grid.inks(cx, cy)) one(ink.ch, ink.fg);
-        // 被缩放块覆盖的格自身没有字形（大字已由头格画完）——即使 blend 往它上面写过一笔，
-        // 这里也只画笔迹，不画它的字形（与 GL 那条路一致）
-        if (cell.scale != 0) one(cell.ch, cell.fg);
-    };
-
-    for (int cy = 0; cy < screen.height(); ++cy) {
-        for (int cx = 0; cx < screen.width(); ++cx) {
-            const Cell& cell = screen.at(cx, cy);
-            // 续格 / 被缩放块覆盖的格：不单独铺底（宽字/大字由头格画完），但**这一格上的
-            // 笔迹要画**——否则 blend 到这里的那一笔会凭空消失
-            if (cell.cols == 0 || cell.scale == 0) {
-                draw_pens(screen, cx, cy, cx * cell_w, cy * cell_h, 1);
-                continue;
-            }
-
-            const int x0 = cx * cell_w;
-            const int y0 = cy * cell_h;
-            const int sc = cell.scale < 1 ? 1 : cell.scale;
-            fill_cell(canvas, x0, y0, cell_w * cell.cols * sc, cell_h * sc, cell.bg);
-            draw_pens(screen, cx, cy, x0, y0, sc);
-        }
-    }
-
-    // 图层：按 z 升序逐层叠画。规则与 GL 那条路一致 —— 只有给过底色的格才铺底
-    // （铺了就盖住下面），字形只画自己的笔画，笔画之外透出下层
-    if (layers) {
-        for (const Layer* layer : layers->ordered()) {
-            if (!layer->visible) continue;
-            const Screen& src = layer->cells;
-            if (layer->has_pixels) {
-                const auto& image = layer->pixels;
-                const int w = src.width() * cell_w, h = src.height() * cell_h;
-                // 按目标像素中心取最近邻，匹配 GL_NEAREST。图层文字随后叠上。
-                for (int j = 0; j < h; ++j) {
-                    const int y = origin_y * cell_h + j;
-                    if (y < 0 || y >= canvas.height) continue;
-                    const int sy = (2 * j + 1) * image.height / (2 * h);
-                    for (int i = 0; i < w; ++i) {
-                        const int x = origin_x * cell_w + i;
-                        if (x < 0 || x >= canvas.width) continue;
-                        const auto p = image.at((2 * i + 1) * image.width / (2 * w), sy);
-                        if (!p.a) continue;
-                        auto* dst = canvas.at(x, y);
-                        Pixel result{dst[0], dst[1], dst[2], 255};
-                        result.over(p);
-                        dst[0] = result.r;
-                        dst[1] = result.g;
-                        dst[2] = result.b;
-                    }
-                }
-            }
-            for (int cy = 0; cy < src.height(); ++cy) {
-                for (int cx = 0; cx < src.width(); ++cx) {
-                    const Cell& cell = src.at(cx, cy);
-                    // 续格 / 被缩放块覆盖：不铺底（宽字/大字由头格画完），但笔迹照画——
-                    // 与 GL 的 pens 趟一致，否则截图会丢掉 blend 到这些格上的那一笔
-                    if (cell.cols == 0 || cell.scale == 0) {
-                        draw_pens(src, cx, cy, (origin_x + cx) * cell_w, (origin_y + cy) * cell_h,
-                                  1);
-                        continue;
-                    }
-                    const int x0 = (origin_x + cx) * cell_w;
-                    const int y0 = (origin_y + cy) * cell_h;
-                    const int sc = cell.scale < 1 ? 1 : cell.scale;
-                    if (cell.alpha != 0)
-                        fill_cell(canvas, x0, y0, cell_w * cell.cols * sc, cell_h * sc, cell.bg);
-                    draw_pens(src, cx, cy, x0, y0, sc);
-                }
-            }
-        }
-    }
-
-    // 主机 chrome（侧栏分隔线）：与 GL 的 draw_overlay 对应，压在所有图层之上。
-    // 有图层的卡带，分隔线不在 base 里，截图缺了它就跟窗口差一列
-    if (overlay) {
-        for (int cy = 0; cy < overlay->height(); ++cy) {
-            for (int cx = 0; cx < overlay->width(); ++cx) {
-                const Cell& cell = overlay->at(cx, cy);
-                if (cell.cols == 0 || cell.scale == 0) {
-                    draw_pens(*overlay, cx, cy, (origin_x + cx) * cell_w, (origin_y + cy) * cell_h,
-                              1);
-                    continue;
-                }
-                const int x0 = (origin_x + cx) * cell_w;
-                const int y0 = (origin_y + cy) * cell_h;
-                const int sc = cell.scale < 1 ? 1 : cell.scale;
-                if (cell.alpha != 0)
-                    fill_cell(canvas, x0, y0, cell_w * cell.cols * sc, cell_h * sc, cell.bg);
-                draw_pens(*overlay, cx, cy, x0, y0, sc);
-            }
-        }
-    }
-
-    post_process(canvas, options.crt);
     if (const auto* art = options.cabinet.art) {
         const auto frame = options.cabinet.bounds(image.width, image.height);
         ScreenImage output{frame.w, frame.h, {}};
@@ -301,6 +209,88 @@ bool render_screen_into(ScreenImage& image, const Screen& screen,
         }
         image = std::move(output);
     }
+    return true;
+}
+
+bool render_screen_pixels(RgbaBuffer target, const Screen& screen, FontChain& fonts,
+                          const ScreenImageOptions& options, std::string& error,
+                          const LayeredScreen* layers, int origin_x, int origin_y, const Screen* overlay) {
+    if (fonts.empty()) {
+        error = "no usable font file";
+        return false;
+    }
+    const int cell_w = std::max(1, options.cell_w);
+    const int cell_h = std::max(1, options.cell_h);
+    const auto width = int64_t(screen.width()) * cell_w;
+    const auto height = int64_t(screen.height()) * cell_h;
+    // 最后一行只需容纳实际像素。先做除法再比较，避免极大行距乘以行数时回绕。
+    if (!target.data || width <= 0 || height <= 0 || width > std::numeric_limits<int>::max() ||
+        height > std::numeric_limits<int>::max() || uint64_t(width) * 4 > target.stride ||
+        target.bytes < size_t(width) * 4 ||
+        size_t(height - 1) > (target.bytes - size_t(width) * 4) / target.stride) {
+        error = "invalid RGBA buffer";
+        return false;
+    }
+    Canvas canvas{target.data, int(width), int(height), target.stride};
+    for (int y = 0; y < canvas.height; ++y)
+        std::fill_n(canvas.at(0, y), size_t(width) * 4, 0);
+
+    // 一格的字形：先按**追加顺序**画笔迹，最后画 ch —— ch 是最前面那一笔。
+    // 顺序必须与 GL 那条路（Renderer::emit_glyphs）一致：两条路画的是同一张图，
+    // 截图与无头回归才有意义
+    const auto draw_pens = [&](const Screen& grid, int cx, int cy, int x0, int y0, const Cell& cell) {
+        const auto& inks = grid.inks(cx, cy);
+        if (inks.empty() && (cell.ch == U' ' || !cell.scale)) return;
+        const int sc = cell.cols && cell.scale ? cell.scale : 1;
+        // 字形按 cell_h 光栅化；基线取主字体的 ascent（全角字形已按主字体基线对齐）。
+        // 缩放块的头格把两者都放大到 sc 倍
+        const float px = static_cast<float>(cell_h * sc);
+        const float base = fonts.ascent(px);
+        const auto one = [&](char32_t ch, const Color& fg) {
+            if (ch == U' ') return;
+            const auto& first = fonts.glyph(ch, int(px));
+            const auto& bitmap = first.width > 0 && first.height > 0
+                ? first : fonts.glyph(U'?', int(px));
+            if (!bitmap.width || !bitmap.height) return;
+            // 全角字形把"字身框"在两格槽里居中：字体的推进宽度只有一格（16px），
+            // 不居中的话汉字会挤在左边、右边空出一格。半角直接用字体的推进位置
+            int glyph_x = x0 + bitmap.xoff;
+            if (cell.cols == 2) glyph_x += (cell_w * 2 * sc - bitmap.advance) / 2;
+            blend_glyph(canvas, bitmap.pixels, bitmap.width, bitmap.height, glyph_x,
+                        y0 + static_cast<int>(base) + bitmap.yoff, fg, options.crt.glow);
+        };
+        for (const Screen::Ink& ink : inks) one(ink.ch, ink.fg);
+        // 被缩放块覆盖的格自身没有字形（大字已由头格画完）——即使 blend 往它上面写过一笔，
+        // 这里也只画笔迹，不画它的字形（与 GL 那条路一致）
+        if (cell.scale != 0) one(cell.ch, cell.fg);
+    };
+
+    // 底图、文字层和主机覆盖共用同一套宽字与缩放规则。续格不铺底，但仍可有笔迹。
+    const auto draw_grid = [&](const Screen& grid, int ox, int oy, bool opaque) {
+        for (int cy = 0; cy < grid.height(); ++cy) {
+            for (int cx = 0; cx < grid.width(); ++cx) {
+                const auto& cell = grid.at(cx, cy);
+                const int x = (ox + cx) * cell_w, y = (oy + cy) * cell_h;
+                const bool head = cell.cols && cell.scale;
+                if (head && (opaque || cell.alpha))
+                    fill_cell(canvas, x, y, cell_w * cell.cols * cell.scale, cell_h * cell.scale, cell.bg);
+                draw_pens(grid, cx, cy, x, y, cell);
+            }
+        }
+    };
+    draw_grid(screen, 0, 0, true);
+    if (layers) {
+        for (const Layer* layer : layers->draw_order()) {
+            if (!layer->visible) continue;
+            const Screen& grid = layer->cells;
+            if (layer->has_pixels)
+                composite(canvas, layer->pixels, origin_x * cell_w, origin_y * cell_h,
+                          grid.width() * cell_w, grid.height() * cell_h);
+            draw_grid(grid, origin_x, origin_y, false);
+        }
+    }
+    if (overlay) draw_grid(*overlay, origin_x, origin_y, false);
+    post_process(canvas, options.crt);
     return true;
 }
 

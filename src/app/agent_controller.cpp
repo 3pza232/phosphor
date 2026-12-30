@@ -140,7 +140,7 @@ void AgentController::complete_frame_read(ControlChannel& channel, AgentSession&
 std::string AgentController::layers_json(const LayeredScreen& layers) {
     std::string out = "[";
     bool first = true;
-    for (const Layer* layer : layers.ordered()) {
+    for (const Layer* layer : layers.draw_order()) {
         if (!first) out += ",";
         out += "{\"name\":" + json::quote(layer->name) + ",\"z\":" + std::to_string(layer->z) +
                ",\"visible\":" + (layer->visible ? "true" : "false") + "}";

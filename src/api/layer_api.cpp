@@ -66,7 +66,7 @@ void register_layer_api(sol::state& lua, HostContext& host) {
     layer["order"] = [&host, &lua]() {
         sol::table out = lua.create_table();
         int index = 1;
-        for (const Layer* layer : host.layers.ordered()) out[index++] = layer->name;
+        for (const Layer* layer : host.layers.draw_order()) out[index++] = layer->name;
         return out;
     };
 

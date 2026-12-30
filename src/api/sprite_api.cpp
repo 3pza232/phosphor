@@ -106,7 +106,7 @@ void register_sprite_api(sol::state& lua, HostContext& host,
         result["color_bytes"] = resources->pixels() * sizeof(Pixel);
         result["depth_bytes"] = resources->depth_bytes();
         size_t snapshots = 0;
-        for (const auto* layer : host.layers.ordered())
+        for (const auto* layer : host.layers.draw_order())
             snapshots += layer->pixels.data.capacity() * sizeof(Pixel);
         result["snapshot_bytes"] = snapshots;
         return result;

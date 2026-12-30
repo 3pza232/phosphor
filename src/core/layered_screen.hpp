@@ -4,6 +4,7 @@
 #include "core/screen.hpp"
 #include "core/raster.hpp"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -46,9 +47,21 @@ public:
     Layer* find(const std::string& name);
     const Layer* find(const std::string& name) const;
 
-    /// 全部层按 z 升序（同 z 保持注册先后）。合成与 `phos.layer.order` 共用这份次序，
-    /// 两处各排一次就会出现"画面叠放与 order() 报的不一致"
-    std::vector<const Layer*> ordered() const;
+    /// z 升序，同 z 保留注册先后。借用的层指针只在增删或重置之前有效。
+    class DrawOrder {
+        friend class LayeredScreen;
+        std::array<const Layer*, kMaxLayers> entries_{};
+        std::size_t count_ = 0;
+    public:
+        auto begin() const { return entries_.begin(); }
+        auto end() const { return begin() + count_; }
+    };
+    DrawOrder draw_order() const;
+    /// 保留原有 C++ 容器接口。逐帧遍历使用 draw_order()，无需分配临时向量。
+    std::vector<const Layer*> ordered() const {
+        const auto order = draw_order();
+        return {order.begin(), order.end()};
+    }
     /// 取已有层，没有则新建（重名幂等）；到达上限返回 nullptr
     Layer* create(const std::string& name, int z);
     bool remove(const std::string& name);

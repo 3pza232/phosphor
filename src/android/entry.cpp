@@ -4,7 +4,6 @@
 #include <android/bitmap.h>
 #include <jni.h>
 
-#include <cstring>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -15,11 +14,25 @@ static_assert(phos::kContentW * cell == 640 && phos::kContentH * cell == 360 && 
 
 struct Session {
     phos::Runtime game;
-    phos::ScreenImage frame;
 
     Session(const std::string& root, bool english)
         : game(root + "/saves", {root + "/font.ttf", root + "/font-cn.otf"},
                english ? "en" : "zh", {true, false, cell}) {}
+};
+
+// 只在绘制期间借用 Java 位图。光栅化失败或抛出异常时也必须交还锁。
+struct BitmapLock {
+    JNIEnv* env;
+    jobject bitmap;
+    void* data = nullptr;
+
+    BitmapLock(JNIEnv* env, jobject bitmap) : env(env), bitmap(bitmap) {
+        if (AndroidBitmap_lockPixels(env, bitmap, &data) != ANDROID_BITMAP_RESULT_SUCCESS)
+            throw std::runtime_error("Cannot lock Android display buffer");
+    }
+    BitmapLock(const BitmapLock&) = delete;
+    BitmapLock& operator=(const BitmapLock&) = delete;
+    ~BitmapLock() { AndroidBitmap_unlockPixels(env, bitmap); }
 };
 
 Session& session(jlong id) { return *reinterpret_cast<Session*>(id); }
@@ -86,21 +99,18 @@ JNIEXPORT void JNICALL Java_org_phosphor_player_GameActivity_tick(
         auto& state = session(id);
         for (int i = 0; i < steps; ++i)
             if (!state.game.step()) throw std::runtime_error(state.game.error());
-        auto& image = state.frame;
-        if (!state.game.render_into(image, cell)) throw std::runtime_error(state.game.error());
         AndroidBitmapInfo info{};
-        void* data = nullptr;
         if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS ||
-            info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || int(info.width) != image.width ||
-            int(info.height) != image.height || info.stride < info.width * 4 ||
-            AndroidBitmap_lockPixels(env, bitmap, &data) != ANDROID_BITMAP_RESULT_SUCCESS)
+            info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.width != phos::kContentW * cell ||
+            info.height != phos::kContentH * cell || info.stride < info.width * 4)
             throw std::runtime_error("Invalid Android display buffer");
-        for (unsigned y = 0; y < info.height; ++y)
-            std::memcpy(static_cast<unsigned char*>(data) + y * info.stride,
-                        image.rgba.data() + y * info.width * 4, info.width * 4);
-        AndroidBitmap_unlockPixels(env, bitmap);
+        BitmapLock lock(env, bitmap);
+        phos::RgbaBuffer pixels{static_cast<unsigned char*>(lock.data),
+                                size_t(info.stride) * info.height, info.stride};
+        if (!state.game.render_into(pixels, cell)) throw std::runtime_error(state.game.error());
     } catch (const std::exception& e) {
-        env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), e.what());
+        if (!env->ExceptionCheck())
+            env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), e.what());
     }
 }
 }
