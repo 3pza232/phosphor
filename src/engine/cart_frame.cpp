@@ -15,12 +15,8 @@ void begin(HostContext& host, Screen& overlay, float dt) {
 #ifndef PHOS_OFFLINE
     if (host.net) host.net->tick();
 #endif
-    // 只响应场景栈的状态变化，避免每帧覆盖游戏主动设置的静音或暂停。
-    const bool pause = host.cart->scenes().wants_audio_pause();
-    if (host.audio && pause != host.scene_audio_paused) {
-        host.audio->set_paused(pause);
-        host.scene_audio_paused = pause;
-    }
+    if (host.audio)
+        host.audio->set_paused(host.cart->scenes().wants_audio_pause(), Audio::PauseSource::scene);
     host.time += dt;
     host.ime_wanted = false;
     if (host.toasts) host.toasts->update(dt);

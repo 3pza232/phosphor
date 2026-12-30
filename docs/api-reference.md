@@ -478,7 +478,7 @@ phos.audio.duck(level, seconds) -- 临时压低音乐：level 0..1、保持 seco
 phos.audio.ui_volume(v)          -- 主机事件音量 0..1，省略 v 时读取当前值
 phos.audio.music_state()         -- { playing, section, section_index, section_count, loop }
 phos.audio.sfx_volume(v)        -- 音效音量（beep/音符/打击乐/采样）——与 SFX VOLUME 同源
--- 三个音量接口都是「传参即设置，返回当前值」
+-- 四路音量均可省略参数读取当前值。脚本设置只在本次会话生效，卸载或加载失败后恢复宿主最近设置。
 
 -- 合成音：频率(Hz)、时长(秒)、可选参数表
 phos.audio.beep(880, 0.06)
@@ -521,7 +521,7 @@ phos.audio.music({
   order = { "A", "A", "B", "A" },     -- 每项播放一遍该乐段（循环时回到开头）
 })
 phos.audio.stop_music()
-phos.audio.paused(true)   -- 暂停/恢复全部声音（音乐原地冻结续播）
+phos.audio.paused(true)   -- 请求暂停，传 false 只撤销脚本自己的暂停。返回当前暂停状态，省略参数只查询。
 phos.audio.stop_all()     -- 停掉一切（换卡/拔卡时主机自动调用）
 ```
 
@@ -1007,7 +1007,7 @@ win:circle(20, 6, 3, "o", phos.color.cyan)  -- 空心圆：单格半径，画在
 | 推进顺序 | 每逻辑帧只调用**栈顶**的 `update(dt)` |
 | 绘制顺序 | 卡带 `draw()` 之后，从栈底到栈顶依次调用各层的 `draw()`（天然压在世界之上） |
 | 世界冻结 | 栈上（不只栈顶）有 `pause_world = true` 的场景时，跳过卡带的 `update` |
-| 音频暂停 | 栈上有 `audio_pause = true` 的场景时暂停音频，出栈后恢复 |
+| 音频暂停 | 每帧开始时同步场景栈的 `audio_pause`。脚本、场景、Shell 暂停菜单各自解除暂停后才恢复 |
 
 输入**不归引擎路由**：场景的 `draw` 里通常调用 `phos.ui.render{...}`（它消费本帧按键并返回事件），
 场景的 `update` 消费上一帧存下的事件——这样"按键改状态"仍发生在 update 里，符合绘制只画不写的约定。

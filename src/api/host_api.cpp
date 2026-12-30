@@ -63,9 +63,9 @@ HostCartBinding::~HostCartBinding() {
     if (host_.net) host_.net->stop();
 #endif
     if (host_.audio) {
-        host_.audio->set_paused(false);
         host_.audio->duck(1.f, 0.f);
         host_.audio->stop_all();
+        host_.audio->reset_session();
     }
     reset_game_state();
 }
@@ -83,8 +83,6 @@ void HostContext::detach_script() {
 }
 
 void HostContext::reset_script() {
-    if (audio && scene_audio_paused) audio->set_paused(false);
-    scene_audio_paused = false;
     if (audio) audio->release_cart_samples();
     detach_script();
     input_actions.clear();

@@ -250,7 +250,7 @@ void Audio::shutdown() {
     active_voices_ = 0;
     dropped_ = 0;
     host_paused_ = false;
-    paused_ = false;
+    reset_session();
     duck_seen_seq_ = duck_seq_.load();
     duck_gain_ = duck_start_ = duck_target_ = 1.f;
     duck_step_ = out_step_ = 0;
@@ -258,27 +258,41 @@ void Audio::shutdown() {
     active_ = false;
 }
 
-void Audio::set_master_volume(float volume) {
-    if (!std::isfinite(volume)) return;  // NaN/±inf：忽略，保住当前值，别污染混音
-    master_volume_.store(std::clamp(volume, 0.0f, 1.0f));
+void Audio::Volume::set(float value, VolumeSource source) {
+    if (!std::isfinite(value)) return;
+    value = std::clamp(value, 0.0f, 1.0f);
+    if (source == VolumeSource::host) host = value;
+    current.store(value);
 }
 
-void Audio::set_music_volume(float volume) {
-    if (!std::isfinite(volume)) return;
-    music_volume_.store(std::clamp(volume, 0.0f, 1.0f));
+void Audio::set_master_volume(float volume, VolumeSource source) {
+    master_volume_.set(volume, source);
 }
 
-void Audio::set_sfx_volume(float volume) {
-    if (!std::isfinite(volume)) return;
-    sfx_volume_.store(std::clamp(volume, 0.0f, 1.0f));
+void Audio::set_music_volume(float volume, VolumeSource source) {
+    music_volume_.set(volume, source);
 }
 
-void Audio::set_ui_volume(float volume) {
-    ui_volume_.store(std::clamp(volume, 0.0f, 1.0f));
+void Audio::set_sfx_volume(float volume, VolumeSource source) {
+    sfx_volume_.set(volume, source);
 }
 
-void Audio::set_paused(bool paused) {
-    paused_.store(paused);
+void Audio::set_ui_volume(float volume, VolumeSource source) {
+    ui_volume_.set(volume, source);
+}
+
+void Audio::set_paused(bool paused, PauseSource source) {
+    // 只有主线程修改请求。场景状态逐帧同步，未变化时不向音频线程重复发布。
+    const auto mask = static_cast<uint8_t>(source);
+    const auto before = paused_.load();
+    const uint8_t after = paused ? before | mask : before & ~mask;
+    if (before != after) paused_.store(after);
+}
+
+void Audio::reset_session() {
+    for (auto* volume : {&master_volume_, &music_volume_, &sfx_volume_, &ui_volume_})
+        volume->current.store(volume->host);
+    paused_.store(0);
 }
 
 void Audio::duck(float level, float seconds) {

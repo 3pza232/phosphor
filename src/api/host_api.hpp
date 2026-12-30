@@ -91,7 +91,6 @@ struct HostContext {
 
     /// 卡带场景栈（`phos.scene`）：由 Cartridge 持有并在此挂指针；无卡带/主机动画时为 nullptr。
     SceneStack* scenes = nullptr;
-    bool scene_audio_paused = false;  // 上一帧的场景暂停请求，随脚本会话清除
     ui::Toasts* toasts = nullptr;  // 宿主持有的瞬时提示
 
     // 可选图层缓冲（`phos.layer`）。卡带不建层时它是空的，主循环里连一次合并都不发生；

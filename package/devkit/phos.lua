@@ -915,22 +915,22 @@ phos.audio = {}
 ---@return boolean
 function phos.audio.available() end
 
----主音量（传参即设置，返回当前值）
+---本次会话的主音量。省略参数读取当前值，卸载后恢复宿主设置。
 ---@param v number|nil 0~1
 ---@return number
 function phos.audio.volume(v) end
 
----音乐音量
+---本次会话的音乐音量
 ---@param v number|nil 0~1
 ---@return number
 function phos.audio.music_volume(v) end
 
----音效音量
+---本次会话的音效音量
 ---@param v number|nil 0~1
 ---@return number
 function phos.audio.sfx_volume(v) end
 
----单独控制主机事件音量。
+---单独控制本次会话的主机事件音量。
 ---@param v number|nil 0..1，省略时读取当前值
 ---@return number 当前 UI 音量
 function phos.audio.ui_volume(v) end
@@ -940,6 +940,7 @@ function phos.audio.ui_volume(v) end
 ---@param seconds number 保持秒数（<=0 取消，最多 3600 秒）
 function phos.audio.duck(level, seconds) end
 
+---传 false 只解除脚本请求的暂停。场景和暂停菜单独立生效，省略参数查询。
 ---@param pause boolean|nil
 ---@return boolean
 function phos.audio.paused(pause) end

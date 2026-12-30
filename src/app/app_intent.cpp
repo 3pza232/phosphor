@@ -21,7 +21,7 @@ void App::handle_escape() {
     }
     if (playing()) {
         mode_ = Mode::shelf;
-        audio_.set_paused(true);  // 暂停：音乐随之冻结，恢复时原地续播
+        audio_.set_paused(true, Audio::PauseSource::menu);  // 暂停：音乐随之冻结，恢复时原地续播
         shell_.to_paused();
         log::info("pause");
         return;
@@ -49,7 +49,7 @@ void App::handle_escape() {
             break;
         case ShellMode::paused:
             mode_ = Mode::playing;
-            audio_.set_paused(false);  // 继续：音乐从冻结处续播
+            audio_.set_paused(false, Audio::PauseSource::menu);  // 继续：音乐从冻结处续播
             log::info("resume");
             break;
         case ShellMode::shelf:
@@ -125,7 +125,7 @@ void App::handle_intent(const Shell::Intent& intent, Renderer* renderer, Window*
     }
     if (intent.resume) {
         mode_ = Mode::playing;
-        audio_.set_paused(false);
+        audio_.set_paused(false, Audio::PauseSource::menu);
         shell_.to_shelf();
     }
     if (intent.eject) {

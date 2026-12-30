@@ -153,30 +153,30 @@ void register_audio_api(sol::state& lua, HostContext& host) {
 
     audio["available"] = [&host]() { return host.audio && host.audio->active(); };
 
-    // 音量：主 / 音乐 / 音效 三层，均为「传参即设置、返回当前值」
+    // 音量：主 / 音乐 / 音效 / UI 四路，均为「传参即设置、返回当前值」
     audio["volume"] = [&host](sol::object value) -> float {
         if (!host.audio) return 0.0f;
         if (value.is<double>() || value.is<int>())
-            host.audio->set_master_volume(value.as<float>());
+            host.audio->set_master_volume(value.as<float>(), Audio::VolumeSource::script);
         return host.audio->master_volume();
     };
     audio["music_volume"] = [&host](sol::object value) -> float {
         if (!host.audio) return 0.0f;
         if (value.is<double>() || value.is<int>())
-            host.audio->set_music_volume(value.as<float>());
+            host.audio->set_music_volume(value.as<float>(), Audio::VolumeSource::script);
         return host.audio->music_volume();
     };
     audio["sfx_volume"] = [&host](sol::object value) -> float {
         if (!host.audio) return 0.0f;
         if (value.is<double>() || value.is<int>())
-            host.audio->set_sfx_volume(value.as<float>());
+            host.audio->set_sfx_volume(value.as<float>(), Audio::VolumeSource::script);
         return host.audio->sfx_volume();
     };
 
     audio["ui_volume"] = [&host](sol::object value) -> float {
         if (!host.audio) return 0.0f;
         if (value.is<double>() || value.is<int>())
-            host.audio->set_ui_volume(value.as<float>());
+            host.audio->set_ui_volume(value.as<float>(), Audio::VolumeSource::script);
         return host.audio->ui_volume();
     };
 

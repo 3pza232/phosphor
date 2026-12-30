@@ -100,17 +100,22 @@ public:
     void shutdown();
     bool active() const { return active_; }
 
+    /// 音量设置由主线程写入。脚本只覆盖本次会话，宿主设置立即生效并跨会话保留。
+    enum class VolumeSource { host, script };
+    enum class PauseSource : uint8_t { script = 1, scene = 2, menu = 4 };
+    void reset_session();
+
     /// 主音量（0..1），音乐与音效各自的音量在此之上独立调节
-    void set_master_volume(float volume);
+    void set_master_volume(float volume, VolumeSource source = VolumeSource::host);
     float master_volume() const { return master_volume_.load(); }
 
     /// 音乐音量（音序器产出）
-    void set_music_volume(float volume);
+    void set_music_volume(float volume, VolumeSource source = VolumeSource::host);
     float music_volume() const { return music_volume_.load(); }
 
     /// 暂停/恢复全部声音（音乐随之暂停并原地续播，用于游戏暂停）。
     /// 切换走 ~6ms 的增益斜坡（淡出到静音 / 从静音淡入），不硬切波形
-    void set_paused(bool paused);
+    void set_paused(bool paused, PauseSource source = PauseSource::script);
     bool paused() const { return paused_.load(); }
 
     /// 主机级暂停（调试台"打开即暂停"）：与卡带自己的 paused **各记一个**、任一为真即静音——
@@ -120,11 +125,11 @@ public:
     void set_host_muted(bool muted) { host_muted_.store(muted); }
 
     /// 音效音量（beep / note / perc / 采样）
-    void set_sfx_volume(float volume);
+    void set_sfx_volume(float volume, VolumeSource source = VolumeSource::host);
     float sfx_volume() const { return sfx_volume_.load(); }
 
     /// UI 音量（主机事件音：确认/错误/插拔等，与游戏音效分开控制）
-    void set_ui_volume(float volume);
+    void set_ui_volume(float volume, VolumeSource source = VolumeSource::host);
     float ui_volume() const { return ui_volume_.load(); }
 
     /// 临时压低音乐（ducking）：level 为目标倍率（0..1，0 = 静音），seconds 为保持秒数（<=0 = 取消）。
@@ -257,12 +262,20 @@ private:
     std::atomic<size_t> dropped_{0};
     std::atomic<int> active_voices_{0};
 
-    std::atomic<float> master_volume_{0.8f};
+    // 只有主线程读写 host。混音回调每路仍只读一次原子值。
+    struct Volume {
+        explicit Volume(float initial) : host(initial), current(initial) {}
+        void set(float value, VolumeSource source);
+        float load() const { return current.load(); }
+        float host;
+        std::atomic<float> current;
+    };
+    Volume master_volume_{0.8f};
     // 与配置默认同源：主机启动时会按用户设置覆盖，这里只是引擎兜底
-    std::atomic<float> music_volume_{kDefaultMusicVolume / 100.0f};
-    std::atomic<float> sfx_volume_{kDefaultSfxVolume / 100.0f};
-    std::atomic<float> ui_volume_{1.0f};
-    std::atomic<bool> paused_{false};
+    Volume music_volume_{kDefaultMusicVolume / 100.0f};
+    Volume sfx_volume_{kDefaultSfxVolume / 100.0f};
+    Volume ui_volume_{1.0f};
+    std::atomic<uint8_t> paused_{0};
     std::atomic<bool> host_paused_{false};  // 主机级暂停（调试台），与 paused_ 取或
     std::atomic<bool> host_muted_{false};
 

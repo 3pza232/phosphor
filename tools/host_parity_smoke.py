@@ -130,6 +130,73 @@ end
         assert not host.state()["debug"]["rules"]["released"]
 
 
+def audio_sessions(root):
+    from PIL import Image
+
+    cart = root / "sound"
+    cart.mkdir()
+    (cart / "manifest.lua").write_text(
+        'return {id="sound",name="Sound",entry="main.lua",phos_api=16}', encoding="utf8")
+    entry = cart / "main.lua"
+    probe = """
+local a = phos.audio
+function debug_state()
+    return {a.volume(), a.music_volume(), a.sfx_volume(), a.ui_volume(), a.paused()}
+end
+function update()
+    if phos.input.pressed("a") then a.paused(true) end
+    if phos.input.pressed("b") then a.paused(false) end
+    if phos.input.pressed("x") then assert(phos.scene.push{audio_pause=true}) end
+    if phos.input.pressed("y") then assert(phos.scene.pop()) end
+end
+"""
+    entry.write_text(probe, encoding="utf8")
+    Image.new("RGBA", (960, 540), (23, 42, 58, 255)).save(cart / "stage.png")
+    with Host(cart=str(cart), log_path=str(root / "audio.log")) as host:
+        host.step(2)
+        initial = host.state()["debug"]
+        assert initial[0] > 0 and not initial[-1], initial
+        # 失败后立刻重开同一卡带。关闭 Lua 时的写入也不能泄漏到新会话。
+        for phase in ("entry", "init"):
+            entry.write_text("""
+local function fail()
+    local a = phos.audio
+    a.volume(0)
+    a.music_volume(0)
+    a.sfx_volume(0)
+    a.paused(true)
+    sentinel = setmetatable({}, {__gc=function() a.ui_volume(0) end})
+    batch = phos.gfx.preload({"stage.png"})
+    error("audio session failure")
+end
+""" + ("fail()" if phase == "entry" else "function init() fail() end"), encoding="utf8")
+            failed = host.send("cart.reload")
+            assert not failed["ok"] and "audio session failure" in str(failed) and "main.lua:" in str(failed), failed
+            process = subprocess.run(
+                ["./phosphor_player.exe", "--headless", "--mute", "--offline", "--cart", cart,
+                 "--save-dir", root / "sound-saves", "--frames", "1"],
+                capture_output=True, timeout=10)
+            assert process.returncode == 1 and b"audio session failure" in process.stderr, process
+            assert b"main.lua:" in process.stderr and b"stack traceback" in process.stderr, process.stderr
+            entry.write_text(probe, encoding="utf8")
+            assert host.send("cart.load", path=str(cart))["ok"]
+            actual = host.state()["debug"]
+            assert actual == initial, (phase, initial, actual)
+
+        for keys, expected in [(("a", "x", "y"), True), (("b", "x", "b"), True),
+                               (("escape", "escape"), True), (("y",), False)]:
+            for key in keys:
+                host.key(key)
+            actual = host.state()["debug"][-1]
+            assert actual == expected, (keys, expected, actual)
+
+        entry.write_text("phos.audio.volume(0)\n" + probe, encoding="utf8")
+        assert host.send("cart.reload")["ok"] and host.state()["debug"][0] == 0
+        assert host.send("cart.load", path=str(root / "probe"))["ok"]
+        entry.write_text(probe, encoding="utf8")
+        assert host.send("cart.load", path=str(cart))["ok"] and host.state()["debug"] == initial
+
+
 def modules(root):
     cart = root / "modules"
     (cart / "ui").mkdir(parents=True)
@@ -288,6 +355,7 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=out) as folder:
         compare(Path(folder))
         failed_session(Path(folder))
+        audio_sessions(Path(folder))
         modules(Path(folder))
         observations(Path(folder))
         print_failures(Path(folder))

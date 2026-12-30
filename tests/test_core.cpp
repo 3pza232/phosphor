@@ -2342,6 +2342,35 @@ TEST(save_store_open_clears_previous_data) {
     fs::remove_all(dir, ec);
 }
 
+TEST(audio_session_restores_latest_host_settings_and_independent_pauses) {
+    Audio audio;
+    AudioTestDriver::start(audio);
+    audio.set_master_volume(.25f);
+    audio.set_master_volume(0.f, Audio::VolumeSource::script);
+    audio.set_ui_volume(.5f);
+    audio.set_ui_volume(std::numeric_limits<float>::quiet_NaN(), Audio::VolumeSource::script);
+    CHECK_EQ(audio.ui_volume(), .5f);
+    CHECK_EQ(AudioTestDriver::mix_block(audio), 0.f);
+    audio.set_master_volume(.75f);  // 运行中宿主也能调节音量。
+    audio.set_paused(true);
+    audio.set_paused(true, Audio::PauseSource::scene);
+    audio.set_paused(false);
+    CHECK_EQ(AudioTestDriver::mix_block(audio), 0.f);
+    audio.set_paused(true, Audio::PauseSource::menu);
+    audio.set_paused(false, Audio::PauseSource::scene);
+    CHECK_EQ(AudioTestDriver::mix_block(audio), 0.f);
+    audio.set_paused(false, Audio::PauseSource::menu);
+    CHECK_EQ(AudioTestDriver::mix_block(audio), .75f);
+    audio.set_host_muted(true);
+    audio.set_master_volume(0.f, Audio::VolumeSource::script);
+    audio.set_paused(true);
+    audio.reset_session();
+    CHECK(!audio.paused());
+    CHECK_EQ(AudioTestDriver::mix_block(audio), 0.f);
+    audio.set_host_muted(false);
+    CHECK_EQ(AudioTestDriver::mix_block(audio), .75f);
+}
+
 TEST(host_mute_consumes_commands_and_preserves_cart_volume) {
     Audio audio;
     AudioTestDriver::start(audio);
