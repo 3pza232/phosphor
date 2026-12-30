@@ -104,7 +104,8 @@ Shell::Intent Shell::update_shelf(const Input& input) {
         const int n = static_cast<int>(shelf_order_.size());
         if (shelf_positions_[shelf_cursor_] < 0) shelf_cursor_ = shelf_order_.front();
         auto move = [&](int delta) {
-            const int at = ((shown_cursor() + delta) % n + n) % n;
+            // 自定义卡带架声明的列数可能远大于卡带数。
+            const int at = static_cast<int>(((static_cast<long long>(shown_cursor()) + delta) % n + n) % n);
             shelf_cursor_ = shelf_order_[at];
         };
 

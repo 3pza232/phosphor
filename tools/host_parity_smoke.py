@@ -53,6 +53,47 @@ def player(cart, plan, report):
     return [step["debug"] for step in json.loads(report.read_text(encoding="utf8"))["steps"]]
 
 
+def manifest_fields(root):
+    # 合法的 Lua 浮点整数、异常字段和正常卡带混放，扫描不能因单卡错误中断。
+    shelf = root / "manifests"
+    cases = {
+        "old": ("", ""),
+        "decimal": ("phos_api=16.0,sidebar={w=12.0}", ""),
+        "fraction": ("phos_api=16.5", "phos_api"),
+        "nan": ("phos_api=0/0", "phos_api"),
+        "future": ("phos_api=4294967297", "needs phos API"),
+        "width": ("sidebar={w=1.5}", "sidebar.w"),
+        "label": ('name=setmetatable({}, {__index=function() error("bad label") end})', "bad label"),
+    }
+    for name, (fields, _) in cases.items():
+        folder = shelf / name
+        folder.mkdir(parents=True)
+        (folder / "manifest.lua").write_text(
+            f'return {{id="{name}",entry="main.lua",{fields}}}', encoding="utf8")
+        (folder / "main.lua").write_text(
+            "function debug_state() return {width=phos.panel.size()} end", encoding="utf8")
+    scan = subprocess.run(["./phosphor-shell.exe", "--scan", shelf, "--json"],
+                          capture_output=True, timeout=10)
+    assert scan.returncode == 0, scan.stderr
+    entries = {Path(c["path"]).name: c.get("error") or "" for c in json.loads(scan.stdout)["carts"]}
+    for name, (_, expected) in cases.items():
+        assert (expected in entries[name] if expected else not entries[name]), entries
+    assert player(shelf / "decimal", [(1, "")], root / "decimal.json")[0]["width"] == 12
+    with Host(cart=str(shelf / "old"), log_path=str(root / "manifest.log")) as host:
+        for name, (_, expected) in cases.items():
+            if expected:
+                response = host.send("cart.load", path=str(shelf / name))
+                assert not response["ok"] and expected in str(response), response
+                assert host.send("cart.load", path=str(shelf / "decimal"))["ok"]
+                assert host.state()["debug"]["width"] == 12
+        (shelf / "old/main.lua").write_text(
+            'setmetatable(_G, {__index=function(_,key) error("missing "..key) end})', encoding="utf8")
+        response = host.send("cart.load", path=str(shelf / "old"))
+        assert not response["ok"] and "missing init" in str(response), response
+        assert host.send("cart.load", path=str(shelf / "decimal"))["ok"]
+    assert host.exited_cleanly
+
+
 def compare(root):
     cart = root / "probe"
     cart.mkdir()
@@ -353,6 +394,7 @@ if __name__ == "__main__":
     out = Path("tests-out/host-parity").resolve()
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as folder:
+        manifest_fields(Path(folder))
         compare(Path(folder))
         failed_session(Path(folder))
         audio_sessions(Path(folder))

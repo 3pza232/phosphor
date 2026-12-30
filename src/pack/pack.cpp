@@ -57,8 +57,7 @@ bool check_pack_api(const sol::object& declared, const std::string& id, std::str
         note("phos_api must be an integer");
         return true;
     }
-    const double raw = declared.is<int>() ? static_cast<double>(declared.as<int>())
-                                          : declared.as<double>();
+    const double raw = declared.as<double>();
     if (!std::isfinite(raw) || raw != std::floor(raw) || raw < 1.0) {
         note("phos_api must be an integer >= 1");
         return true;
@@ -76,7 +75,7 @@ bool check_pack_api(const sol::object& declared, const std::string& id, std::str
 } // namespace
 
 bool load_palette(const std::string& dir, Palette& out, std::string& err,
-                  std::vector<std::string>* warnings) {
+                  std::vector<std::string>* warnings) try {
     namespace fs = std::filesystem;
     std::error_code ec;
 
@@ -134,10 +133,13 @@ bool load_palette(const std::string& dir, Palette& out, std::string& err,
         warn("tint must be a Color or {r,g,b} table");
     out.tint = api::read_color(tint, out.tint);
     return true;
+} catch (const sol::error& error) {
+    err = "palette.lua field error in " + dir + ": " + error.what();
+    return false;
 }
 
 bool load_skin(const std::string& dir, Skin& out, std::string& err,
-               std::vector<std::string>* warnings) {
+               std::vector<std::string>* warnings) try {
     namespace fs = std::filesystem;
     std::error_code ec;
 
@@ -190,16 +192,11 @@ bool load_skin(const std::string& dir, Skin& out, std::string& err,
     sol::object screen = t["screen"];
     if (screen.is<sol::table>()) {
         sol::table st = screen.as<sol::table>();
-        auto num = [&st](const char* key, int fallback) {
-            sol::object v = st[key];
-            if (v.is<double>() || v.is<int>()) return v.as<int>();
-            return fallback;
-        };
         // 内容区偏移是"机身留白"，负数没有意义：它会让 grid_w/grid_h 变成非正数，
         // Screen::resize 再拿它去分配（负 width 转 size_t 是天量）——坏主题包不该
         // 把主机撑爆，钳到 >= 0
-        const int sx = num("x", out.screen_x);
-        const int sy = num("y", out.screen_y);
+        const int sx = api::read_integer(st["x"], out.screen_x);
+        const int sy = api::read_integer(st["y"], out.screen_y);
         out.screen_x = sx < 0 ? 0 : sx;
         out.screen_y = sy < 0 ? 0 : sy;
         // 内容区尺寸由主机规定（当前世代所有皮肤共享同一内容区），
@@ -231,6 +228,15 @@ bool load_skin(const std::string& dir, Skin& out, std::string& err,
         out.lamps.clear();
         out.left.clear();
         out.right.clear();
+    } else {
+        // 旧式字符外框来自脚本。先约束留白，再让 grid_w/grid_h 做乘加和分配。
+        constexpr int max_grid = 256;
+        if (out.screen_x > (max_grid - kContentW) / 2 ||
+            out.top.size() + out.bottom.size() > max_grid - kContentH ||
+            out.screen_y > out.grid_h() - kContentH) {
+            err = "skin.lua screen outside grid or grid exceeds 256 cells per side: " + dir;
+            return false;
+        }
     }
     const auto scene = read_str("landscape", "wires");
     if (scene == "peaks") out.landscape = Landscape::peaks;
@@ -267,8 +273,8 @@ bool load_skin(const std::string& dir, Skin& out, std::string& err,
             sol::table e = item.as<sol::table>();
             Skin::Lamp lamp;
             sol::object lx = e["x"], ly = e["y"];
-            if (lx.is<double>() || lx.is<int>()) lamp.x = lx.as<int>();
-            if (ly.is<double>() || ly.is<int>()) lamp.y = ly.as<int>();
+            lamp.x = api::read_integer(lx, lamp.x);
+            lamp.y = api::read_integer(ly, lamp.y);
             lamp.color = api::read_color(e["color"], lamp.color);
             sol::object period = e["period"];
             if (period.is<double>() || period.is<int>()) {
@@ -327,7 +333,7 @@ bool load_skin(const std::string& dir, Skin& out, std::string& err,
                 warn_ui(std::string("ui.metrics.") + key + " must be an integer");
                 return;
             }
-            const double raw = v.is<int>() ? static_cast<double>(v.as<int>()) : v.as<double>();
+            const double raw = v.as<double>();
             // 先按 double 判范围再转 int：超大 double 直接 static_cast<int> 是 UB
             if (!std::isfinite(raw) || raw != std::floor(raw) || raw < min_value ||
                 raw > max_value) {
@@ -355,6 +361,9 @@ bool load_skin(const std::string& dir, Skin& out, std::string& err,
         warn_ui("ui must be a table");
     }
     return true;
+} catch (const sol::error& error) {
+    err = "skin.lua field error in " + dir + ": " + error.what();
+    return false;
 }
 
 namespace {
@@ -420,7 +429,7 @@ std::vector<BootPack> scan_boots(const std::string& dir) {
 }
 
 bool load_shelf_pack(const std::string& dir, ShelfPack& out, std::string& err,
-                     std::vector<std::string>* warnings) {
+                     std::vector<std::string>* warnings) try {
     namespace fs = std::filesystem;
     std::error_code ec;
     const auto warn = [warnings](std::string message) {
@@ -459,12 +468,15 @@ bool load_shelf_pack(const std::string& dir, ShelfPack& out, std::string& err,
     out.name_en = label.en;
     sol::object cols = lua["cols"];
     if (cols.is<double>() || cols.is<int>()) {
-        const int value = cols.as<int>();
+        const int value = api::read_integer(cols, 0);
         out.cols = value > 0 ? value : 0;  // 负数/0 = 未声明，主机按一维处理
     } else if (cols.get_type() != sol::type::nil) {
         warn("cols must be a positive number");
     }
     return true;
+} catch (const sol::error& error) {
+    err = "shelf.lua field error in " + dir + ": " + error.what();
+    return false;
 }
 
 std::vector<ShelfPack> scan_shelves(const std::string& dir) {
@@ -496,7 +508,7 @@ ModScan scan_mods(const std::string& prefix) {
     collect("mods");
     if (!prefix.empty()) collect(prefix + "mods");
 
-    for (const auto& [id, dir] : dirs) {
+    for (const auto& [id, dir] : dirs) try {
         const fs::path manifest = dir / "mod.lua";
 
         // 没有清单就不知道它覆盖到哪 → 跳过（不再有"目录结构即覆盖键"的隐式规则）
@@ -565,6 +577,8 @@ ModScan scan_mods(const std::string& prefix) {
             }
         }
         scan.mods.push_back(std::move(m));
+    } catch (const sol::error& error) {
+        log::warn("mod skipped (" + id + "): " + error.what());
     }
 
     if (!scan.mods.empty()) {
@@ -580,7 +594,7 @@ ModScan scan_mods(const std::string& prefix) {
 }
 
 bool load_sound(const std::string& dir, SoundPack& out, std::string& err,
-                std::vector<std::string>* warnings) {
+                std::vector<std::string>* warnings) try {
     namespace fs = std::filesystem;
     std::error_code ec;
     const auto warn = [warnings](std::string message) {
@@ -659,6 +673,9 @@ bool load_sound(const std::string& dir, SoundPack& out, std::string& err,
         out.tones[event] = tone;
     }
     return true;
+} catch (const sol::error& error) {
+    err = "sounds.lua field error in " + dir + ": " + error.what();
+    return false;
 }
 
 std::vector<SoundPack> scan_sounds(const std::string& dir) {
@@ -681,7 +698,7 @@ std::vector<Palette> scan_palettes(const std::string& dir) {
 }
 
 bool load_font_scheme(const std::string& dir, FontScheme& out, std::string& err,
-                      std::vector<std::string>* warnings) {
+                      std::vector<std::string>* warnings) try {
     namespace fs = std::filesystem;
     std::error_code ec;
     const auto warn = [warnings](std::string message) {
@@ -716,7 +733,7 @@ bool load_font_scheme(const std::string& dir, FontScheme& out, std::string& err,
             // 可调范围 min/max：Mod 覆盖 font.lua 抬高 max 即"更大字号"，硬上限只到 ceiling
             auto clamp_range = [&warn](sol::object v, int fallback, const char* key) {
                 if (!v.is<double>() && !v.is<int>()) return fallback;
-                const int px = v.as<int>();
+                const int px = api::read_integer(v, fallback);
                 if (px < 1) {
                     warn(std::string("font.lua ") + key + " below 1 (clamped)");
                     return 1;
@@ -730,12 +747,13 @@ bool load_font_scheme(const std::string& dir, FontScheme& out, std::string& err,
             out.min_size = clamp_range(t["min"], out.min_size, "min");
             out.max_size = clamp_range(t["max"], out.max_size, "max");
             if (out.max_size <= out.min_size) {
-                warn("font.lua max <= min (clamped to min + 1)");
+                warn("font.lua max <= min (adjusted within ceiling)");
+                out.min_size = std::min(out.min_size, kMaxFontPxCeiling - 1);
                 out.max_size = out.min_size + 1;  // 退化范围兜底
             }
             sol::object size = t["size"];
             if (size.is<double>() || size.is<int>()) {
-                const int px = size.as<int>();
+                const int px = api::read_integer(size, out.size);
                 out.size = px < out.min_size ? out.min_size : (px > out.max_size ? out.max_size : px);
             }
             sol::object order = t["order"];
@@ -781,6 +799,9 @@ bool load_font_scheme(const std::string& dir, FontScheme& out, std::string& err,
     }
     out.files = std::move(remaining);
     return true;
+} catch (const sol::error& error) {
+    err = "font.lua field error in " + dir + ": " + error.what();
+    return false;
 }
 
 std::vector<FontScheme> scan_font_schemes(const std::string& dir) {

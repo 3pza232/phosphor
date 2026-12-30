@@ -181,7 +181,7 @@ return {
 }
 ```
 
-- `cabinet="none"` 只显示屏幕。省略 `cabinet` 兼容旧式 `screen/top/bottom/left/right/lamps` 字符外框。
+- `cabinet="none"` 只显示屏幕。省略 `cabinet` 兼容旧式 `screen/top/bottom/left/right/lamps` 字符外框。旧式外框连同内容区宽高各限 256 格，`screen.y` 应使内容区完整落在网格内。像素机壳不使用这组偏移。
 - `palette` 引用系统色板，`colors` 是主机界面角色，游戏的颜色定义见 [卡带格式](cart-format.md#游戏色板)。
 - `ui` 可选，供主机控件覆盖字形和间距。
   - `ui.glyphs`：`h / v / tl / tr / bl / br / cursor / bullet / scroll_thumb / scroll_track / table_rule`。

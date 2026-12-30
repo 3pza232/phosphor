@@ -58,6 +58,27 @@ def main() -> int:
     shutil.rmtree(scratch, ignore_errors=True)
     try:
         (scratch / "theme" / "skin" / "broken").mkdir(parents=True)
+        skins = scratch / "theme" / "skin"
+        for name, body in {
+            "wide": "return {screen={x=4294967297}}",
+            "height": "return {screen={y=99999}}",
+            "future": "return {phos_api=4294967297}",
+            "decimal": "return {palette='',screen={x=2.0,y=3.0},lamps={{x=1.0,y=2.0}}}",
+            "field": 'return setmetatable({}, {__index=function() error("bad skin field") end})',
+        }.items():
+            (skins / name).mkdir()
+            (skins / name / "skin.lua").write_text(body, encoding="utf8")
+        for name, aperture in {
+            "whole": "{x=0.0,y=0,w=320.0,h=180}",
+            "outside": "{x=4294967296,y=0,w=320,h=180}",
+            "missing": 'setmetatable({}, {__index=function() error("bad aperture") end})',
+        }.items():
+            cabinet = scratch / "theme" / "cabinet" / name
+            cabinet.mkdir(parents=True)
+            (cabinet / "cabinet.lua").write_text(
+                f'aperture={aperture}\nphos.layer.create("case")\n'
+                'local body=phos.gfx.canvas(320,180)\nfunction draw() body:present("case") end',
+                encoding="utf8")
         sound = scratch / "theme" / "sound" / "default"
         sound.mkdir(parents=True)
         (sound / "sounds.lua").write_text(
@@ -68,6 +89,12 @@ def main() -> int:
             'function update(dt) end\nfunction draw() error("broken-first-frame") end\n',
             encoding="utf-8")
         bad = run(["--check-packs", "--root", str(scratch)])
+        check("整数值浮点坐标可用", "theme/skin/decimal" not in bad.stdout
+              and "theme/cabinet/whole" not in bad.stdout)
+        check("机壳开孔越界或读取报错", "theme/cabinet/outside" in bad.stdout and "bad aperture" in bad.stdout)
+        check("单包字段异常不打断其余检查", "bad skin field" in bad.stdout)
+        check("旧式外框在分配前拒绝超大尺寸", bad.stdout.count("screen outside grid") == 2)
+        check("过高世代不能截短后通过", "requires phos_api" in bad.stdout)
         check("开机首帧绘制错误", "broken-first-frame" in bad.stdout)
         check("坏包退出码 2", bad.returncode == 2, f"exit={bad.returncode}")
         check("坏包被点名", "error" in bad.stdout and "skin.lua" in bad.stdout,

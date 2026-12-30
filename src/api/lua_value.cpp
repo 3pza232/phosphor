@@ -4,7 +4,9 @@
 #include "core/screen.hpp"
 #include "core/text.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <sol/sol.hpp>
 
 namespace phos::api {
@@ -15,12 +17,22 @@ std::uint8_t read_scale(const sol::optional<int>& scale) {
     return static_cast<std::uint8_t>(s > Screen::kMaxCellScale ? Screen::kMaxCellScale : s);
 }
 
+// Lua 的 12.0 也可以是有效整数。先检查范围，不能让 sol2 窄化 64 位整数或抛出转换错误。
+int read_integer(const sol::object& value, int fallback) {
+    if (value.get_type() != sol::type::number) return fallback;
+    const double n = value.as<double>();
+    if (!std::isfinite(n) || std::trunc(n) != n) return fallback;
+    return static_cast<int>(std::clamp(n, double(std::numeric_limits<int>::min()),
+                                      double(std::numeric_limits<int>::max())));
+}
+
 int read_channel(const sol::object& object, int fallback) {
     if (!object.is<double>() && !object.is<int>()) return fallback;
     const double value = object.as<double>();
     if (!std::isfinite(value)) return fallback;  // NaN / ±inf：当没给
-    const int rounded = static_cast<int>(value < 0 ? value - 0.5 : value + 0.5);
-    return rounded < 0 ? 0 : (rounded > 255 ? 255 : rounded);
+    if (value <= 0) return 0;
+    if (value >= 255) return 255;
+    return static_cast<int>(value + 0.5);
 }
 
 double read_number(const sol::table& table, const char* key, double fallback) {
@@ -45,11 +57,9 @@ char32_t read_char(const sol::object& object, char32_t fallback) {
         for (char32_t codepoint : text::decode(object.as<std::string>())) return codepoint;
         return fallback;
     }
-    if (object.is<double>() || object.is<int>()) {
-        const int number = object.as<int>();
-        return number > 0 ? static_cast<char32_t>(number) : fallback;
-    }
-    return fallback;
+    const int number = read_integer(object, 0);
+    return number > 0 && number <= 0x10ffff && !(number >= 0xd800 && number <= 0xdfff)
+               ? static_cast<char32_t>(number) : fallback;
 }
 
 std::vector<std::string> read_rows(const sol::object& object) {

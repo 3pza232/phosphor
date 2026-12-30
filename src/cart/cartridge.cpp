@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 
 namespace phos {
 
@@ -21,7 +22,7 @@ constexpr size_t kMaxDebugParams = 128; // phos.debug.* 的登记上限（每帧
 
 } // namespace
 
-CartInfo parse_manifest(const std::string& manifest_text, const std::string& cart_path) {
+CartInfo parse_manifest(const std::string& manifest_text, const std::string& cart_path) try {
     CartInfo info;
     info.path = cart_path;
 
@@ -67,12 +68,17 @@ CartInfo parse_manifest(const std::string& manifest_text, const std::string& car
     else info.error.clear();
 
     // API 世代：高于主机支持的版本直接拒绝，避免运行到一半才撞上缺失接口
-    sol::object api = t["phos_api"];
-    if (api.is<double>() || api.is<int>()) {
-        const int requested = api.as<int>();
-        if (requested > kPhosApiVersion)
-            info.error = "cart needs phos API v" + std::to_string(requested) + " (host supports v" +
+    // 先按 Lua 数值核对范围。16.0 是合法世代，64 位整数也不能先截成 int。
+    const sol::object api = t["phos_api"];
+    if (api.valid()) {
+        const double requested = api.get_type() == sol::type::number ? api.as<double>() : 0;
+        if (!std::isfinite(requested) || requested < 1 || requested != std::floor(requested))
+            info.error = "manifest phos_api must be a positive integer";
+        else if (requested > kPhosApiVersion) {
+            const auto version = requested <= 1000000 ? std::to_string(static_cast<int>(requested)) : ">1000000";
+            info.error = "cart needs phos API v" + version + " (host supports v" +
                          std::to_string(kPhosApiVersion) + ")";
+        }
     }
 
     info.palette = builtin_palette();
@@ -91,8 +97,12 @@ CartInfo parse_manifest(const std::string& manifest_text, const std::string& car
     sol::object sidebar = t["sidebar"];
     if (sidebar.is<sol::table>()) {
         sol::object w = sidebar.as<sol::table>()["w"];
-        if (w.is<double>() || w.is<int>()) {
-            info.sidebar_w = clamp_panel_w(w.as<int>());
+        if (w.get_type() == sol::type::number) {
+            const double width = w.as<double>();
+            if (!std::isfinite(width) || width != std::floor(width))
+                info.error = "manifest sidebar.w must be an integer";
+            else
+                info.sidebar_w = static_cast<int>(std::clamp(width, 0.0, double(kPanelMaxW)));
         }
     }
 
@@ -112,6 +122,12 @@ CartInfo parse_manifest(const std::string& manifest_text, const std::string& car
     // 同一个 icon_colors 表在卡带架与卡带里必须解释成同一组颜色
     info.icon_colors = api::read_char_color_map(t["icon_colors"]);
     return info;
+} catch (const sol::error& error) {
+    // safe_script 只保护执行阶段。读返回表时，旧卡带的 __index 也可能执行 Lua 并报错。
+    CartInfo failed;
+    failed.path = cart_path;
+    failed.error = std::string("manifest.lua field error: ") + error.what();
+    return failed;
 }
 
 bool Cartridge::load(const std::string& cart_path, HostContext& host) {
@@ -264,7 +280,7 @@ Cartridge::~Cartridge() {
     if (host_ && host_->cart == this) host_->detach_script();
 }
 
-bool Cartridge::assemble(const std::string& entry, HostContext& host) {
+bool Cartridge::assemble(const std::string& entry, HostContext& host) try {
     host_ = &host;
     host.cart = this;
     scenes_.clear();          // 重载/换入口时旧场景作废（引用属于即将复用的同一个 state）
@@ -335,6 +351,9 @@ bool Cartridge::assemble(const std::string& entry, HostContext& host) {
     if (init_fn_.valid())
         return call_guard("init", init_fn_);
     return true;
+} catch (const sol::error& error) {
+    error_ = "cart '" + info_.id + "' entry field error: " + error.what();
+    return false;
 }
 
 sol::object Cartridge::load_module(const std::string& name, std::string& error) {
@@ -489,35 +508,45 @@ std::string Cartridge::global_json(const std::string& path) {
     return lua_value_to_json(current, 2);
 }
 
-bool Cartridge::load_cabinet(const std::string& dir, HostContext& host, Color enamel, bool glass) {
+bool Cartridge::load_cabinet(const std::string& dir, HostContext& host, Color enamel, bool glass,
+                             Aperture* opening) try {
     lua_["cabinet"] = lua_.create_table_with("r", int(enamel.r), "g", int(enamel.g),
                                              "b", int(enamel.b), "glass", glass);
     if (!load_entry(dir, "cabinet.lua", host) || !draw()) return false;
+    lua_guard::BudgetScope guard;
+    Aperture hole;
+    sol::object obj = lua_["aperture"];
+    if (obj.is<sol::table>()) {
+        const auto a = obj.as<sol::table>();
+        hole = {api::read_integer(a["x"], -1), api::read_integer(a["y"], -1),
+                api::read_integer(a["w"], 0), api::read_integer(a["h"], 0)};
+    }
     const auto* layer = host.layers.find("case");
-    if (!layer || !layer->has_pixels || !layer->visible || !aperture().fits(layer->pixels)) {
+    if (!layer || !layer->has_pixels || !layer->visible || !hole.fits(layer->pixels)) {
         error_ = "expected visible case layer and 16:9 aperture within its bounds";
         return false;
     }
+    if (opening) *opening = hole;
     return true;
-}
-
-Aperture Cartridge::aperture() {
-    sol::object obj = lua_["aperture"];
-    if (!obj.is<sol::table>()) return {};
-    auto a = obj.as<sol::table>();
-    return {a.get_or("x", -1), a.get_or("y", -1), a.get_or("w", 0), a.get_or("h", 0)};
+} catch (const sol::error& error) {
+    error_ = std::string("cabinet.lua aperture error: ") + error.what();
+    return false;
 }
 
 float Cartridge::declared_seconds(float fallback) {
-    sol::object d = lua_["duration"];
-    if (d.is<double>()) return static_cast<float>(d.as<double>());
+    sol::object d = lua_.globals().raw_get<sol::object>("duration");
     if (d.is<sol::function>()) {
-        lua_guard::BudgetScope guard;   // 时长声明也是脚本代码，别让死循环拖死主机
+        lua_guard::BudgetScope guard;
         sol::protected_function call = d;
         const sol::protected_function_result r = call();
-        if (r.valid() && r.get_type() == sol::type::number) return r.get<float>();
+        if (!r.valid() || r.get_type() != sol::type::number) return fallback;
+        d = r.get<sol::object>();
     }
-    return fallback;
+    if (d.get_type() != sol::type::number) return fallback;
+    const double seconds = d.as<double>();
+    if (!std::isfinite(seconds) || std::abs(seconds) > std::numeric_limits<float>::max())
+        return fallback;
+    return static_cast<float>(seconds);
 }
 
 void Cartridge::apply_palette(const Palette& palette) {

@@ -30,12 +30,10 @@ void CabinetPlayback::load(const Skin& skin, const Palette& palette, const std::
     const auto dir = "theme/cabinet/" + id;
     std::error_code ec;
     const bool custom = !prefix.empty() && std::filesystem::is_directory(prefix + dir, ec);
-    if (!script_->load_cabinet(custom ? prefix + dir : dir, host_, skin.enamel, skin.glass)) {
+    if (!script_->load_cabinet(custom ? prefix + dir : dir, host_, skin.enamel, skin.glass, &opening_)) {
         log::warn("cabinet " + id + ": " + script_->error());
         host_.reset_script();
         script_.reset();
-    } else {
-        opening_ = script_->aperture();
     }
 }
 
