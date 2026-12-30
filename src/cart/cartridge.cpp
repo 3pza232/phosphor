@@ -441,11 +441,11 @@ std::string Cartridge::debug_state_json() {
     lua_guard::BudgetScope guard;  // 观测入口也执行卡带代码（死循环一样不该拖死主机）
 
     // 1) 显式 debug_state()：老卡带的写法，语义最自由
-    sol::object candidate = lua_["debug_state"];
+    sol::object candidate = lua_.globals().raw_get<sol::object>("debug_state");
     if (candidate.is<sol::function>()) {
         sol::protected_function call = candidate;
         const sol::protected_function_result result = call();
-        if (!result.valid()) return {};  // 观测失败不报错、不留痕
+        if (!result.valid() || result.return_count() == 0) return {};
         return lua_value_to_json(result.get<sol::object>(), 4);
     }
 
@@ -453,17 +453,19 @@ std::string Cartridge::debug_state_json() {
     //    于是卡带不必为了给 agent 看而维护一份手写快照（也不会与真实状态脱节）
     if (!observe_.valid()) return {};
     sol::table snapshot = lua_.create_table();
+    // getter 可以重新注册观测或修改原表。先冻结本次字段和函数引用，再执行脚本，
+    // 避免在 lua_next 遍历期间删键导致下一次取值失败。
+    std::vector<std::pair<std::string, sol::protected_function>> getters;
     for (const auto& entry : observe_) {
-        if (!entry.first.is<std::string>()) continue;
-        const std::string key = entry.first.as<std::string>();
-        sol::object value = entry.second;
-        if (value.is<sol::function>()) {
-            sol::protected_function getter = value;
-            const sol::protected_function_result called = getter();
-            if (!called.valid()) continue;  // 单个字段失败不拖垮整份观测
-            value = called.get<sol::object>();
-        }
-        snapshot[key] = value;
+        if (entry.first.get_type() != sol::type::string) continue;
+        if (entry.second.get_type() == sol::type::function)
+            getters.emplace_back(entry.first.as<std::string>(), entry.second.as<sol::protected_function>());
+        else snapshot.raw_set(entry.first, entry.second);
+    }
+    for (auto& [key, getter] : getters) {
+        const sol::protected_function_result called = getter();
+        if (called.valid() && called.return_count() > 0)
+            snapshot.raw_set(key, called.get<sol::object>());
     }
     // 深度 4：常见形状是"若干实体的若干字段"（表里套数组、数组里套表）
     return lua_value_to_json(snapshot, 4);
@@ -479,7 +481,7 @@ std::string Cartridge::global_json(const std::string& path) {
         const std::string part =
             path.substr(begin, dot == std::string::npos ? std::string::npos : dot - begin);
         if (part.empty() || !current.is<sol::table>()) return {};
-        current = current.as<sol::table>()[part];
+        current = current.as<sol::table>().raw_get<sol::object>(part);
         if (current == sol::nil) return {};
         if (dot == std::string::npos) break;
         begin = dot + 1;

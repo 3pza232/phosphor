@@ -20,7 +20,6 @@ namespace phos {
 namespace {
 
 constexpr int kRecvChunk = 4096;
-constexpr int kMaxFrame = 16 * 1024;      // 单帧上限：坏客户端不能撑爆内存
 constexpr size_t kMaxQueued = 1024;       // 每类跨线程队列的消息条数上限
 constexpr size_t kMaxBacklog = 1024 * 1024;  // 单个慢连接的待发送字节上限
 constexpr int kSelectTimeoutMs = 20;      // select 超时：够短以保响应，够长以省 CPU
@@ -865,7 +864,7 @@ std::vector<Net::PeerInfo> Net::peers() const {
 bool Net::send(int to, const std::string& kind, const std::string& data_json) {
     if (impl_->role == Impl::Role::off || impl_->role == Impl::Role::connecting) return false;
     if (kind.rfind("net.", 0) == 0) return false;  // 保留前缀
-    if (data_json.size() > kMaxFrame - 256 || kind.size() > kMaxFrame) return false;
+    if (data_json.size() > kMaxDataBytes || kind.size() > kMaxFrame) return false;
     // 短类型名即使逐字节转义也能放进预留区。长名称按实际编码检查，留足路由字段。
     if (kind.size() > 31 && json::quote(kind).size() + data_json.size() + 64 > kMaxFrame)
         return false;

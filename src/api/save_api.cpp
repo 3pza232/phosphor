@@ -1,12 +1,16 @@
 #include "api/save_api.hpp"
 
 #include "api/host_api.hpp"
+#include "api/inspect.hpp"
 #include "cart/cartridge.hpp"
 
 #include <sol/sol.hpp>
 
+#include <array>
 #include <cmath>
+#include <limits>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 #include <tuple>
 #include <utility>
@@ -14,24 +18,25 @@
 namespace phos {
 namespace {
 
-/// 存档表值的嵌套上限：卡带写的表最多 8 层（与文档一致），再深写入失败
-constexpr int kMaxSaveDepth = 8;
-
 /// Lua 表的键 → 字符串：文本原样、数字/布尔转文本；表/函数/userdata 键拒绝
 bool save_key_from_lua(const sol::object& key, std::string& out) {
-    if (key.is<std::string>()) {
+    if (key.get_type() == sol::type::string) {
         out = key.as<std::string>();
         return true;
     }
-    if (key.is<long long>()) {
-        out = std::to_string(key.as<long long>());
+    if (is_lua_integer(key)) {
+        out = std::to_string(key.as<lua_Integer>());
         return true;
     }
     if (key.is<double>()) {
         const double number = key.as<double>();
         if (!std::isfinite(number)) return false;
         char buffer[32];
-        std::snprintf(buffer, sizeof(buffer), "%g", number);
+        // 保留已有的短键。只有无法还原原值时才增加精度，避免相邻键被舍入到同一个名字。
+        for (int digits = 6; digits <= std::numeric_limits<double>::max_digits10; ++digits) {
+            std::snprintf(buffer, sizeof(buffer), "%.*g", digits, number);
+            if (std::strtod(buffer, nullptr) == number) break;
+        }
         out = buffer;
         return true;
     }
@@ -42,114 +47,129 @@ bool save_key_from_lua(const sol::object& key, std::string& out) {
     return false;
 }
 
-/// Lua 值 → 存档值：连续 1..n 整数键的表是数组，其余表是对象。
-/// 函数/userdata/thread、环引用、超过深度的表一律拒绝——写入失败好过存下半份。
-/// 遇到第一个非法值就返回 false，调用方据此向卡带回报失败。
-bool save_value_from_lua(const sol::object& value, json::Value& out, int depth,
-                         std::set<const void*>& path) {
-    switch (value.get_type()) {
-        case sol::type::boolean: out = json::Value::of_boolean(value.as<bool>()); return true;
-        case sol::type::number: {
-            // 先看 Lua 实际表示，避免 INT64_MAX 在 double 中先舍入成 2^63。
-            auto* state = value.lua_state();
-            value.push();
-            const bool integer = lua_isinteger(state, -1);
-            lua_pop(state, 1);
-            if (integer) {
-                out = json::Value::of_integer(value.as<lua_Integer>());
-                return true;
-            }
-            const double number = value.as<double>();
-            if (!std::isfinite(number)) return false;  // NaN/inf 写进 JSON 会得到非法文档
-            out = json::Value::of_number(number);
-            return true;
-        }
-        case sol::type::string: out = json::Value::of_text(value.as<std::string>()); return true;
-        case sol::type::table: break;
-        default: return false;
-    }
-    if (depth <= 0) return false;  // 超深：存档只收 8 层以内的表
+// 两种操作共享同一套 Lua 映射。写入边转换边扣预算，测量只累计字节数，
+// 以表身份和剩余深度缓存子树大小，不展开共享引用，也不改变最终的 JSON 语义。
+class SaveConversion {
+    using Value = SaveStore::Value;
+    using Size = lua_Integer;
+    static constexpr int max_depth = SaveStore::kMaxTableDepth;
+    std::array<const void*, max_depth> path_{};
+    std::map<std::pair<const void*, int>, Size> sizes_;
+    Size remaining_;
 
-    const sol::table table = value.as<sol::table>();
-    const void* identity = table.pointer();
-    if (identity && !path.insert(identity).second) return false;  // 环引用
-    struct PopPath {
-        std::set<const void*>& path;
-        const void* identity;
-        ~PopPath() {
-            if (identity) path.erase(identity);
-        }
-    } pop{path, identity};
-
-    // 连续 1..n 整数键 = 数组（空表按对象处理：{} 与 [] 对读的人来说一样）
-    size_t count = 0;
-    long long max_key = 0;
-    bool sequence = true;
-    for (const auto& entry : table) {
-        if (!entry.first.is<long long>()) {
-            sequence = false;
-            break;
-        }
-        const long long key = entry.first.as<long long>();
-        if (key < 1) {
-            sequence = false;
-            break;
-        }
-        ++count;
-        if (key > max_key) max_key = key;
-    }
-    if (sequence && count > 0 && static_cast<size_t>(max_key) == count) {
-        out = json::Value::of_array();
-        out.items.reserve(count);
-        for (long long i = 1; i <= max_key; ++i) {
-            json::Value item;
-            if (!save_value_from_lua(table[i], item, depth - 1, path)) return false;
-            out.items.push_back(std::move(item));
-        }
+    bool spend(Size n) {
+        if (n < 0 || n > remaining_) return false;
+        remaining_ -= n;
         return true;
     }
 
-    out = json::Value::of_object();
-    for (const auto& entry : table) {
-        std::string key;
-        if (!save_key_from_lua(entry.first, key)) return false;
-        json::Value item;
-        if (!save_value_from_lua(entry.second, item, depth - 1, path)) return false;
-        // 键转字符串后撞车（如 [1] 与 ["1"]）会静默丢一个：拒绝比丢数据诚实
-        if (!out.members.emplace(std::move(key), std::move(item)).second) return false;
+    bool visit(const sol::object& value, Value* out, int depth) {
+        switch (value.get_type()) {
+            case sol::type::boolean: {
+                const bool b = value.as<bool>();
+                if (out) *out = Value::of_boolean(b);
+                return spend(b ? 4 : 5);
+            }
+            case sol::type::number: {
+                const bool integer = is_lua_integer(value);
+                auto number = integer ? Value::of_integer(value.as<lua_Integer>())
+                                      : Value::of_number(value.as<double>());
+                if (!std::isfinite(number.number)) return false;
+                if (out) {
+                    *out = std::move(number);
+                    return spend(1);  // 写入只需保守下界，精确长度由 SaveStore 校验。
+                }
+                return spend(static_cast<Size>(number.dump().size()));
+            }
+            case sol::type::string: {
+                auto text = value.as<std::string_view>();
+                if (text.size() > static_cast<uint64_t>(remaining_)) return false;
+                const auto bytes = json::escaped_size(text);
+                if (!bytes || !spend(depth ? *bytes + 2 : text.size())) return false;
+                if (out) *out = Value::of_text(std::string(text));
+                return true;
+            }
+            case sol::type::table: return table(value.as<sol::table>(), out, depth);
+            default: return false;
+        }
     }
-    return true;
-}
 
-/// 存档值 → Lua 值：read 返回与写入时同构的表（数组 1..n、对象字符串键）
-sol::object save_value_to_lua(lua_State* state, const json::Value& value) {
-    switch (value.kind) {
-        case json::Value::Kind::text: return sol::make_object(state, value.text);
-        case json::Value::Kind::number: {
-            if (value.integer)
-                return sol::make_object(state, static_cast<lua_Integer>(*value.integer));
-            // 兼容旧文件与以小数形式保存的安全整数。
-            const double n = value.number;
-            if (std::abs(n) < 0x1p53 && std::trunc(n) == n)
-                return sol::make_object(state, static_cast<lua_Integer>(n));
-            return sol::make_object(state, n);
+    bool table(const sol::table& t, Value* out, int depth) {
+        if (depth >= max_depth) return false;
+        const void* id = t.pointer();
+        for (int i = 0; i < depth; ++i) if (path_[i] == id) return false;
+        path_[depth] = id;
+        const auto key = std::make_pair(id, depth);
+        if (!out) {
+            auto it = sizes_.find(key);
+            if (it != sizes_.end()) return spend(it->second);
         }
-        case json::Value::Kind::boolean: return sol::make_object(state, value.boolean);
-        case json::Value::Kind::array: {
-            sol::table table = sol::state_view(state).create_table();
-            for (size_t i = 0; i < value.items.size(); ++i)
-                table[static_cast<int>(i) + 1] = save_value_to_lua(state, value.items[i]);
-            return table;
+        const Size before = remaining_;
+        if (!spend(2)) return false;  // [] 或 {}
+        Size count = 0, largest = 0;
+        for (const auto& item : t) {
+            if (!is_lua_integer(item.first)) {
+                count = 0;
+                break;
+            }
+            const Size index = item.first.as<Size>();
+            if (index <= 0) {
+                count = 0;
+                break;
+            }
+            // 即使每个元素都只有一字节，也不能无界扫描或预分配数组。
+            if (++count > remaining_) return false;
+            if (index > largest) largest = index;
         }
-        case json::Value::Kind::object: {
-            sol::table table = sol::state_view(state).create_table();
-            for (const auto& [key, child] : value.members)
-                table[key] = save_value_to_lua(state, child);
-            return table;
+        if (count && largest == count) {
+            if (!spend(count - 1) || count > remaining_) return false;
+            if (out) {
+                *out = Value::of_array();
+                out->items.resize(static_cast<size_t>(count));
+            }
+            for (Size i = 0; i < count; ++i) {
+                Value* child = out ? &out->items[static_cast<size_t>(i)] : nullptr;
+                if (!visit(t.raw_get<sol::object>(i + 1), child, depth + 1)) return false;
+            }
+        } else {
+            if (out) *out = Value::of_object();
+            std::set<std::string> keys;
+            bool first = true;
+            for (const auto& item : t) {
+                if (!first && !spend(1)) return false;
+                first = false;
+                std::string name;
+                if (item.first.get_type() == sol::type::string &&
+                    item.first.as<std::string_view>().size() > static_cast<uint64_t>(remaining_))
+                    return false;
+                if (!save_key_from_lua(item.first, name)) return false;
+                const auto bytes = json::escaped_size(name);
+                if (!bytes || !spend(*bytes + 3)) return false;  // 引号和冒号
+                Value* child = nullptr;
+                if (out) {
+                    auto [it, inserted] = out->members.try_emplace(std::move(name));
+                    if (!inserted) return false;
+                    child = &it->second;
+                } else if (!keys.insert(std::move(name)).second) return false;
+                if (!visit(item.second, child, depth + 1)) return false;
+            }
         }
-        default: return sol::nil;
+        if (!out) sizes_.emplace(key, before - remaining_);
+        return true;
     }
-}
+
+public:
+    bool convert(const sol::object& input, Value& out) {
+        remaining_ = SaveStore::kMaxValueLength;
+        return visit(input, &out, 0);
+    }
+
+    Size measure(const sol::object& input) {
+        constexpr Size limit = std::numeric_limits<Size>::max();
+        remaining_ = limit;
+        return visit(input, nullptr, 0) ? limit - remaining_ : -1;
+    }
+};
 
 } // namespace
 
@@ -164,11 +184,7 @@ void register_save_api(sol::state& lua, HostContext& host) {
                                      "value_limit", SaveStore::kMaxValueLength);
     };
     save["measure"] = [](const sol::object& value) {
-        json::Value stored;
-        std::set<const void*> path;
-        const bool ok = save_value_from_lua(value, stored, kMaxSaveDepth, path);
-        const auto bytes = ok ? static_cast<lua_Integer>(save_text(stored).size()) : -1;
-        return std::make_tuple(bytes, SaveStore::kMaxValueLength);
+        return std::make_tuple(SaveConversion{}.measure(value), SaveStore::kMaxValueLength);
     };
     save["available"] = [&host]() { return host.save != nullptr; };
     // 值可以是文本/数字/布尔，也可以是表：连续 1..n 整数键 = 数组，其余 = 对象
@@ -177,8 +193,7 @@ void register_save_api(sol::state& lua, HostContext& host) {
     save["write"] = [&host](const std::string& key, const sol::object& value) -> bool {
         if (!host.save) return false;
         json::Value stored;
-        std::set<const void*> path;
-        if (!save_value_from_lua(value, stored, kMaxSaveDepth, path)) return false;
+        if (!SaveConversion{}.convert(value, stored)) return false;
         return host.save->set(key, stored);  // 落盘失败也要如实回报，卡带才好降级
     };
     // read 返回同构值：标量原类型，表按写入时的结构还原（数组 1..n、对象字符串键）
@@ -186,7 +201,7 @@ void register_save_api(sol::state& lua, HostContext& host) {
         if (!host.save) return sol::nil;
         auto value = host.save->get_value(key);
         if (!value) return sol::nil;
-        return save_value_to_lua(lua.lua_state(), *value);
+        return json_value_to_lua(lua.lua_state(), *value);
     };
     // 存档槽：0 = 默认档，1..9 = 独立槽位（同一卡带的多份进度/多存档）
     save["slot"] = [&host](int slot) -> bool {
@@ -207,12 +222,13 @@ void register_save_api(sol::state& lua, HostContext& host) {
     save["write_many"] = [&host](const sol::object& input) {
         if (!host.save || !input.is<sol::table>()) return false;
         std::map<std::string, SaveStore::Value> changes;
-        std::set<const void*> path;
         for (const auto& entry : input.as<sol::table>()) {
             if (entry.first.get_type() != sol::type::string ||
                 changes.size() >= SaveStore::kMaxEntries) return false;
-            auto& value = changes[entry.first.as<std::string>()];
-            if (!save_value_from_lua(entry.second, value, kMaxSaveDepth, path)) return false;
+            const auto name = entry.first.as<std::string_view>();
+            if (name.empty() || name.size() > SaveStore::kMaxKeyLength) return false;
+            auto& value = changes[std::string(name)];
+            if (!SaveConversion{}.convert(entry.second, value)) return false;
         }
         return host.save->set_many(changes);
     };

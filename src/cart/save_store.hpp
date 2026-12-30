@@ -21,6 +21,7 @@ public:
     /// 存档值 = 通用 JSON 值：对象/数组可嵌套（Lua 表由 API 边界负责构造与拆解），
     /// 序列化稳定（对象键升序、数字可无损回读）。null 不是合法存档值。
     using Value = json::Value;
+    static constexpr int kMaxTableDepth = 8;
 
     /// 打开（读取已有存档）；同一对象可复用，先清空上次的内容。
     /// 目录建不出来/临时文件写不进时降级为只读：读取照常，写入返回 false——绝不让卡带

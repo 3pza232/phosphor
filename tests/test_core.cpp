@@ -349,6 +349,7 @@ TEST(json_escape_controls_and_invalid_utf8) {
 }
 
 TEST(json_quote_roundtrips_arbitrary_text) {
+    CHECK(!json::escaped_size("\xED\xA0\x80") && !json::escaped_size("\xFF"));
     const std::string samples[] = {
         "plain",
         "with \"quotes\" and \\backslash",
@@ -358,6 +359,7 @@ TEST(json_quote_roundtrips_arbitrary_text) {
         "\x01\x1F\x7F",
     };
     for (const std::string& sample : samples) {
+        CHECK_EQ(json::escaped_size(sample).value(), json::quote(sample).size() - 2);
         json::Object obj;
         std::string err;
         CHECK(obj.parse("{\"t\":" + json::quote(sample) + "}", err));
@@ -2101,6 +2103,33 @@ TEST(save_store_rejects_invalid_structured_values) {
     CHECK(loaded.has_value() && loaded->kind == json::Value::Kind::object);
 
     fs::remove_all(dir, ec);
+}
+
+TEST(save_store_rejects_lossy_text_without_replacing_data) {
+    const auto dir = unit_scratch("saves-invalid-utf8");
+    std::filesystem::create_directories(dir);
+    SaveStore store;
+    CHECK(store.open(dir.string(), "safe"));
+    CHECK(store.set("ok", "before"));
+    const auto code = store.export_code();
+    auto bad = json::Value::of_object();
+    bad.members["\xFF"] = json::Value::of_boolean(true);
+    bad.members["\xFE"] = json::Value::of_boolean(false);
+    CHECK(!store.set("bad", bad) && !store.set("ok", "\xED\xA0\x80"));
+    CHECK(!store.set("\xC0\x80", "invalid"));
+    CHECK(!store.set_many({{"ok", json::Value::of_text("after")}, {"bad", bad}}));
+    CHECK(!store.import_code("6B3DFF"));  // 旧式 k=<非法字节>
+    CHECK_EQ(store.export_code(), code);
+    CHECK(store.open(dir.string(), "safe"));
+    CHECK_EQ(store.export_code(), code);
+    const auto path = dir / "legacy.sav";
+    const std::string raw = "valid=1\nbroken=\xFF";
+    std::ofstream(path, std::ios::binary) << raw;
+    CHECK(!store.open(dir.string(), "legacy") && !store.writable());
+    CHECK(!std::filesystem::exists(dir / "legacy.sav.v1"));
+    std::ifstream input(path, std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(input)), {});
+    CHECK_EQ(bytes, raw);
 }
 
 TEST(save_store_tape_preserves_structured_values) {

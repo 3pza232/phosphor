@@ -22,24 +22,27 @@ constexpr int kFormatVersion = 2;
 
 bool key_within_limits(const std::string& key) {
     return !key.empty() && key.size() <= SaveStore::kMaxKeyLength &&
-           key.find('=') == std::string::npos && key.find('\n') == std::string::npos;
+           key.find('=') == std::string::npos && key.find('\n') == std::string::npos &&
+           json::escaped_size(key).has_value();
 }
 
 /// 值树合法性：数字必须有限（NaN/inf 不是合法 JSON）、不允许 null
 /// （null 与"键不存在"在 Lua 里无法区分，存下来只会读回一个缺项）
-bool value_tree_valid(const SaveStore::Value& value) {
+bool value_tree_valid(const SaveStore::Value& value, int depth = 0) {
     if (!value.duplicate_keys.empty()) return false;
     switch (value.kind) {
         case SaveStore::Value::Kind::null: return false;
         case SaveStore::Value::Kind::number: return std::isfinite(value.number);
+        case SaveStore::Value::Kind::text: return json::escaped_size(value.text).has_value();
         case SaveStore::Value::Kind::array:
+            if (depth >= SaveStore::kMaxTableDepth) return false;
             for (const SaveStore::Value& item : value.items)
-                if (!value_tree_valid(item)) return false;
+                if (!value_tree_valid(item, depth + 1)) return false;
             return true;
         case SaveStore::Value::Kind::object:
+            if (depth >= SaveStore::kMaxTableDepth) return false;
             for (const auto& [key, child] : value.members) {
-                (void)key;
-                if (!value_tree_valid(child)) return false;
+                if (!json::escaped_size(key) || !value_tree_valid(child, depth + 1)) return false;
             }
             return true;
         default: return true;
@@ -89,9 +92,7 @@ std::string hex32(uint32_t value) {
 
 /// 正文：一份 JSON 对象（键升序、值树原样转 JSON），CRC 与落盘都只认这一份文本
 std::string json_payload(const std::map<std::string, SaveStore::Value>& data) {
-    json::Value root = json::Value::of_object();
-    for (const auto& [key, value] : data) root.members[key] = value;
-    return root.dump();
+    return json::Value::dump_object(data);
 }
 
 /// 删掉半份写出的临时文件（失败路径的清理；删不掉也没有更好的补救）
@@ -114,6 +115,8 @@ enum class Source { disk, tape };
 using Entries = std::map<std::string, SaveStore::Value>;
 
 bool parse_legacy(std::string_view text, Entries& out, Source source) {
+    // 无法无损迁移的旧文件必须保留，不能替换坏字节后写回或只迁移部分键。
+    if (!json::escaped_size(text)) return false;
     size_t begin = 0;
     while (begin <= text.size()) {
         const size_t end = text.find('\n', begin);

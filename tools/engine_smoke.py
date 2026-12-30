@@ -29,6 +29,38 @@ function init()
     assert(t[1]==n and t[2]==math.maxinteger and t[3]==math.mininteger and t[4]==0.25)
   end
   assert(S.measure(n)==16)
+  -- 引用共享子表时仍按展开后的 JSON 计费，测量不该为每个引用复制整棵树。
+  local row, grid = {}, {}
+  local text = string.rep("x",4096)
+  for i=1,64 do row[i]=text end
+  for i=1,96 do grid[i]=row end
+  local row_bytes = 1 + 64 * (4096 + 3)
+  assert(S.measure(grid)==1 + 96 * (row_bytes + 1))
+  assert(not S.write("grid",grid))
+  local child={x=1}
+  local shared={child,child}
+  assert(S.measure(shared)==17 and S.write("shared",shared))
+  local deep={}; local node=deep
+  for i=2,8 do node[1]={};node=node[1] end
+  assert(S.measure(deep)==16 and S.write("deep",deep))
+  node[1]={}
+  assert(S.measure(deep)==-1 and not S.write("deep",deep))
+  local cycle={};cycle[1]=cycle
+  assert(S.measure(cycle)==-1 and not S.write("cycle",cycle))
+  local near={string.rep("x",4092)}
+  assert(S.measure(near)==4096 and S.write("near",near))
+  near[1]=near[1].."x"
+  assert(S.measure(near)==4097 and not S.write("near",near))
+  local bad={[string.char(255)]=1,[string.char(254)]=2}
+  local keys={["X\0A"]=1,["X\0B"]=2,[1.333333]=3,[1.333334]=4,[0.1]=5}
+  assert(S.write("keys",keys))
+  local prior=S.export()
+  assert(S.measure(bad)==-1 and not S.write("bad",bad))
+  assert(not S.write_many({numbers=false,bad=bad}) and S.export()==prior)
+  assert(S.slot(0) and S.read("shared")[2].x==1 and #S.read("near")[1]==4092)
+  keys=S.read("keys")
+  assert(keys["X\0A"]==1 and keys["X\0B"]==2 and keys["0.1"]==5)
+  assert(keys["1.333333"]==3 and keys["1.333334"]==4)
 end
 
 -- 冷启动时一次打开 129 个独立文件容易触发单次调用的 100 ms 看门狗。

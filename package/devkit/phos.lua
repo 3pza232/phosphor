@@ -1287,14 +1287,14 @@ function phos.save.available() end
 ---@return {available:boolean,writable:boolean,entries:integer,limit:integer,value_limit:integer}
 function phos.save.status() end
 
----API 14。按实际写入规则测量单值，不写盘。
+---API 14。按实际写入规则测量单值，不写盘。共享子表按展开后的总长度计费。
 ---@param value any
 ---@return integer bytes 无法序列化时为 -1
 ---@return integer limit 单值字节上限
 function phos.save.measure(value) end
 
----@param key string 长度 ≤64
----@param value string|number|boolean|table 文本长度 ≤4096；数字/布尔按原类型取回
+---@param key string UTF-8，长度 ≤64 字节
+---@param value string|number|boolean|table 文本和嵌套键须为 UTF-8。文本或结构化值 ≤4096 字节
 ---@return boolean
 function phos.save.write(key, value) end
 
@@ -1431,7 +1431,7 @@ function phos.cart.info() end
 -- 也照样能调。注册随卡带生命周期，拔卡即清；未插卡时安全无效。
 -- ─────────────────────────────────────────────────────────────────────────
 
----声明式观测：登记一份给 agent 的字段表（推荐替代手写 debug_state）。
+---声明式观测。直接读取表中实际存在的字段，单份 JSON 超过 256 KiB 时只返回 {__truncated=true}。
 ---每个字段可以是值，也可以是函数——引擎在 state.query 时求值，观测因此永远与真实状态一致。
 ---例：phos.observe{ score = function() return score end, hp = function() return hp end }
 ---@param spec table
@@ -1531,7 +1531,7 @@ function phos.net.connected() end
 ---@return table
 function phos.net.peers() end
 
----发给对端 to（0 = 广播给其他所有人）。data 是可 JSON 化的 Lua 表（可省）
+---发给对端 to（0 = 广播给其他所有人）。data 编码上限 16128 字节，消息超限返回 false。
 ---@param to integer
 ---@param kind string
 ---@param data? table

@@ -22,6 +22,9 @@ namespace phos::json {
 /// 非法 UTF-8 与孤立代理改写为 \uFFFD——输出永远是合法 JSON。
 std::string escape(std::string_view text);
 
+/// 严格 UTF-8 文本的转义字节数（不含引号）。有损替换会改变存档键名，因此返回空值。
+std::optional<size_t> escaped_size(std::string_view text);
+
 /// 带引号的 JSON 字符串
 std::string quote(std::string_view text);
 
@@ -84,6 +87,8 @@ struct Value {
     bool parse(std::string_view json_text, std::string& err);
     /// 序列化成 JSON 文本
     std::string dump() const;
+    /// 序列化已有对象，无需将所有成员复制到临时根节点。
+    static std::string dump_object(const std::map<std::string, Value>& members);
 };
 
 /// JSON 对象视图（控制通道/配置读取用）。值类型为 string / number / bool / null /

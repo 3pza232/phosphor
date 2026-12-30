@@ -17,6 +17,9 @@ namespace phos {
 /// select 循环）。与 core/audio、agent/control_channel 同一套"主线程不阻塞"的心智。
 class Net {
 public:
+    static constexpr size_t kMaxFrame = 16 * 1024;
+    static constexpr size_t kMaxDataBytes = kMaxFrame - 256;  // 给路由字段留空间
+
     /// 开房 / 加入参数。所有字段有合理默认。
     struct Options {
         int port = 7770;             // 游戏 TCP 端口

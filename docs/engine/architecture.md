@@ -230,6 +230,11 @@ Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 plat
 文本度量、格式化与本地化在 `text_api.cpp`，系统信息、调试参数和观测在 `runtime_api.cpp`。
 存档、音频、网络、图层和场景等能力各有自己的注册入口。
 
+存档和联机共用 `core/json_lite.cpp` 的解析、转义和 UTF-8 校验工具，以及
+`api/inspect.cpp` 的 JSON 到 Lua 映射。观测和联机发送在遍历 Lua 表时限制输出字节数，
+前者可返回截断标记，后者必须拒绝超限消息。`api/save_api.cpp` 单独处理存档的类型约束、
+共享子表计量与写入预算，提交前由 `cart/save_store.cpp` 校验最终数据。
+
 `core/pixel_batch.cpp` 只处理半格数据与合成。批绘对象由 Lua 持有，
 提交时从当前会话取绘制面，不能跨帧缓存屏幕指针。图案色表与 `ui.sprite` 共用参数解析。
 

@@ -176,6 +176,54 @@ function debug_state() return {loaded=true} end
     assert len(process.stderr) < 8192, len(process.stderr)
 
 
+def observations(root):
+    cart = root / "observation"
+    cart.mkdir()
+    (cart / "manifest.lua").write_text(
+        'return {id="observation",name="Observation",entry="main.lua",phos_api=16}', encoding="utf8")
+    (cart / "main.lua").write_text(r"""
+local calls = 0
+local sparse = setmetatable({[1]="first",[3]="last"}, {
+    __len = function() calls=calls+1 return 2 end,
+    __index = function() calls=calls+1 return "fallback" end,
+})
+local cycle = {}
+cycle.self = cycle
+function debug_state()
+    return {calls=calls, sparse=sparse, cycle=cycle, big=math.maxinteger, low=math.mininteger,
+            fraction=0.123456789123, nan=0/0, inf=math.huge}
+end
+""", encoding="utf8")
+    report = root / "observation.json"
+    expected = dict(calls=0, sparse={"1": "first", "3": "last"}, cycle={"self": {"__table": 0}},
+                    big=2**63-1, low=-(2**63), fraction=0.123456789123, nan=None, inf=None)
+    assert player(cart, [(1, ""), (1, "")], report) == [expected, expected]
+    with Host(cart=str(cart), log_path=str(root / "observe.log"),
+              extra=("--save-dir", str(root / "observe-saves"))) as host:
+        host.step(2)
+        assert host.state()["debug"] == expected and host.state()["debug"] == expected
+
+    # 注册表在 getter 内换掉也不影响同一次快照，其变化从下一次观测开始生效。
+    (cart / "main.lua").write_text(r"""
+local spec = {steady=3, failing=function() error("expected") end}
+spec["x\0y"] = function()
+    spec.steady=nil
+    phos.observe({next=true})
+    return 9
+end
+phos.observe(spec)
+""", encoding="utf8")
+    assert player(cart, [(1, ""), (1, "")], report) == [{"steady": 3, "x\0y": 9}, {"next": True}]
+
+    (cart / "main.lua").write_text("""
+local data = string.rep("x", 4096)
+local list = {}
+for i=1,80 do list[i]=data end
+function debug_state() return list end
+""", encoding="utf8")
+    assert player(cart, [(1, "")], report) == [{"__truncated": True}]
+
+
 def print_failures(root):
     # 打印后面的实参报错时，前面已经转换的文本也必须释放。
     cart = root / "printing"
@@ -241,6 +289,7 @@ if __name__ == "__main__":
         compare(Path(folder))
         failed_session(Path(folder))
         modules(Path(folder))
+        observations(Path(folder))
         print_failures(Path(folder))
         compare_scenes(Path(folder))
     print("Shell / Player input, simulation, scenes, RNG and save reload OK")

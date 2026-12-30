@@ -358,49 +358,67 @@ bool parse_array(Scanner& s, Value& out, int depth) {
     }
 }
 
-} // namespace
-
-std::string escape(std::string_view text) {
-    std::string out;
-    out.reserve(text.size() + 8);
-    size_t pos = 0;
-    while (pos < text.size()) {
+// 输出和测量共用转义规则。测量不分配结果串，遇到非法 UTF-8 立即拒绝。
+std::optional<size_t> append_escaped(std::string_view text, std::string* out) {
+    size_t bytes = 0, start = 0;
+    for (size_t pos = 0; pos < text.size();) {
         char32_t cp = 0;
         size_t length = 0;
-        if (!decode_utf8(text, pos, cp, length)) {
-            out += "\\uFFFD";  // 非法 UTF-8：宁可替换也不能把坏字节写进 JSON
-            ++pos;
+        const bool valid = decode_utf8(text, pos, cp, length);
+        if (!valid || (cp >= 0xD800 && cp <= 0xDFFF)) {
+            if (!out) return std::nullopt;
+            cp = 0xFFFD;
+            if (!valid) length = 1;
+        } else if (cp != '"' && cp != '\\' && cp >= 0x20 && (cp < 0x7F || cp > 0x9F)) {
+            pos += length;
             continue;
         }
-        if (cp >= 0xD800 && cp <= 0xDFFF) {
-            out += "\\uFFFD";  // 孤立代理（CESU-8 等）：JSON 文本不得含代理码位
-        } else if (cp == '"') {
-            out += "\\\"";
-        } else if (cp == '\\') {
-            out += "\\\\";
-        } else if (cp == '\b') {
-            out += "\\b";
-        } else if (cp == '\f') {
-            out += "\\f";
-        } else if (cp == '\n') {
-            out += "\\n";
-        } else if (cp == '\r') {
-            out += "\\r";
-        } else if (cp == '\t') {
-            out += "\\t";
-        } else if (cp < 0x20 || (cp >= 0x7F && cp <= 0x9F)) {
-            append_unicode_escape(out, cp);  // 其余 C0 控制字符与 DEL/C1
-        } else {
-            out.append(text.data() + pos, length);
+        if (out) out->append(text.data() + start, pos - start);
+        bytes += pos - start;
+        char escape = 0;
+        switch (cp) {
+            case '"': case '\\': escape = static_cast<char>(cp); break;
+            case '\b': escape = 'b'; break;
+            case '\f': escape = 'f'; break;
+            case '\n': escape = 'n'; break;
+            case '\r': escape = 'r'; break;
+            case '\t': escape = 't'; break;
+            default: break;
+        }
+        bytes += escape ? 2 : 6;
+        if (out) {
+            if (escape) {
+                *out += '\\';
+                *out += escape;
+            } else append_unicode_escape(*out, cp);
         }
         pos += length;
+        start = pos;
     }
-    return out;
+    if (out) out->append(text.substr(start));
+    return bytes + text.size() - start;
 }
 
-std::string quote(std::string_view text) { return "\"" + escape(text) + "\""; }
+void append_quoted(std::string& out, std::string_view text) {
+    out += '"';
+    append_escaped(text, &out);
+    out += '"';
+}
 
-namespace {
+void dump_value(const Value& value, std::string& out);
+
+void append_members(std::string& out, const std::map<std::string, Value>& members) {
+    out += '{';
+    bool first = true;
+    for (const auto& [key, child] : members) {
+        if (!first) out += ',';
+        first = false;
+        append_quoted(out, key);
+        out += ':';
+        dump_value(child, out);
+    }
+    out += '}';
+}
 
 void dump_value(const Value& value, std::string& out) {
     switch (value.kind) {
@@ -409,7 +427,7 @@ void dump_value(const Value& value, std::string& out) {
         case Value::Kind::number:
             out += value.integer ? std::to_string(*value.integer) : exact_number(value.number);
             return;
-        case Value::Kind::text: out += quote(value.text); return;
+        case Value::Kind::text: append_quoted(out, value.text); return;
         case Value::Kind::array:
             out += '[';
             for (size_t i = 0; i < value.items.size(); ++i) {
@@ -418,23 +436,35 @@ void dump_value(const Value& value, std::string& out) {
             }
             out += ']';
             return;
-        case Value::Kind::object: {
-            out += '{';
-            bool first = true;
-            for (const auto& [key, child] : value.members) {
-                if (!first) out += ',';
-                first = false;
-                out += quote(key);
-                out += ':';
-                dump_value(child, out);
-            }
-            out += '}';
-            return;
-        }
+        case Value::Kind::object: append_members(out, value.members); return;
     }
 }
 
 } // namespace
+
+std::optional<size_t> escaped_size(std::string_view text) {
+    return append_escaped(text, nullptr);
+}
+
+std::string escape(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    append_escaped(text, &out);
+    return out;
+}
+
+std::string quote(std::string_view text) {
+    std::string out;
+    out.reserve(text.size() + 2);
+    append_quoted(out, text);
+    return out;
+}
+
+std::string Value::dump_object(const std::map<std::string, Value>& members) {
+    std::string out;
+    append_members(out, members);
+    return out;
+}
 
 bool Value::parse(std::string_view json_text, std::string& err) {
     Scanner s{json_text};

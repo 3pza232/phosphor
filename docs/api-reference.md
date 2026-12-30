@@ -1359,7 +1359,8 @@ end
 
 API 14 可在提交前查询容量。
 
-- `local bytes, limit = phos.save.measure(value)` 返回单值字节数和上限。字符串按原始字节计，其他值按序列化结果计。无法序列化时返回 -1。此操作不写盘，不检查键名或磁盘可写性。
+- `local bytes, limit = phos.save.measure(value)` 返回单值字节数和上限。字符串按原始字节计，其他值按序列化结果计。共享子表每次出现都按展开后的长度计费。无法序列化或计数超过有符号 64 位范围时返回 -1。此操作不写盘，不检查最外层的存档键或磁盘可写性。
+- 存档键、文本值及表内字符串键都须为有效 UTF-8。
 - `phos.save.status()` 返回当前槽的 `available`、`writable`、已用键数 `entries`、键数上限 `limit` 和单值字节上限 `value_limit`。可新增键数为 `limit - entries`，覆盖已有键不增加键数。实际写入仍需检查返回值。
 
 表的映射规则（`write` 时判定，`read` 时按同构还原）：
@@ -1490,6 +1491,8 @@ end
 
 - 在 `init()` 里登记一次即可；之后 `state.query` 的 `debug` 字段自动带上这些键
 - 字段可以是 number/string/boolean/表（数组写成 JSON 数组；超过深度 4 的嵌套截断）
+- 只读表内实际存储的键值，不调用 `__len` 和 `__index`。非连续整数键按字符串输出。保留 64 位整数，非有限数写为 JSON null。
+- 单份观测 JSON 超过 256 KiB 时返回 `{"__truncated":true}`。缩小观测表后重新查询即可。
 - 单个字段求值报错只跳过该字段，不影响整份观测；登记了 `debug_state()` 的卡带仍以它为准
 - 老写法 `debug_state()` 继续有效；新卡带推荐 `phos.observe`（少一份手写快照）
 

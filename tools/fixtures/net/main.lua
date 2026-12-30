@@ -84,11 +84,22 @@ function update(dt)
     if e.type == "connected" then connects = connects + 1 else disconnects = disconnects + 1 end
   end
   for _, m in ipairs(phos.net.poll()) do
+    if m.kind == "beat" then
+      assert(m.data.id == math.maxinteger and m.data.ratio == 0.123456789123)
+      assert(m.data["a\0b"] == "ok" and m.data.list[2] == math.mininteger)
+      assert(m.data.list[1] == "中文" and m.data.list[3] == false)
+    end
     received = received + 1
     last_from, last_kind = m.from, m.kind
   end
   if phos.net.connected() and frame % 60 == 0 then
-    if phos.net.send(0, "beat", { n = frame }) then sent = sent + 1 end
+    if sent == 0 then
+      local big = string.rep("x", 8200)
+      assert(not phos.net.broadcast("large", {big, big}))
+    end
+    local data = {n=frame, id=math.maxinteger, ratio=0.123456789123,
+                  ["a\0b"]="ok", list={"中文", math.mininteger, false}}
+    if phos.net.send(0, "beat", data) then sent = sent + 1 end
   end
 end
 
