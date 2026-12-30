@@ -7,7 +7,7 @@ from tkinter import filedialog, messagebox, ttk
 from editor_art import format_icon
 from editor_ui import BG, SURFACE, PANEL, INK, DIM, MINT, label
 from export_game import ROOT, BUILD, OUT, export_game
-from export_web import export_web
+from export_web import FONT_FALLBACK, export_web, font_tools
 from export_android import export_android
 
 
@@ -109,9 +109,8 @@ class ExportPanel:
             field.grid(row=row, column=1, columnspan=2, sticky="ew", pady=6)
         web = ttk.Frame(form)
         web.grid(row=5, column=1, columnspan=2, sticky="ew", pady=6)
-        ttk.Checkbutton(web, text="保留完整中文字体，适合动态文本", variable=self.full_font).pack(
-            anchor="w"
-        )
+        font_option = ttk.Checkbutton(web, text="保留完整中文字体，适合动态文本", variable=self.full_font)
+        font_option.pack(anchor="w")
         hint = tk.StringVar()
         ttk.Label(web, textvariable=hint, style="Dim.TLabel").pack(anchor="w", pady=(12, 0))
         ttk.Button(form, text="选择位置并导出", command=self.export, style="Go.TButton").grid(
@@ -128,6 +127,9 @@ class ExportPanel:
                 for child in tile.winfo_children():
                     child.configure(bg=color)
             portable = target in ("html", "apk")
+            if portable and not font_tools():
+                self.full_font.set(True)
+                font_option.configure(text=FONT_FALLBACK, state="disabled")
             for widget in icon_fields:
                 widget.grid_remove() if target == "html" else widget.grid()
             for widget in windows:

@@ -184,7 +184,10 @@ def verify(tmp):
                 assert dialog.call_args.kwargs["defaultextension"] == ext
                 assert exporter.call_args.kwargs["target"] == kind
                 assert exporter.call_args.kwargs["store_url"] == (link if kind == "applovin" else "")
-        app.target.set("apk")
+        app.full_font.set(False)
+        with patch("editor_export.font_tools", return_value=None):
+            app.target.set("apk")
+            assert app.full_font.get()
         apk = tmp / "map.apk"
         with (
             patch("tkinter.filedialog.asksaveasfilename", return_value=str(apk)),

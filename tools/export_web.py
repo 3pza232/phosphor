@@ -6,6 +6,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 import re
+import sys
 from urllib.parse import parse_qs, urlsplit
 from tempfile import TemporaryDirectory
 import zipfile
@@ -18,18 +19,28 @@ AD_LIMIT = 5_000_000
 TARGETS = {"web": ".html", "google": ".zip", "applovin": ".html"}
 RUNTIME = (SDK if INSTALLED else BUILD) / "web"
 FONTS = CONTENT / "theme/font/default"
+FONT_FALLBACK = "未找到可用的 fontTools，将保留完整中文字体，导出文件会增大"
+
+
+def font_tools():
+    """按需检查裁剪能力，供 Web、Android 和导出面板共用。"""
+    try:
+        from fontTools import subset
+        from fontTools.ttLib import TTFont
+    except ImportError:
+        return None
+    return subset, TTFont
 
 
 def chinese_font(cart, full):
     path = FONTS / "font-cn.otf"
     if full:
         return path.read_bytes()
-    try:
-        from fontTools import subset
-        from fontTools.ttLib import TTFont
-    except ImportError:
-        # 未装可选的字体工具时保留所有动态文字。
+    tools = font_tools()
+    if not tools:
+        print(FONT_FALLBACK, file=sys.stderr)
         return path.read_bytes()
+    subset, TTFont = tools
 
     chars = set(range(32, 127))
     chars.update(map(ord, "▴▸▾◂▲▼◀▶←↑→↓…，。！？：、—·×÷±°★☆●○□■◆◇✓✕♥�"))
@@ -39,6 +50,7 @@ def chinese_font(cart, full):
             if Path(entry.filename).suffix.lower() in (".lua", ".txt", ".map", ".json", ".csv"):
                 remaining -= entry.file_size
                 if remaining < 0:
+                    print("待扫描文本超过 16 MiB，将保留完整中文字体", file=sys.stderr)
                     return path.read_bytes()
                 chars.update(map(ord, archive.read(entry).decode("utf8", errors="ignore")))
     options = subset.Options()
