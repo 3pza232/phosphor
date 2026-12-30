@@ -68,7 +68,7 @@ Screen 的不同调用者**。无头模式下 `Screen::to_text()` 是唯一消�
   当前世代 **8**（1 = 基础接口；2 = 图层与新的观测面；3 = 墨迹与半格；4 = 局域网；
   5 = 主题携带内容色板；6 = 同屏多字号：`put` / `print` 的可选 `scale`；
   7 = 声明式界面：`phos.ui.render` 与 focus / checked / set_checked / field_text / reset）。第 8 代增加主题语义色与混色。
-- 一致性门禁：`--check-api` 比对 DevKit 注解与实装；纯逻辑由 `tests/`（`phosphor_tests`，
+- 一致性门禁：`--check-api` 比对 DevKit 注解与实装；纯逻辑由 `tests/`（`phosphor-tests`，
   经 `tools/unit_smoke.py`）覆盖；控制通道契约由
   `tools/control_test.py` 守；画面行为由 `tools/window_smoke.py` /
   `tools/cart_smoke.py` 守；**同格多笔与子位落笔**由 `tools/draw_smoke.py` 守

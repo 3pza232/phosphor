@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 
-from product_paths import BIN, INSTALLED, SDK, TEMPLATE
+from product_paths import BIN, INSTALLED, SDK, TEMPLATE, player_path
 from project_scenario import compile_steps, evaluate, read_plan, summary
 
 PROJECT_FILES = ("AGENTS.md", "dev/phos.py", "dev/test.json", "README.txt")
@@ -213,7 +213,7 @@ class Project:
     def __init__(self, root, runtime=BIN):
         self.root = project_root(root)
         self.cli = runtime / "phosphor-cli.exe"
-        self.player = runtime / "phosphor_player.exe"
+        self.player = player_path(runtime)
         self.api = ((runtime.parent / "sdk") if INSTALLED and runtime.name == "cli" else runtime) / "devkit/phos.lua"
         pin = required_version(self.root)
         self.version = call([self.cli, "--version"], self.root).strip().removeprefix("PHOSPHOR CLI ")

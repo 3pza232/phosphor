@@ -64,7 +64,7 @@ class Sandbox:
         with zipfile.ZipFile(output) as apk:
             assert apk.testzip() is None
             for abi in ("arm64-v8a", "x86_64"):
-                lib = f"{abi}/libphosphor_android.so"
+                lib = f"{abi}/libphosphor-android.so"
                 assert apk.read("lib/" + lib) == (home / "sdk/android" / lib).read_bytes()
             assert not any(name.endswith(".jks") for name in apk.namelist())
         assert (self.data / "android/debug.jks").is_file()
@@ -106,7 +106,7 @@ class Sandbox:
             assert (self.cwd / "studio/.git/HEAD").exists() and (self.data / "projects.sqlite").exists()
             assert (self.cwd / "editor.png").stat().st_size > 1024
             assert not subprocess.check_output(["git", "status", "--porcelain"], cwd=self.cwd / "studio")
-            self.run(home / "cli/phosphor_player.exe", "--cart", project, "--offline", "--mute", "--frames", "3")
+            self.run(home / "cli/phosphor-player.exe", "--cart", project, "--offline", "--mute", "--frames", "3")
             print("Editor + Player OK", flush=True)
         command = [cli, "project", "--project", project]
         trace = json.loads(self.run(*command, "test"))

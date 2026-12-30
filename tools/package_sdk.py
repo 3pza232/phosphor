@@ -33,7 +33,7 @@ def contents(work):
             "tools/project_mcp.py",
             "tools/product_paths.py",
             "build/phosphor-cli.exe",
-            "build/phosphor_player.exe",
+            "build/phosphor-player.exe",
             *(f"tools/project/{name}" for name in PROJECT_FILES),
         )
     ]

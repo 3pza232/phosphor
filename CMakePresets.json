@@ -9,7 +9,7 @@
     {
       "name": "dev",
       "displayName": "日常开发与测试",
-      "description": "Release + phosphor_tests",
+      "description": "Release + phosphor-tests",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {

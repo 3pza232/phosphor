@@ -11,7 +11,7 @@ import zipfile
 
 from game_resources import embed, icons
 
-from product_paths import BIN as BUILD, ROOT, INSTALLED, CONTENT, WORK, OFL
+from product_paths import BIN as BUILD, ROOT, INSTALLED, CONTENT, WORK, OFL, player_path
 
 OUT = WORK / "exports"
 
@@ -79,7 +79,7 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
         source = CONTENT / "carts" / source
     source = source.resolve(strict=True)
     cli = runtime / "phosphor-cli.exe"
-    player = runtime / "phosphor_player.exe"
+    player = player_path(runtime)
     if not player.is_file() or not cli.is_file():
         raise RuntimeError("请先运行 cmake --preset dev 和 cmake --build --preset dev")
     info = json.loads(execute(cli, "--check-cart", source, "--json"))

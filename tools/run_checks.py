@@ -7,7 +7,7 @@
 默认只跑**无头**门禁（任何机器都能跑）；开窗门禁（`gl_smoke` / `window_smoke`）
 用 `--gui` 加进来（需要图形环境）。任一失败 → 非 0 退出码，可直接当 CI 门禁。
 
-`unit` 项要求构建目录里真有 `phosphor_tests`：构建没开 `PHOSPHOR_BUILD_TESTS` 就**判失败**，
+`unit` 项要求构建目录里真有 `phosphor-tests`：构建没开 `PHOSPHOR_BUILD_TESTS` 就**判失败**，
 不按"跳过即通过"处理——那会把真的测试红伪装成绿。
 
 用法（工作目录必须是含 phosphor-shell.exe 的构建目录）::
@@ -30,7 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 EXE_CANDIDATES = ("phosphor-shell.exe", "phosphor-shell")
-UNIT_CANDIDATES = ("phosphor_tests.exe", "phosphor_tests")
+UNIT_CANDIDATES = ("phosphor-tests.exe", "phosphor-tests")
 
 
 def find_binary(candidates: tuple[str, ...]) -> Path | None:
@@ -69,7 +69,7 @@ def run_unit() -> int:
     code = run_script("unit_smoke.py")  # 内含"目标存在则增量重建"的自愈
     if find_binary(UNIT_CANDIDATES) is None:
         # unit_smoke 把"未启用测试目标"当跳过；门禁不认跳过——跳过正是测试红被掩盖的地方
-        print("  FAIL 构建目录里没有 phosphor_tests：本构建未启用 PHOSPHOR_BUILD_TESTS")
+        print("  FAIL 构建目录里没有 phosphor-tests：本构建未启用 PHOSPHOR_BUILD_TESTS")
         print("        修法：cmake -DPHOSPHOR_BUILD_TESTS=ON . 后重建（或 cmake --preset dev）")
         return 1
     return code

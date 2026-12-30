@@ -368,7 +368,7 @@ def snapshot(use_git, project, temp):
 
 def stage_player(temp, runtime):
     for rel in (
-        "phosphor_player.exe",
+        "phosphor-player.exe",
         "theme/font/default/font.ttf",
         "theme/font/default/font-cn.otf",
     ):
@@ -386,7 +386,7 @@ def play(use_git, project, runtime):
         stage_player(temp, runtime)
         process = subprocess.Popen(
             [
-                temp / "phosphor_player.exe",
+                temp / "phosphor-player.exe",
                 "--cart",
                 cart.relative_to(temp),
                 "--offline",
@@ -410,7 +410,7 @@ def preview(use_git, project, runtime):
         cart, revision = snapshot(use_git, project, temp)
         stage_player(temp, runtime)
         cmd = [
-            temp / "phosphor_player.exe",
+            temp / "phosphor-player.exe",
             "--cart",
             cart.relative_to(temp),
             "--headless",

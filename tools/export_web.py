@@ -97,7 +97,7 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
         raise ValueError("只有 AppLovin 需要指定商店链接")
     if lang not in ("zh", "en") or len(title) > 128 or "\0" in title:
         raise ValueError("请检查标题和默认语言")
-    script = RUNTIME / "phosphor_web.js"
+    script = RUNTIME / "phosphor-web.js"
     wasm = script.with_suffix(".wasm")
     if not script.is_file() or not wasm.is_file():
         raise RuntimeError("未找到 Web 运行库，请先按 docs/engine/export-targets.md 构建")
@@ -124,7 +124,7 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
         if target != "web":
             # 在离线播放器中预先绘制封面。广告实例在用户点按前不加载卡带、不走时钟。
             shot = Path(scratch) / "poster.png"
-            execute(runtime / "phosphor_player.exe", "--cart", cart, "--headless", "--offline", "--mute",
+            execute(runtime / "phosphor-player.exe", "--cart", cart, "--headless", "--offline", "--mute",
                     "--lang", lang, "--frames", "30", "--cell", "8", "--screenshot", shot,
                     "--save-dir", Path(scratch) / "saves")
             poster = base64.b64encode(shot.read_bytes()).decode("ascii")

@@ -19,7 +19,7 @@ python tools/export_web.py --cart package/devkit/examples/bankshot
 
 用浏览器直接打开 `build/tests-out/exports/bankshot-web.html`。无需服务器，也可以将其作为独立页面部署。`--cart` 接受卡带目录、出厂卡带 ID 或 `.phos`。`--out` 指定卡带目录以外的 HTML，已有文件需要 `--force`。`--lang en` 选择英文，`--title` 覆盖网页标题。
 
-- **工作台**　在「导出游戏」中选择「Web 网页」及「普通网页 · 单 HTML」。工作台和命令行共用 `build/web/phosphor_web.js`、`.wasm` 与 `tools/web_player.html`。引擎变更后重新构建 Web 目标。
+- **工作台**　在「导出游戏」中选择「Web 网页」及「普通网页 · 单 HTML」。工作台和命令行共用 `build/web/phosphor-web.js`、`.wasm` 与 `tools/web_player.html`。引擎变更后重新构建 Web 目标。
 - **字体**　Web 和 Android 导出时，fontTools 按卡带中 Lua、地图、文本、JSON、CSV 的字符集裁剪中文字体。动态生成的字符可能缺失，可勾选完整中文字体或加 `--full-font`。没有 fontTools 时，Editor 会勾选并锁定完整字体选项，命令行自动回退时在标准错误中提示原因。待扫描文本超过 16 MiB 时也会保留完整字体。打包 Editor 前安装 fontTools 才会随工具带上裁剪功能。
 - **运行**　`src/web/entry.cpp` 通过 [Runtime](../../src/engine/runtime.hpp) 运行同一张 Lua 卡带。HTML 内嵌运行库、字体、许可和卡带，需要支持 WebAssembly、DecompressionStream 和 Canvas 2D 的浏览器。C++ 帧缓冲和浏览器像素视图可复用，Wasm 内存变化时重建视图。每秒 60 个逻辑步，一次最多补 4 步。按 80×45 网格映射指针，画面固定为 640×360。模拟方向键、A/B/X/Y、Enter 和 Shift，触屏可使用屏幕按钮。默认静音，点「静音」开启声音。失焦、后台和手动暂停时停止推进并释放按键。
 - **存档**　浏览器允许时，每两秒及切换页面时将已修改的存档写到本地存储，按卡带 ID 和槽位区分。同源同 ID 可能共用存档。禁用存储、空间不足或本地文件策略受限时，只保证会话内可用。关闭进程可能丢失最近的更新。

@@ -45,7 +45,7 @@ end
 
 
 def player(cart, plan, report):
-    args = ["./phosphor_player.exe", "--headless", "--offline", "--mute", "--seed", str(SEED),
+    args = ["./phosphor-player.exe", "--headless", "--offline", "--mute", "--seed", str(SEED),
             "--cart", cart, "--report", report, "--save-dir", report.parent / "player-saves"]
     for frames, key in plan:
         args.extend(["--step", str(frames) + (":" + key if key else "")])
@@ -173,7 +173,7 @@ end
             failed = host.send("cart.reload")
             assert not failed["ok"] and "audio session failure" in str(failed) and "main.lua:" in str(failed), failed
             process = subprocess.run(
-                ["./phosphor_player.exe", "--headless", "--mute", "--offline", "--cart", cart,
+                ["./phosphor-player.exe", "--headless", "--mute", "--offline", "--cart", cart,
                  "--save-dir", root / "sound-saves", "--frames", "1"],
                 capture_output=True, timeout=10)
             assert process.returncode == 1 and b"audio session failure" in process.stderr, process
@@ -236,7 +236,7 @@ function debug_state() return {loaded=true} end
         (cart / f"m{index}.lua").write_text(f'return require("m{index+1}")', encoding="utf8")
     (cart / "main.lua").write_text('require("m0")', encoding="utf8")
     process = subprocess.run(
-        ["./phosphor_player.exe", "--headless", "--mute", "--offline", "--cart", cart,
+        ["./phosphor-player.exe", "--headless", "--mute", "--offline", "--cart", cart,
          "--save-dir", root / "module-saves", "--frames", "1"],
         capture_output=True, timeout=10)
     assert process.returncode and b"require depth exceeds 32" in process.stderr, process.stderr[:300]

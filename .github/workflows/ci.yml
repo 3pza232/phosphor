@@ -47,7 +47,7 @@ jobs:
         shell: msys2 {0}
         run: cmake --preset ci
 
-      - name: 构建 phosphor 与 phosphor_tests
+      - name: 构建 phosphor 与 phosphor-tests
         shell: msys2 {0}
         run: cmake --build --preset ci
 
@@ -58,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           failed=0
-          for exe in phosphor_player phosphor-cli phosphor-shell phosphor-mcp editor-entry; do
+          for exe in phosphor-player phosphor-cli phosphor-shell phosphor-mcp editor-entry; do
             dlls=$(objdump -p "build/$exe.exe" | awk '/DLL Name:/ {print $3}')
             printf '%s.exe imports:\n%s\n' "$exe" "$dlls"
             if [[ -z "$dlls" ]]; then

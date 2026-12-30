@@ -24,7 +24,7 @@ def sample(root, name):
         archive.writestr("manifest.lua", 'return {id="stress",name="Stress",phos_api=16,entry="main.lua"}')
         archive.writestr("main.lua", f'local workload = "{name}"\n' + lua)
     subprocess.run([
-        BUILD / "phosphor_player.exe", "--headless", "--cart", cart, "--save-dir", root / "saves",
+        BUILD / "phosphor-player.exe", "--headless", "--cart", cart, "--save-dir", root / "saves",
         "--cell", "8", "--report", report, "--seed", "1", "--step", str(WARMUP),
         "--step", str(FRAMES), "--capture",
     ], cwd=root, check=True, timeout=90)
@@ -48,7 +48,7 @@ def main():
     args = parser.parse_args()
     baseline = json.loads(args.baseline.read_bytes()) if args.baseline else None
     OUT.mkdir(parents=True, exist_ok=True)
-    size = (BUILD / "phosphor_player.exe").stat().st_size
+    size = (BUILD / "phosphor-player.exe").stat().st_size
     previous = (baseline or {}).get("player_bytes")
     change = f" ({size - previous:+,})" if previous else ""
     print(f"Player {size:,} bytes{change}")

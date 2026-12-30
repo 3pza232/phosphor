@@ -15,7 +15,7 @@ import java.util.zip.ZipFile;
 
 // JNI state and the reusable bitmap are owned by one Activity on the UI thread.
 public final class GameActivity extends Activity {
-    static { System.loadLibrary("phosphor_android"); }
+    static { System.loadLibrary("phosphor-android"); }
     private static native long create(String path, boolean english);
     private static native void destroy(long session);
     private static native void suspend(long session, boolean paused, boolean mute);

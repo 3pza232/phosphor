@@ -56,9 +56,9 @@ int doctor(bool json) {
         checks.items.push_back(std::move(item));
     };
 #ifdef _WIN32
-    check("player", root / "phosphor_player.exe");
+    check("player", root / "phosphor-player.exe");
 #else
-    check("player", root / "phosphor_player");
+    check("player", root / "phosphor-player");
 #endif
     check("api", paths.sdk / "devkit/phos.lua");
     check("manifest", kit / "manifest.lua");
@@ -75,12 +75,12 @@ int doctor(bool json) {
         check("mcp", root / "phosphor-mcp.exe");
         check("editor", paths.home / "editor/phosphor-editor.exe");
         check("shell", paths.content / "phosphor-shell.exe");
-        check("web", paths.sdk / "web/phosphor_web.js");
-        check("wasm", paths.sdk / "web/phosphor_web.wasm");
+        check("web", paths.sdk / "web/phosphor-web.js");
+        check("wasm", paths.sdk / "web/phosphor-web.wasm");
         check("html", paths.sdk / "web/web_player.html");
         check("java", paths.sdk / "android/GameActivity.java");
-        check("arm64", paths.sdk / "android/arm64-v8a/libphosphor_android.so");
-        check("x64", paths.sdk / "android/x86_64/libphosphor_android.so");
+        check("arm64", paths.sdk / "android/arm64-v8a/libphosphor-android.so");
+        check("x64", paths.sdk / "android/x86_64/libphosphor-android.so");
         if (!ok && !json) std::puts("安装资源不完整，请在原目录重新运行 PHOSPHOR Setup 修复。");
     }
     report.members["checks"] = std::move(checks);

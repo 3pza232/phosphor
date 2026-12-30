@@ -45,7 +45,7 @@ def assemble(root, runtime):
     version = source_version()
     if built_version(BUILD / "phosphor-shell.exe") != version:
         raise PackageError("Shell 版本不匹配，请重新构建")
-    for exe in ("phosphor-shell", "phosphor-cli", "phosphor_player", "phosphor-mcp", "editor-entry"):
+    for exe in ("phosphor-shell", "phosphor-cli", "phosphor-player", "phosphor-mcp", "editor-entry"):
         if native_version(BUILD / (exe + ".exe")) != version:
             raise PackageError(f"{exe} 文件版本不匹配，请重新构建")
     items = []
@@ -86,7 +86,7 @@ def assemble(root, runtime):
         elif name.lower().endswith(".dll"):
             raise PackageError(f"静态构建不应依赖未知 DLL：{src}")
         add(src, name)
-    for exe in ("phosphor-cli.exe", "phosphor_player.exe", "phosphor-mcp.exe"):
+    for exe in ("phosphor-cli.exe", "phosphor-player.exe", "phosphor-mcp.exe"):
         add(BUILD / exe, "cli/" + exe)
     add(BUILD / "editor-entry.exe", "editor/phosphor-editor.exe")
     for rel in PROJECT_FILES:
@@ -99,7 +99,7 @@ def assemble(root, runtime):
     write("licenses/runtime.txt", notices())
     write("licenses/python.txt", "\n\n".join(python_notices()))
     for ext in ("js", "wasm"):
-        add(BUILD / f"web/phosphor_web.{ext}", f"sdk/web/phosphor_web.{ext}")
+        add(BUILD / f"web/phosphor-web.{ext}", f"sdk/web/phosphor-web.{ext}")
     add(REPO / "tools/web_player.html", "sdk/web/web_player.html")
     add(REPO / "src/android/GameActivity.java", "sdk/android/GameActivity.java")
     for abi in ("arm64-v8a", "x86_64"):
@@ -107,9 +107,9 @@ def assemble(root, runtime):
         strip = re.search(r"^CMAKE_STRIP:FILEPATH=(.+)$", (src / "CMakeCache.txt").read_text(), re.M)
         if not strip:
             raise PackageError(f"请重新构建 Android {abi}")
-        rel = f"sdk/android/{abi}/libphosphor_android.so"
+        rel = f"sdk/android/{abi}/libphosphor-android.so"
         (root / rel).parent.mkdir()
-        subprocess.run([strip[1], "--strip-unneeded", "-o", root / rel, src / "libphosphor_android.so"], check=True)
+        subprocess.run([strip[1], "--strip-unneeded", "-o", root / rel, src / "libphosphor-android.so"], check=True)
         items.append((root / rel, rel))
 
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()

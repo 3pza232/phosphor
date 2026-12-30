@@ -26,7 +26,7 @@ def package():
     isolated = work / "runtime"
     for rel in (
         "phosphor-cli.exe",
-        "phosphor_player.exe",
+        "phosphor-player.exe",
         "theme/font/default/font.ttf",
         "theme/font/default/font-cn.otf",
     ):

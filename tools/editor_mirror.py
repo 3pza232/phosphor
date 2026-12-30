@@ -14,7 +14,7 @@ class Properties(ct.Structure):
 
 class Mirror:
     def __init__(self, build, shell=None):
-        self.allowed = {(shell or build) / "phosphor-shell.exe", build / "phosphor_player.exe"}
+        self.allowed = {(shell or build) / "phosphor-shell.exe", build / "phosphor-player.exe"}
         self.thumb = self.source = None
         self.name = ""
         self.dwm = ct.WinDLL("dwmapi")
@@ -45,7 +45,7 @@ class Mirror:
                     buf, size = ct.create_unicode_buffer(32768), w.DWORD(32768)
                     if self.kernel.QueryFullProcessImageNameW(w.HANDLE(proc), 0, buf, ct.byref(size)):
                         path = Path(buf.value)
-                        if path in self.allowed and (not target or path.name == "phosphor_player.exe"):
+                        if path in self.allowed and (not target or path.name == "phosphor-player.exe"):
                             candidates.append((hwnd, path.name, pid.value))
                 finally:
                     self.kernel.CloseHandle(w.HANDLE(proc))

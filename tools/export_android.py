@@ -17,7 +17,7 @@ from export_web import chinese_font, FONTS
 
 ANDROID = (SDK if INSTALLED else BUILD) / "android"
 ABIS = ("arm64-v8a", "x86_64")
-LIB = "libphosphor_android.so"
+LIB = "libphosphor-android.so"
 ACTIVITY = "org.phosphor.player.GameActivity"
 
 
@@ -143,7 +143,7 @@ def export_android(source, output=None, force=False, *, title="", lang="zh", ico
         if output.exists() and not force:
             raise FileExistsError(f"{output} 已存在，如需替换请指定 --force")
         report = tmp / "state.json"
-        execute(runtime / "phosphor_player.exe", "--cart", cart, "--headless", "--mute", "--offline",
+        execute(runtime / "phosphor-player.exe", "--cart", cart, "--headless", "--mute", "--offline",
                 "--lang", lang, "--frames", "3", "--save-dir", tmp / "saves", "--report", report)
         title = title or json.loads(report.read_text(encoding="utf8"))["title"] or name
         app_id = "org.phosphor.cart_" + name.replace("-", "_")

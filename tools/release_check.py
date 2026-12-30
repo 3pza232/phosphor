@@ -43,7 +43,7 @@ def main() -> int:
 
     build = find_build(args.build)
     exe = build / "phosphor-shell.exe"
-    tests = build / "phosphor_tests.exe"
+    tests = build / "phosphor-tests.exe"
     failures: list[str] = []
     report: list[tuple[str, bool, str]] = []
 
@@ -58,7 +58,7 @@ def main() -> int:
             print(f"  {'ok  ' if ok else 'FAIL'} {name}  {detail}")
         return 1
 
-    for program in ("phosphor-cli", "phosphor_player", "phosphor-mcp", "editor-entry", "phosphor_engine_tests"):
+    for program in ("phosphor-cli", "phosphor-player", "phosphor-mcp", "editor-entry", "phosphor-engine-tests"):
         step(program, (build / (program + ".exe")).is_file())
     if (build / "phosphor-cli.exe").is_file():
         doctor = run([str(build / "phosphor-cli.exe"), "doctor"], cwd=build)

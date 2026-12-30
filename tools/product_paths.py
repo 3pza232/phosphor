@@ -23,6 +23,16 @@ def font_root(runtime):
     return CONTENT if INSTALLED and runtime == BIN else runtime
 
 
+def player_path(runtime):
+    """只为项目显式选用的旧 SDK 兼容旧名，避免本机构建误用残留程序。"""
+    current = runtime / "phosphor-player.exe"
+    if runtime != BIN and not current.exists():
+        legacy = runtime / "phosphor_player.exe"
+        if legacy.is_file():
+            return legacy
+    return current
+
+
 def native_version(exe):
     """只读 Windows 固定版本资源，不启动项目选定的程序。旧 SDK 可能没有该资源。"""
     import ctypes as ct

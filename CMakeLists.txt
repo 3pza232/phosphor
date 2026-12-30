@@ -87,17 +87,17 @@ if(NOT PROJECT_IS_TOP_LEVEL)
 endif()
 
 if(ANDROID)
-    add_library(phosphor_android SHARED src/android/entry.cpp)
-    target_link_libraries(phosphor_android PRIVATE phos_engine jnigraphics log android)
-    target_link_options(phosphor_android PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
+    add_library(phosphor-android SHARED src/android/entry.cpp)
+    target_link_libraries(phosphor-android PRIVATE phos_engine jnigraphics log android)
+    target_link_options(phosphor-android PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
     return()
 endif()
 
 # Web 只链接独立运行库。不编译桌面窗口、系统外壳和本地通信服务。
 if(EMSCRIPTEN)
-    add_executable(phosphor_web src/web/entry.cpp)
-    target_link_libraries(phosphor_web PRIVATE phos_engine)
-    target_link_options(phosphor_web PRIVATE
+    add_executable(phosphor-web src/web/entry.cpp)
+    target_link_libraries(phosphor-web PRIVATE phos_engine)
+    target_link_options(phosphor-web PRIVATE
         -Oz -fexceptions --no-entry -sMODULARIZE=1 -sEXPORT_NAME=PhosEngine
         -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4194304
         -sEXPORTED_RUNTIME_METHODS=FS,ccall,UTF8ToString,HEAPU8)
@@ -156,8 +156,8 @@ list(REMOVE_ITEM PHOS_SOURCES ${PHOS_DESKTOP_SOURCES} "${CMAKE_CURRENT_SOURCE_DI
 add_library(phos_desktop STATIC ${PHOS_DESKTOP_SOURCES})
 target_include_directories(phos_desktop PRIVATE ${EXTERN}/stb)
 target_link_libraries(phos_desktop PUBLIC phos_engine PRIVATE glad glfw opengl32 gdi32 user32 shell32 imm32)
-add_executable(phosphor_player WIN32 src/player/main.cpp)
-target_link_libraries(phosphor_player PRIVATE phos_desktop)
+add_executable(phosphor-player WIN32 src/player/main.cpp)
+target_link_libraries(phosphor-player PRIVATE phos_desktop)
 
 add_executable(phosphor-shell WIN32 ${PHOS_SOURCES})
 target_include_directories(phosphor-shell PRIVATE
@@ -188,10 +188,10 @@ if(WIN32)
     endif()
     string(REPLACE "." "," PHOS_VERSION_COMMA "${PHOS_VERSION}")
     set(PHOS_VERSION_COMMA "${PHOS_VERSION_COMMA},0")  # VERSIONINFO 的 FILEVERSION 要四段
-    set(PHOS_PROGRAM "phosphor_player")
+    set(PHOS_PROGRAM "phosphor-player")
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tools/phos_icon.rc.in"
                    "${CMAKE_BINARY_DIR}/phos_icon.rc" @ONLY)
-    target_sources(phosphor_player PRIVATE "${CMAKE_BINARY_DIR}/phos_icon.rc")
+    target_sources(phosphor-player PRIVATE "${CMAKE_BINARY_DIR}/phos_icon.rc")
     set(PHOS_PROGRAM "phosphor-shell")
     set(PHOS_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/package/theme/icon/phosphor-shell.ico")
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tools/phos_icon.rc.in"
@@ -219,7 +219,7 @@ if(WIN32)
 
     # 仅移除交付程序中的静态符号表。开发库、测试和带调试信息的配置保留符号。
     if(MINGW AND NOT PHOSPHOR_SANITY)
-        foreach(entry IN ITEMS phosphor_player phosphor-shell phosphor-cli phosphor-mcp editor-entry)
+        foreach(entry IN ITEMS phosphor-player phosphor-shell phosphor-cli phosphor-mcp editor-entry)
             target_link_options(${entry} PRIVATE "$<$<CONFIG:Release>:-s>")
         endforeach()
     endif()
@@ -233,7 +233,7 @@ endif()
 #   cmake -DPHOSPHOR_BUILD_TESTS=ON ..
 option(PHOSPHOR_BUILD_TESTS "构建纯逻辑单元测试（手动配置默认关，预设开启）" OFF)
 if(PHOSPHOR_BUILD_TESTS)
-    add_executable(phosphor_tests
+    add_executable(phosphor-tests
         tests/main.cpp
         tests/test_core.cpp
         tests/test_graphics.cpp
@@ -244,21 +244,21 @@ if(PHOSPHOR_BUILD_TESTS)
         src/pack/builtin.cpp
         src/cart/save_store.cpp
         src/cart/cart_files.cpp)
-    target_include_directories(phosphor_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_include_directories(phosphor-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     # 符号表：崩溃时 gdb 能指到行；不改变优化级别（测的是 Release 代码）
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(phosphor_tests PRIVATE -g)
+        target_compile_options(phosphor-tests PRIVATE -g)
     endif()
-    target_link_libraries(phosphor_tests PRIVATE phos_shell miniz)  # .phos 容器读取（cart_files）
-    add_executable(phosphor_engine_tests tests/engine_smoke.cpp tests/session_soak.cpp)
-    target_link_libraries(phosphor_engine_tests PRIVATE phos::engine)
+    target_link_libraries(phosphor-tests PRIVATE phos_shell miniz)  # .phos 容器读取（cart_files）
+    add_executable(phosphor-engine-tests tests/engine_smoke.cpp tests/session_soak.cpp)
+    target_link_libraries(phosphor-engine-tests PRIVATE phos::engine)
     if(WIN32)
-        target_link_libraries(phosphor_engine_tests PRIVATE psapi)
+        target_link_libraries(phosphor-engine-tests PRIVATE psapi)
     endif()
     enable_testing()
-    add_test(NAME phosphor_engine COMMAND phosphor_engine_tests)
-    add_test(NAME phosphor_sessions COMMAND phosphor_engine_tests --soak "${CMAKE_CURRENT_SOURCE_DIR}/tests/soak" 12)
-    add_test(NAME phosphor_unit COMMAND phosphor_tests)
+    add_test(NAME phosphor-engine COMMAND phosphor-engine-tests)
+    add_test(NAME phosphor-sessions COMMAND phosphor-engine-tests --soak "${CMAKE_CURRENT_SOURCE_DIR}/tests/soak" 12)
+    add_test(NAME phosphor-unit COMMAND phosphor-tests)
 endif()
 
 # --- 程序包组装：exe + package/ 骨架 ---
@@ -274,4 +274,4 @@ add_custom_target(assemble_package ALL
     COMMENT "同步 PHOSPHOR 运行包（真实文件，可直接发包）")
 # Agent 和 Editor 共享开发命令及播放器，开发单卡时无需构建游戏机外壳。
 add_custom_target(phosphor-sdk)
-add_dependencies(phosphor-sdk assemble_package phosphor-cli phosphor_player)
+add_dependencies(phosphor-sdk assemble_package phosphor-cli phosphor-player)

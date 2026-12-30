@@ -9,7 +9,7 @@ import shutil
 import sys
 import tempfile
 
-from product_paths import BIN, DATA, ROOT, SDK, TEMPLATE, native_version
+from product_paths import BIN, DATA, ROOT, SDK, TEMPLATE, native_version, player_path
 from project_sdk import project_root, required_version
 
 
@@ -41,7 +41,7 @@ def resolve_sdk(project):
             raise ValueError(f"{source} 缺少 {entry}，请运行 Setup 修复")
     else:
         binary = path / "build"
-    for file in (binary / "phosphor-cli.exe", binary / "phosphor_player.exe",
+    for file in (binary / "phosphor-cli.exe", player_path(binary),
                  (path if binary.name == "cli" else binary) / "devkit/phos.lua"):
         if not file.is_file():
             raise ValueError(f"{source} 缺少 {file}，检查环境变量或运行 project repair")
@@ -55,8 +55,8 @@ def versions(project):
     pin = required_version(project)
     binary = resolve_sdk(project)
     cli = native_version(binary / "phosphor-cli.exe")
-    player = native_version(binary / "phosphor_player.exe")
-    preview = native_version(BIN / "phosphor_player.exe") if binary != BIN else player
+    player = native_version(player_path(binary))
+    preview = native_version(BIN / "phosphor-player.exe") if binary != BIN else player
     sdk = read(binary.parent) if binary.name == "cli" else cli
     label = (f"要求 {pin or '不限'}    SDK {sdk or '未知'}    CLI {cli or '未知'}"
              f"    Player {player or '未知'}    预览 {preview or '未知'}")

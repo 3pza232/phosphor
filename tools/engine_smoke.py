@@ -243,6 +243,6 @@ if __name__ == "__main__":
         if gl:
             window_test(Path(temp))
         else:
-            subprocess.run(["./phosphor_engine_tests.exe"], check=True)
+            subprocess.run(["./phosphor-engine-tests.exe"], check=True)
         exercise(Path(temp), gl)
     print("engine API 15 OK")

@@ -13,7 +13,7 @@ from PIL import Image, ImageChops
 from export_game import BUILD, export_game
 
 OUT = BUILD / "tests-out/player"
-PLAYER = BUILD / "phosphor_player.exe"
+PLAYER = BUILD / "phosphor-player.exe"
 
 
 def play(exe, cwd, label, *args, gl=False):

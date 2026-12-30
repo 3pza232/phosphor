@@ -176,6 +176,17 @@ def test(mcp):
     base.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(dir=base, prefix="独立 项目-") as parent:
         check_doctor(Path(parent))
+        from installed_tools import resolve_sdk
+        from product_paths import player_path
+
+        legacy = Path(parent) / "legacy" / "build"
+        (legacy / "devkit").mkdir(parents=True)
+        for file in ("phosphor-cli.exe", "phosphor_player.exe", "devkit/phos.lua"):
+            (legacy / file).touch()
+        with patch("installed_tools.selected", return_value=(legacy.parent, "PHOSPHOR_SDK")):
+            assert player_path(resolve_sdk(Path(parent))) == legacy / "phosphor_player.exe"
+            (legacy / "phosphor-player.exe").touch()
+            assert player_path(resolve_sdk(Path(parent))) == legacy / "phosphor-player.exe"
         foreign = Path(parent) / "unrelated"
         with patch(
             "project_sdk.os.environ",

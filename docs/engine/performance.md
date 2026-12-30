@@ -26,7 +26,7 @@ python ../tools/perf_budget.py --samples 180 --every 1 --baseline tests-out/perf
 ## 桌面窗口
 
 ```powershell
-./phosphor_player.exe --cart devkit/examples/orbit --profile --frames 211 --cell 12 --offline --mute --save-dir tests-out/perf/saves --report tests-out/perf/window.json
+./phosphor-player.exe --cart devkit/examples/orbit --profile --frames 211 --cell 12 --offline --mute --save-dir tests-out/perf/saves --report tests-out/perf/window.json
 ```
 
 仅显式指定 `--profile` 时采样，需要窗口和 `--report`，帧数 32..100000。前 30 帧预热，最后一帧留给截图，示例得到 180 个样本。每次呈现推进一个逻辑步。
@@ -53,16 +53,16 @@ python tools/engine_stress.py --repeat 5 --baseline build/tests-out/engine-stres
 
 默认回归重复三轮，逐轮核对末帧状态和 PNG 摘要。指定基线后还会核对历史结果，时间差只作提示。不同机器、编译器、字体或脚本版本应分别建立基线。场景参数、画面或状态发生预期变化时先人工审查，不要自动覆盖。
 
-报告的 `player_bytes` 是本次构建的 `phosphor_player.exe` 文件大小，不含字体、游戏内容和外部动态库。带此字段的基线会额外显示体积变化。可用 `--max-player-bytes` 指定同一工具链、构建配置和符号处理方式下的字节预算，超出即失败。不要将开发构建的上限套用到发行版或其他平台。
+报告的 `player_bytes` 是本次构建的 `phosphor-player.exe` 文件大小，不含字体、游戏内容和外部动态库。带此字段的基线会额外显示体积变化。可用 `--max-player-bytes` 指定同一工具链、构建配置和符号处理方式下的字节预算，超出即失败。不要将开发构建的上限套用到发行版或其他平台。
 
 MinGW 的 Release 构建默认移除 Player、Shell、CLI 和两个启动器的静态符号表。库和测试保留符号。需要按源码行调试时使用 RelWithDebInfo。比较不同版本的程序体积时记录构建配置，移除符号表带来的磁盘节省不能直接折算成运行内存或帧率收益。
 
 ## 会话回收
 
-在 Windows 的 `build/` 下执行以下命令。CTest 的 `phosphor_sessions` 只跑 12 轮，长测按需执行。
+在 Windows 的 `build/` 下执行以下命令。CTest 的 `phosphor-sessions` 只跑 12 轮，长测按需执行。
 
 ```powershell
-./phosphor_engine_tests.exe --soak ../tests/soak 10000
+./phosphor-engine-tests.exe --soak ../tests/soak 10000
 python ../tools/v16_smoke.py
 ```
 

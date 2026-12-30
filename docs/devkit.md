@@ -167,9 +167,10 @@ local walls = phos.collision.grid(rows, "#")
 ### Windows x64
 
 从源码仓库构建后，在仓库根目录运行。导出需安装 Python 与 Pillow。
+从 2.1 起，直接调用 Player 的脚本需将 `phosphor_player.exe` 改为 `phosphor-player.exe`。通过 `dev/phos.py` 启动的项目无需改命令。
 
 ```powershell
-./build/phosphor_player.exe --cart package/carts/bumble
+./build/phosphor-player.exe --cart package/carts/bumble
 python tools/export_game.py --cart bumble
 python tools/export_game.py --cart package/devkit/examples/orbit --single --title "星轨" --cell 16 --lang zh --fullscreen
 ```
@@ -197,7 +198,7 @@ Esc 暂停或恢复，卡带主动接管 Esc 时由卡带处理。F2 切换静�
 自动测试可以从仓库根执行以下命令。显式传入的路径都按调用者的工作目录解析。
 
 ```powershell
-./build/phosphor_player.exe --cart package/devkit/examples/orbit --headless --frames 60 --save-dir build/tests-out/orbit/saves --screenshot build/tests-out/orbit/frame.png --report build/tests-out/orbit/state.json
+./build/phosphor-player.exe --cart package/devkit/examples/orbit --headless --frames 60 --save-dir build/tests-out/orbit/saves --screenshot build/tests-out/orbit/frame.png --report build/tests-out/orbit/state.json
 ```
 
 `--headless` 关闭窗口、音频及网络，需要 `--frames` 指定正整数步数。删除 `--headless` 可以读回真实窗口画面。
