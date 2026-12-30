@@ -47,7 +47,7 @@ class Checks:
 def main() -> int:
     checks = Checks()
     with Host(cart="devkit/examples/scene", extra=("--seed", "1")) as host:
-        host.step(8)
+        host.step(24)  # 越过 Shell 插卡闪烁，首次读屏与控制通道接入时机无关。
         before = host.state().get("debug") or {}
         checks.check(before.get("depth") == 0, "初始栈为空")
         checks.check(int(before.get("ticks", 0)) > 0, "世界在推进（ticks 增长）")

@@ -119,6 +119,12 @@ def run() -> int:
         report.check(reply.get("ok") is False and "line too long" in str(reply.get("error", "")),
                      "oversized command line is rejected")
         report.check(huge._proc.poll() is None, "oversized line does not kill the host")
+        # 对端拒绝请求后会断开旧连接。重新握手并正常 quit，不能让 close 等满超时后强杀。
+        huge._reader.close()
+        huge._sock.close()
+        huge._connect()
+        report.check(huge.state().get("cart", {}).get("id") == "snake", "reconnected to the same cart")
+    report.check(huge.exited_cleanly, "reconnected host exits without a kill")
 
     return report.finish()
 

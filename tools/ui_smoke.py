@@ -85,7 +85,7 @@ function debug_state() return { focus = st.focus, last = st.last } end
         encoding="utf-8")
     print("  -- parser 契约（临时 probe 卡带）--")
     with Host(cart=str(cart.resolve()), extra=("--seed", "1")) as host:
-        host.step(5)
+        host.step(24)  # 越过 Shell 插卡闪烁，首次读屏与控制通道接入时机无关。
         snapshot = host.send("ui.list").get("ui") or {}
         checks.check(snapshot.get("screen") == "probe", "根 screen 命名空间")
         checks.check(snapshot.get("focus") == "probe",
@@ -113,7 +113,7 @@ function debug_state() return { focus = st.focus, last = st.last } end
 def main() -> int:
     checks = Checks()
     with Host(cart="devkit/examples/ui", extra=("--seed", "1")) as host:
-        host.step(12)
+        host.step(24)  # 越过 Shell 插卡闪烁，首次读屏与控制通道接入时机无关。
         text = host.screen_text()
         debug = host.state().get("debug") or {}
 

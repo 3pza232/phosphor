@@ -47,7 +47,7 @@ def has(rows: list[str], mark: str) -> bool:
 def check_demo_cart(report: Any) -> None:
     with Host(cart=DEMO_CART, headless=True, timeout=20.0,
               extra=["--save-dir", "tests-out/layers"]) as host:
-        host.step(10)
+        host.step(24)  # 越过 Shell 插卡闪烁，首次读屏与控制通道接入时机无关。
         state = host.state()
         layers = state.get("layers") or []
         report.check([layer["name"] for layer in layers] == ["hud", "overlay"],

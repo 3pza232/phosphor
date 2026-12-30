@@ -91,7 +91,7 @@ jobs:
         working-directory: build
         run: |
           mkdir -p tests-out/logs
-          python ../tools/run_checks.py --json tests-out/logs/checks.json
+          python ../tools/run_checks.py --verbose --json tests-out/logs/checks.json
 
       - name: 门禁摘要
         if: always() && steps.checks.outcome != 'skipped'

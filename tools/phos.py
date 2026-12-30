@@ -78,7 +78,10 @@ class Host:
         self.timeout = timeout
         if log_path is None:
             os.makedirs("tests-out/logs", exist_ok=True)
-            log_path = "tests-out/logs/host_stderr.log"
+            # 并行检查不应互相截断标准错误。直接使用 Host 时保留原路径。
+            gate = os.getenv("PHOS_TEST_GATE", "")
+            suffix = "_" + gate if gate.isidentifier() else ""
+            log_path = f"tests-out/logs/host_stderr{suffix}.log"
         self.log_path = log_path
         self.headless = headless
         self.port = free_port()
@@ -121,17 +124,21 @@ class Host:
     def _connect(self) -> None:
         """连上控制通道并吃掉握手事件（主动重试，不靠固定 sleep）。"""
         deadline = time.monotonic() + self.timeout
+        # Windows 在本地端口尚未监听时也可能等满单次连接超时。先短探测，
+        # 忙机上逐步放宽，握手和命令回包仍使用调用方指定的完整超时。
+        attempt = 0.04
         while True:
             if self._proc.poll() is not None:
                 # 后续用例可能复用同一个日志路径，在此保留失败现场。
                 detail = self.stderr_text().strip()[-1500:]
                 raise HostError(f"宿主启动即退出（码 {self._proc.returncode}）\n{detail}".rstrip())
             try:
-                sock = socket.create_connection(("127.0.0.1", self.port), timeout=0.5)
+                sock = socket.create_connection(("127.0.0.1", self.port), timeout=attempt)
                 break
             except OSError:
                 if time.monotonic() > deadline:
                     raise HostError("等待控制通道超时") from None
+                attempt = min(0.5, attempt * 2)
                 time.sleep(0.05)
         sock.settimeout(self.timeout)
         self._sock = sock

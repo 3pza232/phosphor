@@ -2,6 +2,24 @@
 
 正式交付包含 `dist/PHOSPHOR-Setup-<版本>-x64.exe` 和同名 `.sha256`。便携 SDK ZIP 保留在 `build/tests-out/sdk/`。项目导出的游戏 ZIP、广告包和单卡不放在仓库 `dist/`。
 
+## 开发验证
+
+先在仓库根运行 `cmake --preset dev` 和 `cmake --build --preset dev`，再进入 `build/`。以下命令使用维护环境的 Python。
+
+| 目的 | PowerShell 命令 |
+|---|---|
+| 日常反馈，覆盖接口、单测、控制通道、双宿主、场景、图形和压力测试 | `venv/Scripts/python.exe ../tools/run_checks.py --quick` |
+| 只重跑受影响的检查，例如场景、图层和 UI | `venv/Scripts/python.exe ../tools/run_checks.py --only scene layer ui` |
+| 完整无头检查，含出厂卡带、主题、网络和工具 | `venv/Scripts/python.exe ../tools/run_checks.py` |
+| 后台验证 Editor 与地图导出 | `venv/Scripts/python.exe ../tools/run_checks.py --background --only editor editor_map` |
+| 全部无头与窗口检查，保存结果及各项日志 | `venv/Scripts/python.exe ../tools/run_checks.py --background --json tests-out/local/gates.json` |
+
+加 `--list` 查看本次选中的检查。默认同时运行至多 4 项无头检查，窗口检查随后逐项运行。用 `--jobs 1` 串行复查。不要在同一构建目录同时启动多轮，部分专项会复用自己的测试文件。性能对照单独跑。快速检查和选测均只报告所选范围。
+
+默认写入 `tests-out/logs/checks/<项目名>.log`。指定 JSON 时日志放在报告旁边，例如 `tests-out/local/gates.logs/`。失败时打印末尾和重跑参数，任一项失败均返回非零。需要完整终端输出时加 `--verbose`。
+
+`--background` 需要 Windows、pywin32 和可用的图形环境。窗口在临时桌面上真实创建，测试结束或超时后回收，不切换当前桌面。环境不支持时会报错，不自动回退到可见窗口。测试用户桌面上的焦点、DWM 旁观、多屏或显示缩放时，另用 `--gui` 和人工验收。发布前保留下方的可见窗口验收。
+
 ## 准备
 
 在仓库根创建[维护环境](installation.md)，使用 Inno Setup 7 x64。可将 [Inno Setup](https://jrsoftware.org/isdl.php) 以便携模式安装到 `build/inno`，或将 `ISCC` 设为编译器绝对路径。参考 [Web 和 Android 工具链](export-targets.md) 配置 `build/web` 和 `build/android/<ABI>`。在可使用 Emscripten、NDK、Android SDK、JDK 17 和桌面工具链的终端执行。

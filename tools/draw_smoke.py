@@ -57,7 +57,7 @@ def run() -> int:
 
     with Host(cart=DEMO_CART, headless=True, timeout=30.0,
               extra=["--save-dir", "tests-out/draw"]) as host:
-        host.step(10)
+        host.step(24)  # 越过 Shell 插卡闪烁，首次读屏与控制通道接入时机无关。
         state = host.state()
         debug = state.get("debug") or {}
         scenes = debug.get("scenes") or []

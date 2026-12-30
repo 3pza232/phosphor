@@ -31,6 +31,6 @@ python dev/phos.py test
 
 ## 验证与发布
 
-在 `build/` 下运行 `python ../tools/run_checks.py --gui`，加 `--list` 查看检查项目。Web 和 Android 另有[专项验收](docs/engine/export-targets.md)。测试产物放在 `build/tests-out/`。
+在 `build/` 下用 `python ../tools/run_checks.py --quick` 做日常快速检查，去掉 `--quick` 跑全部无头检查。Windows 维护环境下用 `--background` 加测 Editor 和 GL 窗口，窗口只出现在临时测试桌面。需要亲自看窗口时用 `--gui`。参见[选测和日志](docs/engine/release.md#开发验证)及 [Web 和 Android 专项验收](docs/engine/export-targets.md)。
 
 [性能测量](docs/engine/performance.md) · [引擎文档](docs/engine/README.md) · [发行流程](docs/engine/release.md) · [更新记录](CHANGELOG.md) · [许可证](LICENSE)
