@@ -1,5 +1,6 @@
 """PHOSPHOR 桌面组件。所有装饰只在窗口尺寸、焦点或数据改变时重绘。"""
 
+import re
 import tkinter as tk
 from tkinter import ttk
 
@@ -358,6 +359,117 @@ class ProjectTree(ttk.Treeview):
                 self.delete(key)
                 key = key.rpartition("/")[0]
         self.visible = files
+
+
+class SourceView(tk.Frame):
+    """只读源码与跟随差异。导航只定位已保存的文本，不重新读取项目。"""
+
+    tokens = re.compile(
+        r"(?P<comment>--[^\n]*)|(?P<literal>\"[^\"\n]*\"|'[^'\n]*')|"
+        r"(?P<key>\b(?:and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)\b)|"
+        r"(?P<api>\bphos(?:\.\w+)*)"
+    )
+
+    def __init__(self, parent, pin):
+        super().__init__(parent, bg=PANEL)
+        self.pin = pin
+        self.hunks = []
+        self.index = 0
+        bar = self.bar = tk.Frame(self, bg=BG)
+        self.count = label(bar, bg=BG, fg=INK, bold=True)
+        self.count.pack(side="left", padx=(15, 14))
+        self.added = label(bar, bg=BG, fg=MINT, face=MONO)
+        self.removed = label(bar, bg=BG, fg="#ffaca9", face=MONO)
+        self.added.pack(side="left")
+        self.removed.pack(side="left", padx=12)
+        self.next_btn = Action(bar, "下一处", lambda: self.jump(1), 96, "\ue70d", height=30)
+        self.prev_btn = Action(bar, "上一处", lambda: self.jump(-1), 96, "\ue70e", height=30)
+        self.next_btn.pack(side="right", padx=(0, 10), pady=6)
+        self.prev_btn.pack(side="right", padx=6)
+
+        self.content = tk.Frame(self, bg=PANEL)
+        self.content.pack(fill="both", expand=True)
+        self.body = body = tk.Text(
+            self.content, bg=PANEL, fg=INK, font=("Consolas", -15), relief="flat", padx=15, pady=12,
+            height=6, width=30, state="disabled", wrap="none", spacing1=3,
+        )
+        for axis, key, view in (("horizontal", "x", body.xview), ("vertical", "y", body.yview)):
+            scroll = ttk.Scrollbar(self.content, orient=axis, command=view)
+            scroll.pack(side="bottom" if key == "x" else "right", fill=key)
+            scroll.bind("<ButtonPress-1>", pin, add="+")
+            body.configure(**{key + "scrollcommand": scroll.set})
+        body.pack(fill="both", expand=True)
+        for gesture in ("<ButtonPress-1>", "<KeyPress>", "<MouseWheel>"):
+            body.bind(gesture, pin, add="+")
+        body.bind("<F7>", lambda _: self.jump(1))
+        body.bind("<Shift-F7>", lambda _: self.jump(-1))
+        for tag, color in (("comment", "#8095ab"), ("literal", "#f8c788"), ("key", "#b098f6"), ("api", MINT)):
+            body.tag_configure(tag, foreground=color)
+        for tag, fg, bg in (("+", "#99e5c3", "#183732"), ("-", "#ffaca9", "#40272f"),
+                            ("@", "#98c9ff", "#213347")):
+            body.tag_configure(tag, foreground=fg, background=bg)
+        body.tag_configure("current", foreground="#e1efff", background="#30537a")
+        body.tag_raise("sel")
+
+    def jump(self, offset):
+        if self.hunks:
+            self.pin()
+            self.index = (self.index + offset) % len(self.hunks)
+            self.body.xview_moveto(0)
+            self.body.yview(self.hunks[self.index])
+            self.highlight()
+        return "break"
+
+    def highlight(self):
+        start = self.hunks[self.index]
+        self.body.tag_remove("current", "1.0", "end")
+        self.body.tag_add("current", start, f"{start} lineend+1c")
+        # 按统一差异头里的行号定位，跳过区段开头未改动的上下文。
+        lines = self.body.get(start, f"{start} +5lines").split("\n")
+        match = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", lines[0])
+        location = ""
+        if match:
+            for offset, text in enumerate(lines[1:]):
+                if text.startswith(("+", "-")):
+                    side, line = ("原", match[1]) if text.startswith("-") else ("新", match[2])
+                    location = f"    ·    {side}版第 {int(line) + offset} 行"
+                    break
+        suffix = "    ·    已截断" if self.truncated else ""
+        self.count.configure(text=f"变更区段    {self.index + 1} / {len(self.hunks)}{location}{suffix}")
+
+    def show(self, content, *, diff=False):
+        self.bar.pack_forget()
+        self.hunks.clear()
+        self.index = 0
+        body = self.body
+        body.configure(state="normal")
+        body.delete("1.0", "end")
+        body.insert("1.0", content)
+        body.configure(state="disabled")
+        body.xview_moveto(0)
+        body.yview_moveto(0)
+        lua = ".lua " in content.partition("\n")[0].lower()
+        if not diff and not lua:
+            return
+        # 按标签批量发送范围，避免每个词都跨一次 Python/Tk 边界。
+        spans = {}
+        for n, line in enumerate(content[:65536].split("\n")[2:], 3):
+            if diff and line.startswith(("+", "-", "@@")):
+                tag = line[0]
+                spans.setdefault(tag, []).extend((f"{n}.0", f"{n}.end+1c"))
+                if tag == "@":
+                    self.hunks.append(f"{n}.0")
+            elif lua:
+                for m in self.tokens.finditer(line):
+                    spans.setdefault(m.lastgroup, []).extend((f"{n}.{m.start()}", f"{n}.{m.end()}"))
+        for tag, ranges in spans.items():
+            body.tag_add(tag, *ranges)
+        if self.hunks:
+            self.truncated = content.endswith("\n… 差异已截断")
+            self.added.configure(text=f"+{len(spans.get('+', ())) // 2}")
+            self.removed.configure(text=f"−{len(spans.get('-', ())) // 2}")
+            self.highlight()
+            self.bar.pack(before=self.content, fill="x")
 
 
 class Tabs(ttk.Notebook):

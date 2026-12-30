@@ -5,7 +5,6 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import json
 import math
-import re
 import os
 from pathlib import Path
 import tempfile
@@ -38,6 +37,7 @@ from editor_ui import (
     UI,
     Action,
     AssetView,
+    SourceView,
     Rows,
     ProjectTree,
     Tabs,
@@ -214,10 +214,10 @@ class Editor:
         self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9\ue8b7\ue91b\ue707\ue9f9", self.pin_view)
         self.tabs.pack(fill="both", expand=True)
         stage = tk.Frame(self.tabs, bg=EDGE, padx=1, pady=1)
-        code = tk.Frame(self.tabs, bg=PANEL)
+        self.source_view = SourceView(self.tabs, self.pin_view)
         perf = ttk.Frame(self.tabs)
         self.tabs.add(stage, text="游戏预览")
-        self.tabs.add(code, text="文件内容")
+        self.tabs.add(self.source_view, text="文件内容")
         self.tabs.add(perf, text="性能报告", tool=True)
         self.assets = AssetView(self.tabs)
         self.tabs.add(self.assets, text="资源占用", tool=True)
@@ -255,29 +255,7 @@ class Editor:
         self.screen.bind("<Map>", lambda e: self.draw())
         self.screen.bind("<Double-Button-1>", lambda e: self.expand())
         self.screen.tag_bind("preview", "<Button-1>", lambda _: self.capture())
-        self.code = tk.Text(
-            code,
-            bg=PANEL,
-            fg=INK,
-            font=("Consolas", -15),
-            relief="flat",
-            padx=15,
-            pady=12,
-            height=6,
-            width=30,
-            state="disabled",
-            wrap="none",
-            spacing1=3,
-        )
-        for axis, key, view in (("horizontal", "x", self.code.xview), ("vertical", "y", self.code.yview)):
-            scroll = ttk.Scrollbar(code, orient=axis, command=view)
-            scroll.pack(
-                side="bottom" if axis == "horizontal" else "right",
-                fill="x" if axis == "horizontal" else "y",
-            )
-            self.code.configure(**{key + "scrollcommand": scroll.set})
-        self.code.pack(fill="both", expand=True)
-        for widget in (self.code, self.trace.rows, self.trace.layer, self.trace.text, self.activity):
+        for widget in (self.trace.rows, self.trace.layer, self.trace.text, self.activity):
             for gesture in ("<ButtonPress-1>", "<KeyPress>", "<MouseWheel>"):
                 widget.bind(gesture, self.pin_view, add="+")
         self.perf_ui(perf)
@@ -535,7 +513,7 @@ class Editor:
         self.activity.reset()
         self.image = self.photo = None
         self.screen.delete("all")
-        self.text("")
+        self.source_view.show("")
         self.detail.pack_forget()
         self.back.pack_forget()
         self.follow_btn.pack_forget()
@@ -564,7 +542,7 @@ class Editor:
         self.tree.reset()
         self.update_detail()
         self.show(None, "按需运行，使用独立的存档与副本")
-        self.text("选择文件查看内容")
+        self.source_view.show("选择文件查看内容")
         self.status.set(str(project))
         self.schedule(1)
 
@@ -883,7 +861,7 @@ class Editor:
                 f"{project.name}    /    {report['errors']} 错误   ·   {report['warnings']} 警告"
             )
             if report["issues"]:
-                self.text(
+                self.source_view.show(
                     "检查结果\n\n"
                     + "\n".join(f"{r['where']}  {r['line']}   {r['message']}" for r in report["issues"])
                 )
@@ -1003,15 +981,7 @@ class Editor:
         self.trace.stop_replay()
         self.detach_player()
         if isinstance(event, ScriptChange):
-            self.text(event.text)
-            for tag, fg, bg in (("+", "#99e5c3", "#183732"), ("-", "#ffaca9", "#40272f"),
-                                ("@", "#98c9ff", "#213347")):
-                self.code.tag_configure(tag, foreground=fg, background=bg)
-                self.code.tag_raise(tag)
-            for n, line in enumerate(event.text.splitlines()[2:], 3):
-                if line.startswith(("+", "-", "@@")):
-                    self.code.tag_add(line[0], f"{n}.0", f"{n}.end+1c")
-            self.code.yview_moveto(0)
+            self.source_view.show(event.text, diff=True)
             self.tabs.select(1)
             if self.tree.exists(event.path.as_posix()):
                 self.tree.see(event.path.as_posix())
@@ -1052,28 +1022,6 @@ class Editor:
 
         self.launch(lambda project: preview(use_git, project, self.runtime), ready)
 
-    def text(self, content):
-        self.code.configure(state="normal")
-        self.code.delete("1.0", "end")
-        self.code.insert("1.0", content)
-        if ".lua " in content.partition("\n")[0]:
-            for tag, color in (
-                ("comment", "#8095ab"),
-                ("literal", "#f8c788"),
-                ("key", "#b098f6"),
-                ("api", MINT),
-            ):
-                self.code.tag_configure(tag, foreground=color)
-            tokens = (
-                r"(?P<comment>--[^\n]*)|(?P<literal>\"[^\"\n]*\"|'[^'\n]*')|"
-                r"(?P<key>\b(?:and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)\b)|"
-                r"(?P<api>\bphos(?:\.\w+)*)"
-            )
-            for n, line in enumerate(content[:65536].splitlines()[2:], 3):
-                for m in re.finditer(tokens, line):
-                    self.code.tag_add(m.lastgroup, f"{n}.{m.start()}", f"{n}.{m.end()}")
-        self.code.configure(state="disabled")
-
     def inspect(self, event):
         selection = self.tree.selection()
         if not selection or not self.project:
@@ -1093,7 +1041,7 @@ class Editor:
                 self.tabs.select(self.editor)
             else:
                 data = shared_read(path, 512 * 1024)
-                self.text(
+                self.source_view.show(
                     f"{name.as_posix()}    /    工作区文件    ·    只读预览\n\n"
                     + data.decode("utf-8-sig", "replace")
                 )

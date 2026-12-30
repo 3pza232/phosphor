@@ -86,8 +86,8 @@ def check_follow(view, project, scan):
     assert view.tabs.index("current") == 0
     scan()
     assert view.tabs.index("current") == 1
-    assert "+-- follow this change" in view.code.get("1.0", "end")
-    assert view.code.tag_ranges("+") and view.code["state"] == "disabled"
+    assert "+-- follow this change" in view.source_view.body.get("1.0", "end")
+    assert view.source_view.body.tag_ranges("+") and view.source_view.body["state"] == "disabled"
     # 同一轮里有两份脚本和多次预览。SDK 结果优先，手动回看期间继续接收。
     new_file = project / "helper.lua"
     new_file.write_text("return 123", encoding="utf8")
@@ -102,13 +102,13 @@ def check_follow(view, project, scan):
     assert {e.path.name for _, e in timeline.rows[2:4]} == {"helper.lua", "main.lua"}
     assert "123" in next(e.text for _, e in timeline.rows[2:4] if e.path.name == "helper.lua")
     timeline.pick(4)
-    saved = view.code.get("1.0", "end")
+    saved = view.source_view.body.get("1.0", "end")
     assert timeline.pinned and "+-- follow this change" in saved
     new_file.unlink()
     scan()
     scan()
     assert "删除" in timeline.rows[0][1].text and timeline.unread == 1
-    assert timeline.selected == 5 and view.code.get("1.0", "end") == saved
+    assert timeline.selected == 5 and view.source_view.body.get("1.0", "end") == saved
     sdk.preview(6, ["a"])
     scan()
     assert timeline.unread == 2 and view.tabs.index("current") == 1
@@ -183,6 +183,22 @@ def check_follow(view, project, scan):
     view.open_selected(follow=True)
     scan()
     assert view.follow and view.project == project and not timeline.rows
+    source = view.source_view
+    change = "main.lua    /    修改\n\n@@ -1 +1 @@\n-return 0\n+return 1\n@@ -90 +90 @@\n+-- 备注"
+    view.follow_event(ScriptChange(Path("main.lua"), change, 1))
+    assert source.hunks == ["3.0", "6.0"] and source.bar.winfo_manager()
+    assert source.added["text"] == "+2" and source.removed["text"] == "−1"
+    assert source.index == 0 and not timeline.pinned
+    source.next_btn.command()
+    assert source.index == 1 and timeline.pinned
+    assert "90 行" in source.count["text"] and "current" in source.body.tag_names("6.0")
+    assert "current" not in source.body.tag_names("3.0")
+    source.next_btn.command()
+    assert source.index == 0
+    source.prev_btn.command()
+    assert source.index == 1
+    source.show("main.lua    /    工作区文件\n\nreturn 42")
+    assert not source.hunks and not source.bar.winfo_manager() and not source.body.tag_ranges("+")
     view.home()
 
 
@@ -285,9 +301,9 @@ def observe(carts, examples, base, project):
         settle()
         assert view.project == project
         assert "M" in view.tree.item("main.lua", "values")[0]
-        content = view.code.get("1.0", "end")
+        content = view.source_view.body.get("1.0", "end")
         assert "function init()" in content and "uncommitted" in content, view.status.get()
-        assert view.code.tag_ranges("key")
+        assert view.source_view.body.tag_ranges("key")
         assert not view.right.winfo_ismapped()
         view.source.set("Git 已提交")
         view.expand()
