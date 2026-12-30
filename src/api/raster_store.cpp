@@ -79,14 +79,12 @@ std::unique_ptr<Raster> RasterStore::read_png(const CartFiles& files, const std:
     // 先检查 PNG 头，最后一张超额的贴图不再分配光栅或解码缓冲。
     if (static_cast<size_t>(w) * h > remaining)
         throw std::runtime_error("group exceeds pixel budget: " + path);
-    auto dst = std::make_unique<Raster>(w, h);
+    // 解码成功后才分配目标光栅，避免同时持有目标、解码临时工作区和原始 RGBA。
+    int decoded_w, decoded_h;
     std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> raw(
-        stbi_load_from_memory(bytes, size, &w, &h, nullptr, STBI_rgb_alpha), stbi_image_free);
-    if (!raw || w != dst->width() || h != dst->height()) return {};
-    const auto* p = raw.get();
-    for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x, p += 4) dst->plot(x, y, {p[0], p[1], p[2], p[3]});
-    return dst;
+        stbi_load_from_memory(bytes, size, &decoded_w, &decoded_h, nullptr, STBI_rgb_alpha), stbi_image_free);
+    if (!raw || decoded_w != w || decoded_h != h) return {};
+    return std::make_unique<Raster>(w, h, raw.get(), static_cast<size_t>(w) * h * STBI_rgb_alpha);
 }
 
 size_t RasterStore::cached() {

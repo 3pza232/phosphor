@@ -37,6 +37,15 @@ Raster::Raster(int w, int h) {
     image_ = {w, h, std::vector<Pixel>(w * h)};
 }
 
+Raster::Raster(int w, int h, const uint8_t* rgba, size_t bytes) : Raster(w, h) {
+    if (!rgba || bytes != image_.data.size() * sizeof(Pixel))
+        throw std::invalid_argument("invalid RGBA buffer");
+    for (auto& pixel : image_.data) {
+        if (rgba[3]) pixel = {rgba[0], rgba[1], rgba[2], rgba[3]};
+        rgba += 4;
+    }
+}
+
 void Raster::clear(Pixel color) {
     std::fill(image_.data.begin(), image_.data.end(), color);
     std::fill(depth_.begin(), depth_.end(), std::numeric_limits<double>::infinity());

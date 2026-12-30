@@ -52,6 +52,8 @@ public:
     static constexpr int kMaxWidth = 960;
     static constexpr int kMaxHeight = 540;
     Raster(int width, int height);
+    /// 自顶向下的紧密 RGBA8。与逐像素绘到透明底相同，全透明像素的 RGB 归零。
+    Raster(int width, int height, const uint8_t* rgba, size_t bytes);
     int width() const { return image_.width; }
     int height() const { return image_.height; }
     size_t depth_bytes() const { return depth_.capacity() * sizeof(double); }

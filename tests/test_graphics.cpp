@@ -11,6 +11,22 @@
 
 using namespace phos;
 
+TEST(raster_rgba_import_matches_transparent_source_over) {
+    const uint8_t rgba[] = {3, 17, 91, 0, 12, 255, 12, 1, 9, 6, 27, 128, 8, 16, 251, 255};
+    Raster direct(2, 2, rgba, sizeof(rgba));
+    Raster original(2, 2);
+    for (int i = 0; i < 4; ++i) {
+        const auto* p = rgba + 4 * i;
+        original.plot(i % 2, i / 2, {p[0], p[1], p[2], p[3]});
+        const Pixel a = direct.image().data[i], b = original.image().data[i];
+        CHECK(a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a);
+    }
+    bool rejected = false;
+    try { Raster bad(2, 2, rgba, sizeof(rgba) - 1); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    CHECK(rejected);
+}
+
 TEST(raster_alpha_clipping_and_extreme_coordinates) {
     Raster r(5, 4);
     const Pixel red{255, 0, 0, 128}, blue{0, 0, 255, 128};
