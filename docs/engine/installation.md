@@ -19,6 +19,7 @@ $py = (Resolve-Path build/venv/Scripts/python.exe).Path
 | 工作 | Python 依赖 |
 |---|---|
 | 运行源码版 Editor、图片回归、验收画面对照 | Pillow，Editor 还使用 Tk 与 Send2Trash |
+| 在 Windows 临时桌面运行窗口检查 | pywin32 |
 | 生成 Editor EXE、裁剪 Web 字体 | PyInstaller、fonttools |
 | Python MCP 服务与协议自测 | mcp |
 | 浏览器验收 | playwright 和本机浏览器 |
@@ -28,7 +29,7 @@ $py = (Resolve-Path build/venv/Scripts/python.exe).Path
 ## 安装位置与写入范围
 
 - Inno Setup 7.1.1 x64 默认安装到 `%LOCALAPPDATA%\Programs\PHOSPHOR`。安装器按当前用户登记卸载信息。相同 AppId 的原位安装复用卸载记录。更换位置先卸载，再安装。不要手动移动正在使用的安装树。
-- 用户数据根为 `%LOCALAPPDATA%\PHOSPHOR`。`shell/` 保存个人内容、存档、设置、最近记录与截图，`player/` 保存独立播放器的默认存档与截图。Editor 继续使用 `projects.sqlite`。导出默认写 `exports/`，Android 调试证书写 `android/`。
+- 用户数据根为 `%LOCALAPPDATA%\PHOSPHOR`。`shell/` 保存个人内容、存档、设置、最近记录与截图，`player/` 保存独立播放器的默认存档与截图。Editor 继续使用 `projects.sqlite`。Android 调试证书写 `android/`。游戏默认导出到[项目根目录下的 build](../devkit.md#导出位置与小游戏)。
 - `bin/install.ini` 以 UTF-16 登记安装根、SDK 和版本。`bin/phosphor-mcp.exe` 始终读取此文件，按原始命令行转发 stdio。项目搬迁需要更新配置中的项目路径。`PHOSPHOR_SDK`、多版本目录与 `dev/sdk.local` 的显式指定优先于默认发现。
 - 用户选择 PATH 时仅追加 CLI 目录。卸载依据登记只移除安装器新增的项。安装和卸载不改 Agent 全局配置。卸载依赖 Inno 文件记录，禁止针对安装目录或个人目录使用递归删除。
 - 主机按个人内容和出厂内容合并扫描。`--root` 选择内容根，`--config`、`--save-dir` 和 `--recent` 可单独提供。便携 SDK 与开发构建保留自己的目录约定。独立导出游戏读取嵌入资源或游戏自身目录。

@@ -1,4 +1,4 @@
-# PHOSPHOR 2.0
+# PHOSPHOR 2.1.0
 
 从开始菜单打开 **PHOSPHOR Shell**，用方向键选卡，Enter 启动，Esc 暂停或返回。个人卡带、存档和设置在 `%LOCALAPPDATA%\PHOSPHOR\shell`。安装目录中的文件可能在升级和修复时被替换。
 
@@ -13,6 +13,7 @@ phosphor-cli project config --format codex
 ```
 
 - [安装版开发、MCP、旧版迁移与导出](docs/devkit.md#发行包开发)
+- [项目导出目录与微信、抖音小游戏](docs/devkit.md#导出位置与小游戏)
 - [操作、设置与存档](docs/playing.md) · [机壳、主题与字体](docs/content-packs.md)
 - [卡带格式](docs/cart-format.md) · [Lua API](docs/api-reference.md) · [自动化控制](docs/agent-interface.md)
 - [版本记录](CHANGELOG.md) · [许可证](LICENSE)

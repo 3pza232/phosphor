@@ -62,7 +62,7 @@ licenses.txt           随附许可
 
 微信资源白名单中没有 `.phos` 和 `.otf`，两家都列出了 `.bin`。用二进制资源承载原有数据，启动时从包内读取，无需请求网络或动态下载游戏脚本。必须核对打包后文件确实存在，开发者工具能读取源目录不足以证明预览包完整。
 
-## 早期运行库实验（165b5b3）
+## 早期运行库实验（273325c）
 
 复用 [Web 入口](../../src/web/entry.cpp)、[卡带打包](../../tools/export_game.py)与[字体裁剪](../../tools/export_web.py)。复用原始 Emscripten 对象文件，单独链接小游戏版本。Web 保持原有构建参数。两端均用 [Module.instantiateWasm](https://emscripten.org/docs/api_reference/module.html#Module.instantiateWasm) 将包内路径和 imports 交给平台加载器。失败时显式终止启动、展示阶段与错因，不能只等待成功回调。
 

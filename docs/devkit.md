@@ -162,7 +162,7 @@ local walls = phos.collision.grid(rows, "#")
 
 ## 导出独立游戏
 
-在 Editor 中打开项目，选择「当前工作区」或「Git 已提交」，点击「导出游戏」。Windows 可选单个 EXE 或游戏 ZIP。「Web 网页」的「导出格式」可选普通单 HTML、Google Ads ZIP 或 AppLovin HTML。「Android」生成双架构调试 APK。Setup 内置 Web 和 Android 运行库。源码维护者需先准备各自的运行库，构建与验收步骤见源码仓库的 `docs/engine/export-targets.md`。
+在 Editor 中打开项目，选择「当前工作区」或「Git 已提交」，点击「导出游戏」。Windows 可选单个 EXE 或游戏 ZIP。「Web 网页」的「导出格式」可选普通单 HTML、Google Ads ZIP 或 AppLovin HTML。「Android」生成双架构调试 APK。「小游戏」生成微信或抖音小游戏工程。Setup 内置 Web、小游戏和 Android 运行库。源码维护者需先准备各自的运行库，构建与验收步骤见源码仓库的 `docs/engine/export-targets.md`。
 
 ### Windows x64
 
@@ -251,7 +251,7 @@ Editor 与命令行默认写入**游戏项目根目录**的 `build/`。工作区
 
 ## 从命令行导出
 
-在项目根运行 `phosphor-cli project export --target exe`，目标还可用 `zip`、`web`、`google`、`applovin`、`android`、`wechat` 或 `douyin`。用 `--out` 指定项目 build 下或项目外的文件，小游戏指定新工程目录。AppLovin 需加 `--store-url` 指定商店地址。Web 与试玩广告为实验目标，请在实际容器复测。Android 仅生成双架构调试 APK，另需设置 `ANDROID_HOME`，安装 Platform 35、Build Tools 35+ 和 JDK 17（bin 加入 PATH）。调试密钥保存在个人目录 `PHOSPHOR\android`，不用于商店发布。
+在项目根运行 `phosphor-cli project export --target exe`，目标还可用 `zip`、`web`、`google`、`applovin`、`android`、`wechat` 或 `douyin`。用 `--out` 指定项目 build 下或项目外的文件，小游戏指定新工程目录，可用 `--appid` 设置项目 ID，留空则在导入时选择。AppLovin 需加 `--store-url` 指定商店地址。Web 与试玩广告为实验目标，请在实际容器复测。Android 仅生成双架构调试 APK，另需设置 `ANDROID_HOME`，安装 Platform 35、Build Tools 35+ 和 JDK 17（bin 加入 PATH）。调试密钥保存在个人目录 `PHOSPHOR\android`，不用于商店发布。
 
 ## 发行包调试
 

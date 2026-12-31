@@ -114,6 +114,8 @@ def main() -> int:
     filename = f"PHOSPHOR-Setup-{version}-x64.exe"
     if filename not in files["README.md"].read_text(encoding="utf8"):
         errors.append(f"README.md 应引用当前安装程序 {filename}")
+    if files["package/README.md"].read_text(encoding="utf8").splitlines()[:1] != [f"# PHOSPHOR {version}"]:
+        errors.append(f"package/README.md 标题应标注当前版本 {version}")
     if f"## {version}" not in files["CHANGELOG.md"].read_text(encoding="utf8").splitlines():
         errors.append(f"CHANGELOG.md 缺少 {version} 章节")
     header = files["src/core/version.hpp"].read_text(encoding="utf8")
