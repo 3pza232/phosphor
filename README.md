@@ -26,7 +26,7 @@ python dev/phos.py test
 | 编写 Lua 卡带 | [开发指南](docs/devkit.md) · [卡带格式](docs/cart-format.md) · [API 参考](docs/api-reference.md) |
 | 与 Agent 协作 | [独立项目与 MCP](docs/devkit.md#独立项目与-mcp) · [分段试玩与自动验收](docs/devkit.md#分段试玩与自动验收) · [Editor 项目库、文件树与媒体预览](docs/devkit.md#phosphor-editor) |
 | 调试与自动验收 | 主机里按反引号实时调参。Agent 可通过[控制通道](docs/agent-interface.md)输入按键、按帧推进和读取玩法状态 |
-| 分享游戏 | [Windows EXE、ZIP 或卡带包](docs/devkit.md#导出独立游戏) · [离线网页、试玩广告和 Android 调试 APK](docs/engine/export-targets.md) · [微信与抖音小游戏](docs/devkit.md#导出位置与小游戏) |
+| 分享游戏 | [Windows EXE、ZIP 或卡带包](docs/devkit.md#导出独立游戏) · [离线网页、试玩广告和 Android APK](docs/engine/export-targets.md) · [微信与抖音小游戏](docs/devkit.md#导出位置与小游戏) |
 | 接入自己的程序 | [嵌入 `phos::engine`](docs/engine/embedding.md) · [模块划分](docs/engine/architecture.md) |
 
 ## 验证与发布

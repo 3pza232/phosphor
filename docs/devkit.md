@@ -162,7 +162,7 @@ local walls = phos.collision.grid(rows, "#")
 
 ## 导出独立游戏
 
-在 Editor 中打开项目，选择「当前工作区」或「Git 已提交」，点击「导出游戏」。Windows 可选单个 EXE 或游戏 ZIP。「Web 网页」的「导出格式」可选普通单 HTML、Google Ads ZIP 或 AppLovin HTML。「Android」生成双架构调试 APK。「小游戏」生成微信或抖音小游戏工程。Setup 内置 Web、小游戏和 Android 运行库。源码维护者需先准备各自的运行库，构建与验收步骤见源码仓库的 `docs/engine/export-targets.md`。
+在 Editor 中打开项目，选择「当前工作区」或「Git 已提交」，点击「导出游戏」。Windows 可选单个 EXE 或游戏 ZIP。「Web 网页」的「导出格式」可选普通单 HTML、Google Ads ZIP 或 AppLovin HTML。「Android」生成双架构 APK。「小游戏」生成微信或抖音小游戏工程。Setup 内置 Web、小游戏和 Android 运行库。源码维护者需先准备各自的运行库，构建与验收步骤见源码仓库的 `docs/engine/export-targets.md`。
 
 ### Windows x64
 
@@ -243,7 +243,7 @@ Editor 与命令行默认写入**游戏项目根目录**的 `build/`。工作区
 |---|---|
 | 单卡包 | `build/phos/` |
 | Windows EXE、ZIP | `build/windows/` |
-| Android 调试 APK | `build/android/` |
+| Android APK | `build/android/` |
 | 网页与试玩广告 | `build/web/`、`build/google/`、`build/applovin/` |
 | 微信、抖音小游戏 | `build/wechat/`、`build/douyin/` |
 
@@ -251,7 +251,30 @@ Editor 与命令行默认写入**游戏项目根目录**的 `build/`。工作区
 
 ## 从命令行导出
 
-在项目根运行 `phosphor-cli project export --target exe`，目标还可用 `zip`、`web`、`google`、`applovin`、`android`、`wechat` 或 `douyin`。用 `--out` 指定项目 build 下或项目外的文件，小游戏指定新工程目录，可用 `--appid` 设置项目 ID，留空则在导入时选择。AppLovin 需加 `--store-url` 指定商店地址。Web 与试玩广告为实验目标，请在实际容器复测。Android 仅生成双架构调试 APK，另需设置 `ANDROID_HOME`，安装 Platform 35、Build Tools 35+ 和 JDK 17（bin 加入 PATH）。调试密钥保存在个人目录 `PHOSPHOR\android`，不用于商店发布。
+在项目根运行 `phosphor-cli project export --target exe`，目标还可用 `zip`、`web`、`google`、`applovin`、`android`、`wechat` 或 `douyin`。用 `--out` 指定项目 build 下或项目外的文件，小游戏指定新工程目录，可用 `--appid` 设置项目 ID，留空则在导入时选择。AppLovin 的 `--store-url` 可选，留空隐藏下载按钮，提供时需使用有效的 Google Play 或 App Store 商品链接。Web 与试玩广告仍需在实际容器复测。
+
+### 分辨率和构建模式
+
+Editor 在各平台都可选「游戏分辨率」。命令行可用 `--resolution 1280x720` 或 `--cell 16`。支持 80×45 逻辑网格的 4 到 32 倍整数尺寸，包括 960×540、1280×720 和 1920×1080。默认 Windows 960×540，其他平台 640×360。渲染尺寸不改变关卡坐标、Lua 画布或触控映射。高分辨率会增加每帧绘制和上传成本，移动端建议先用默认值。
+
+| 目标 | Release（默认） | Debug |
+|---|---|---|
+| Windows EXE、ZIP | 无控制台，可选 PFX/P12 代码签名 | 显示控制台、窗口标记和启动信息，保留 Player 入口调试符号 |
+| Android APK | 需自选 JKS、Keystore 或 PKCS12，关闭应用调试 | 本地调试证书，开启应用调试并保留 Java 调试信息 |
+
+两种模式共用各平台的优化引擎库。Windows 只签游戏 EXE，ZIP 中的 EXE 也可签名。签名不会安装证书或请求时间戳，发布前请在目标系统检查信任链。Android 需要 `ANDROID_HOME`、SDK Platform 35、Build Tools 35+ 和 JDK 17（bin 加入 PATH）。支持 ARM64 和 x86_64，暂不生成 AAB。
+
+```powershell
+phosphor-cli project export --target exe --resolution 1920x1080
+phosphor-cli project export --target zip --mode debug
+phosphor-cli project export --target android --mode debug
+phosphor-cli project export --target android --keystore D:/keys/game.jks --alias game --package-id com.example.game --version-code 2 --version-name 1.1
+phosphor-cli project export --target applovin
+```
+
+Editor 在「签名与版本」选择文件并输入密码，私钥密码留空时沿用库密码。密码只保留在当前导出窗口。命令行可交互输入库密码，自动化从进程环境变量 `PHOS_STORE_PASS`、`PHOS_KEY_PASS`（Android 私钥密码，可选）读取。签名文件请放在项目外，妥善备份。源码打包和 Editor 快照排除 `.jks`、`.keystore`、`.p12`、`.pfx` 文件，导入已有 `.phos` 时仍需自行核对内容。
+
+Android 默认 Debug 应用 ID 为 `org.phosphor.cart_<id>`，Release 为 `org.phosphor.game_<id>`，连字符转下划线。两者可并存、存档独立。安装版调试证书位于个人目录 `PHOSPHOR/android`。正式发布请使用自己的应用 ID，后续更新保持相同 ID 和密钥，并递增版本号。
 
 ## 发行包调试
 

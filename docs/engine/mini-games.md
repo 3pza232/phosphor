@@ -12,7 +12,7 @@ python tools/export_mini.py --cart package/devkit/examples/bankshot --target wec
 python tools/export_mini.py --cart package/devkit/examples/bankshot --target douyin
 ```
 
-分别将 Bankshot 项目下的 `build/wechat/bankshot-wechat` 和 `build/douyin/bankshot-douyin` 作为小游戏项目导入对应开发者工具。选择包含 `game.js` 的目录。用 `--appid` 指定项目 ID，留空则在工具内选择。用 `--out` 指定新目录，已有工程不会被覆盖。`--lang en` 启用英文。导出时按原始文件合计检查 4,000,000 或 20,000,000 字节的单包预算。
+分别将 Bankshot 项目下的 `build/wechat/bankshot-wechat` 和 `build/douyin/bankshot-douyin` 作为小游戏项目导入对应开发者工具。选择包含 `game.js` 的目录。默认渲染 640×360，可用 `--resolution 960x540` 修改，触控位置仍按逻辑网格计算。用 `--appid` 指定项目 ID，留空则在工具内选择。用 `--out` 指定新目录，已有工程不会被覆盖。`--lang en` 启用英文。导出时按原始文件合计检查 4,000,000 或 20,000,000 字节的单包预算。
 
 1. 离线检查需要 Python Playwright 与 Chrome。运行 `python tools/mini_smoke.py`，用替身提供平台 API，实际执行导出入口、Wasm 和卡带，通过屏幕按键走完一局。两平台起始和通关截图在 `build/tests-out/mini-smoke/`。
 2. 在每个开发者工具中单独编译，确认中文和按键显示。先按 B 发射，未命中后按 B 重试。依次按 A、右、右、A、B，让光束经三次反射点亮目标。确认显示「航道接通」和 HIT 03，按 B 重玩。在飞行中切后台再恢复，检查是否跳步或残留按压。
