@@ -110,16 +110,6 @@ int App::run(const CliOptions& opts) {
     bind_save_hooks();
     if (opts.headless) host_.fps = kLogicFps;  // 无头模式没有真实渲染帧率，报逻辑帧率
 
-    // 控制通道（agent 接口）：仅在显式请求时开启，且只监听本机回环地址
-    if (opts.control && *opts.control > 0) {
-        std::string err;
-        if (control_.start(static_cast<uint16_t>(*opts.control), err)) {
-            std::fprintf(stderr, "control channel listening on 127.0.0.1:%d\n", *opts.control);
-            log::info("control channel listening on 127.0.0.1:" + std::to_string(*opts.control));
-        } else {
-            log::warn("control channel unavailable: " + err);
-        }
-    }
     log::info("session start: mode=" + std::string(opts.headless ? "headless" : "window") +
               " skin=" + packs_.skin().id + " palette=" + active_palette_.id +
               " boot=" + packs_.boots[static_cast<size_t>(packs_.boot_index)].id +

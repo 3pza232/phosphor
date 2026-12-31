@@ -158,6 +158,17 @@ end
             raise AssertionError("broken init accepted on startup")
     except HostError as error:
         assert "expected init failure" in str(error), error
+    # 拉长初始化阶段，控制通道不能在看门狗判定失败前先给客户端发送 hello。
+    slow = root / "slow"
+    slow.mkdir()
+    (slow / "manifest.lua").write_text(
+        'return {id="slow",name="Slow",phos_api=16,entry="main.lua"}', encoding="utf8")
+    (slow / "main.lua").write_text("function init() while true do end end", encoding="utf8")
+    try:
+        with Host(cart=str(slow), log_path=str(root / "slow.log")):
+            raise AssertionError("control connected before init completed")
+    except HostError as error:
+        assert "watchdog" in str(error) and "slow/main.lua" in str(error), error
     with Host(cart=str(root / "probe"), log_path=str(root / "failure.log"),
               extra=("--save-dir", str(root / "failure-saves"))) as host:
         host.step(2)

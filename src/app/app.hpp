@@ -48,7 +48,7 @@ public:
 
 private:
     // 主循环
-    bool load_initial_cart(const CliOptions& opts);
+    bool start_session(const CliOptions& opts);
     void poll_window(class Window& window);
     void advance_window(const CliOptions& opts, class Renderer& renderer, class Window& window,
                         float dt, float& accumulator);

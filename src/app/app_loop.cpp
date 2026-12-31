@@ -38,18 +38,31 @@ std::string screenshot_file_path() {
 
 } // namespace
 
-bool App::load_initial_cart(const CliOptions& opts) {
-    if (!opts.cart) return true;
-    load_cart_path(*opts.cart);
-    if (playing()) return true;
-    std::fprintf(stderr, "ERROR: cart load failed: %s\n", last_error_.c_str());
-    return false;
+bool App::start_session(const CliOptions& opts) {
+    if (opts.cart) {
+        load_cart_path(*opts.cart);
+        if (!playing()) {
+            std::fprintf(stderr, "ERROR: cart load failed: %s\n", last_error_.c_str());
+            return false;
+        }
+    }
+    // 监听线程接受连接后立即发 hello。只有入口和 init 均成功才可报告就绪。
+    if (opts.control && *opts.control > 0) {
+        std::string err;
+        if (control_.start(static_cast<uint16_t>(*opts.control), err)) {
+            std::fprintf(stderr, "control channel listening on 127.0.0.1:%d\n", *opts.control);
+            log::info("control channel listening on 127.0.0.1:" + std::to_string(*opts.control));
+        } else {
+            log::warn("control channel unavailable: " + err);
+        }
+    }
+    return true;
 }
 
 int App::run_headless(const CliOptions& opts) {
-    if (opts.start_stepping && !control_.running()) return 2;
     agent_.stepping = opts.start_stepping;
-    if (!load_initial_cart(opts)) return 2;
+    if (!start_session(opts)) return 2;
+    if (opts.start_stepping && !control_.running()) return 2;
 
     // headless 不初始化音频设备（agent/CI 场景保持静音且零设备依赖）
     // 帧预算：显式 --frames 优先；否则有控制通道时无限运行（由 agent 结束），无通道时跑 1 秒
@@ -289,7 +302,7 @@ int App::run_windowed(const CliOptions& opts) {
         }
     } session{*this};
 
-    if (!load_initial_cart(opts)) return 2;
+    if (!start_session(opts)) return 2;
     // 标题栏写明"谁在操作"：人看着窗口就知道是 agent 接管，还是自己在玩
     window_title_ = window_title_for_state();
     window.set_title(window_title_);
