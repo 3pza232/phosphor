@@ -23,7 +23,8 @@ if(PHOSPHOR_SANITY AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 if(EMSCRIPTEN)
-    add_compile_options(-Oz -fexceptions)
+    # sol2 的类型信息会包含 lambda 的源码位置，导出的 Wasm 只保留相对路径。
+    add_compile_options(-Oz -fexceptions "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
     add_compile_definitions(PHOS_OFFLINE=1 PHOS_COOPERATIVE_LOAD=1)
 elseif(ANDROID)
     add_compile_definitions(PHOS_OFFLINE=1)
@@ -96,11 +97,16 @@ endif()
 # Web 只链接独立运行库。不编译桌面窗口、系统外壳和本地通信服务。
 if(EMSCRIPTEN)
     add_executable(phosphor-web src/web/entry.cpp)
-    target_link_libraries(phosphor-web PRIVATE phos_engine)
-    target_link_options(phosphor-web PRIVATE
-        -Oz -fexceptions --no-entry -sMODULARIZE=1 -sEXPORT_NAME=PhosEngine
-        -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4194304
-        -sEXPORTED_RUNTIME_METHODS=FS,ccall,UTF8ToString,HEAPU8)
+    # 小游戏按需单独链接，普通 Web 导出不承担额外构建开销。
+    add_executable(phosphor-mini EXCLUDE_FROM_ALL src/web/entry.cpp)
+    foreach(host IN ITEMS phosphor-web phosphor-mini)
+        target_link_libraries(${host} PRIVATE phos_engine)
+        target_link_options(${host} PRIVATE
+            -Oz -fexceptions --no-entry -sMODULARIZE=1 -sEXPORT_NAME=PhosEngine
+            -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4194304
+            -sEXPORTED_RUNTIME_METHODS=FS,ccall,UTF8ToString,HEAPU8)
+    endforeach()
+    target_link_options(phosphor-mini PRIVATE -sTEXTDECODER=1 -sWASM_BIGINT=0 -sDYNAMIC_EXECUTION=0)
     return()
 endif()
 

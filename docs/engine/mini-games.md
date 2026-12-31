@@ -1,10 +1,26 @@
-# 微信与抖音小游戏项目导出调研
+# 微信与抖音小游戏工程（实验）
 
-2026-12-31，基于 165b5b3 的本地实验。目标为两个开发者工具可导入、编译和试玩的**小游戏工程目录**。目前只验证了底层运行库的可复用性，尚无正式导出命令或 IDE 验收结论。
+源码工具可从同一张卡带导出两个独立的小游戏工程目录。首个验收对象是 Bankshot。当前支持离线横屏、屏幕方向键与 A/B/X/Y、前后台暂停恢复。声音关闭，存档仅在本次运行中保留。尚未接入安装版和 Editor。
+
+## 生成与复测
+
+按[离线网页构建说明](export-targets.md#导出离线网页)准备桌面 CLI、Emscripten、`build/web` 和 fontTools。在仓库根目录执行：
+
+```powershell
+cmake --build build/web --target phosphor-mini --parallel 4
+python tools/export_mini.py --cart package/devkit/examples/bankshot --target wechat
+python tools/export_mini.py --cart package/devkit/examples/bankshot --target douyin
+```
+
+分别将 `build/tests-out/exports/bankshot-wechat` 和 `build/tests-out/exports/bankshot-douyin` 作为小游戏项目导入对应开发者工具。选择包含 `game.js` 的目录。用 `--appid` 指定项目 ID，留空则在工具内选择。用 `--out` 指定新目录，已有工程不会被覆盖。`--lang en` 启用英文。导出时按原始文件合计检查 4,000,000 或 20,000,000 字节的单包预算。
+
+1. 离线检查需要 Python Playwright 与 Chrome。运行 `python tools/mini_smoke.py`，用替身提供平台 API，实际执行导出入口、Wasm 和卡带，通过屏幕按键走完一局。两平台起始和通关截图在 `build/tests-out/mini-smoke/`。
+2. 在每个开发者工具中单独编译，确认中文和按键显示。先按 B 发射，未命中后按 B 重试。依次按 A、右、右、A、B，让光束经三次反射点亮目标。确认显示「航道接通」和 HIT 03，按 B 重玩。在飞行中切后台再恢复，检查是否跳步或残留按压。
+3. 两个 IDE 和各自客户端的结果分别记录。离线检查不覆盖平台编译、资源过滤、模拟器与真机 API 差异。
 
 ## 项目约定
 
-一次导出只生成一个平台的目录。默认直接选择目录导入，可选 ZIP 解压后选择含配置文件的根目录。首版建议离线横屏，显式设置 `deviceOrientation = landscape`，保留 16∶9 游戏区。AppID 由项目提供或由开发者在 IDE 选择测试号。保留已有私有配置，避免覆盖用户工具生成的文件。目录内不写入密钥、开发机路径、存档、SDK 日志或设备信息。
+[导出器](../../tools/export_mini.py)设置 `deviceOrientation = landscape`，保留 16∶9 游戏区。[共享宿主](../../tools/mini_host.js)在首个 Canvas 显示游戏和按键，复用第二个 Canvas 上传像素。逻辑按 60 Hz 推进，单帧最多补四步。隐藏时释放输入，恢复时清空积压时间。
 
 | 约定 | 微信 | 抖音 |
 |---|---|---|
@@ -15,7 +31,7 @@
 
 两家性能接口的文档单位均为微秒。传给 Emscripten 的 `performance.now()` 要用毫秒，分别核对模拟器和真机的单位。动画回调时间戳须单独校验。平台规则可能调整，最终核对相应工具实际编译后的包体和资源清单。
 
-建议的根目录包含以下内容。
+生成的目录包含以下内容。
 
 ```text
 project.config.json    平台项目配置
@@ -23,9 +39,8 @@ game.json              运行配置
 game.js                启动选定的 wx 或 tt 适配器
 runtime/
   host.js              共享时钟、显示、输入、生命周期和文件映射
-  platform.js          仅含本次目标所需的平台调用
   engine.js            Emscripten 模块
-  engine.wasm          或经实测支持的 engine.wasm.br
+  engine.wasm          未压缩运行库
 assets/
   game.bin             原样存放卡带，映射为 /game.phos
   font.ttf             映射为 /font.ttf
@@ -35,7 +50,7 @@ licenses.txt           随附许可
 
 微信资源白名单中没有 `.phos` 和 `.otf`，两家都列出了 `.bin`。用二进制资源承载原有数据，启动时从包内读取，无需请求网络或动态下载游戏脚本。必须核对打包后文件确实存在，开发者工具能读取源目录不足以证明预览包完整。
 
-## 运行库实验
+## 早期运行库实验（165b5b3）
 
 复用 [Web 入口](../../src/web/entry.cpp)、[卡带打包](../../tools/export_game.py)与[字体裁剪](../../tools/export_web.py)。复用原始 Emscripten 对象文件，单独链接小游戏版本。Web 保持原有构建参数。两端均用 [Module.instantiateWasm](https://emscripten.org/docs/api_reference/module.html#Module.instantiateWasm) 将包内路径和 imports 交给平台加载器。失败时显式终止启动、展示阶段与错因，不能只等待成功回调。
 
