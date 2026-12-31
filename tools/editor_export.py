@@ -26,6 +26,9 @@ class ExportPanel:
     def make_export(self, parent):
         self.title, self.icon = tk.StringVar(), tk.StringVar()
         self.cell, self.lang = tk.StringVar(value="12"), tk.StringVar(value="zh")
+        self.mode = tk.StringVar(value="Release")
+        self.signing = {"apk": {}, "windows": {}}
+        self.appid = tk.StringVar()
         self.full, self.full_font = tk.BooleanVar(), tk.BooleanVar()
         self.target = tk.StringVar(value="exe")
         formats = tk.Frame(parent, bg=BG)
@@ -36,7 +39,7 @@ class ExportPanel:
                 ("exe", "单个 EXE", "Windows"),
                 ("zip", "游戏 ZIP", "Windows"),
                 ("html", "Web 网页", "网页 · 广告"),
-                ("apk", "Android", "调试 APK"),
+                ("apk", "Android", "双架构 APK"),
                 ("mini", "小游戏", "微信 · 抖音"),
             )
         ):
@@ -68,7 +71,7 @@ class ExportPanel:
                 ("游戏标题", self.title),
                 ("默认语言", self.lang),
                 ("游戏图标", self.icon),
-                ("每格像素", self.cell),
+                ("游戏分辨率", self.cell),
             ),
             1,
         ):
@@ -76,8 +79,13 @@ class ExportPanel:
             if row in (1, 3):
                 field = ttk.Entry(form, textvariable=var)
             else:
-                values = list(range(4, 33)) if row == 4 else ["zh", "en"]
-                field = ttk.Combobox(form, textvariable=var, values=values, state="readonly")
+                if row == 4:
+                    values = [f"{n*80} × {n*45}" for n in range(4, 33)]
+                    self.resolution = ttk.Combobox(form, values=values, state="readonly", height=10)
+                    field = self.resolution
+                    field.bind("<<ComboboxSelected>>", lambda e: self.cell.set(str(self.resolution.current() + 4)))
+                else:
+                    field = ttk.Combobox(form, textvariable=var, values=["zh", "en"], state="readonly")
             field.configure(font=(UI, -14))
             field.grid(row=row, column=1, sticky="ew", pady=4)
         ttk.Label(form, text="留空沿用卡带", style="Dim.TLabel").grid(row=1, column=2, padx=12)
@@ -96,12 +104,23 @@ class ExportPanel:
 
         def resize(*_):
             n = int(self.cell.get())
-            size.set(f"{n * 80} × {n * 45}")
+            self.resolution.current(n - 4)
+            size.set(f"16∶9   ·   {n} px / 格")
 
         self.cell.trace_add("write", resize)
         resize()
         ttk.Label(form, textvariable=size, style="Dim.TLabel").grid(row=4, column=2)
-        ttk.Checkbutton(form, text="全屏启动", variable=self.full).grid(row=5, column=1, sticky="w", pady=8)
+        self.signature = tk.StringVar()
+        mode_fields = (
+            ttk.Label(form, text="构建模式", style="Dim.TLabel"),
+            ttk.Combobox(form, textvariable=self.mode, values=("Release", "Debug"),
+                         state="readonly", font=(UI, -14)),
+            ttk.Button(form, textvariable=self.signature, command=self.configure_signing),
+        )
+        for col, widget in enumerate(mode_fields):
+            widget.grid(row=5, column=col, sticky="ew" if col else "w", padx=(0, 12), pady=4)
+        fullscreen = ttk.Checkbutton(form, text="全屏启动", variable=self.full)
+        fullscreen.grid(row=6, column=1, sticky="w", pady=5)
         title_fields = form.grid_slaves(row=1)
         icon_fields = form.grid_slaves(row=3)
         self.mini_format = tk.StringVar(value=next(iter(self.MINI_FORMATS)))
@@ -113,8 +132,11 @@ class ExportPanel:
             widget.grid(row=1, column=col, sticky="ew", padx=(0, 12), pady=4)
         mini_note = ttk.Label(form, text="生成独立工程目录。请在开发者工具中选择「小游戏 → 导入」。",
                               style="Dim.TLabel")
-        mini_note.grid(row=3, column=1, columnspan=2, sticky="w", pady=10)
-        windows = form.grid_slaves(row=4) + form.grid_slaves(row=5)
+        appid_label = ttk.Label(form, text="AppID", style="Dim.TLabel")
+        appid_label.grid(row=3, column=0, sticky="w")
+        appid_entry = ttk.Entry(form, textvariable=self.appid, font=(UI, -14))
+        appid_entry.grid(row=3, column=1, sticky="ew", pady=4)
+        mini_note.grid(row=6, column=1, columnspan=2, sticky="w", pady=10)
         self.web_format = tk.StringVar(value=next(iter(self.WEB_FORMATS)))
         self.store_url = tk.StringVar()
         web_fields = (
@@ -124,22 +146,33 @@ class ExportPanel:
             ),
         )
         store_fields = (
-            ttk.Label(form, text="商店链接", style="Dim.TLabel"),
+            ttk.Label(form, text="商店链接（可选）", style="Dim.TLabel"),
             ttk.Entry(form, textvariable=self.store_url),
         )
-        for row, (caption, field) in enumerate((web_fields, store_fields), 3):
+        for row, (caption, field) in ((3, web_fields), (5, store_fields)):
             caption.grid(row=row, column=0, sticky="w", padx=(0, 18))
             field.configure(font=(UI, -14))
             field.grid(row=row, column=1, columnspan=2, sticky="ew", pady=4)
         web = ttk.Frame(form)
-        web.grid(row=5, column=1, columnspan=2, sticky="ew", pady=6)
+        web.grid(row=6, column=1, columnspan=2, sticky="ew", pady=6)
         font_option = ttk.Checkbutton(web, text="保留完整中文字体，适合动态文本", variable=self.full_font)
         font_option.pack(anchor="w")
         hint = tk.StringVar()
         ttk.Label(web, textvariable=hint, style="Dim.TLabel").pack(anchor="w", pady=(7, 0))
 
+        # 首次切换使用对应平台默认值，手动选择后保留用户的分辨率。
+        defaults = {"exe": 12, "zip": 12, "html": 8, "apk": 8, "mini": 8}
+        last_target = "exe"
+
         def update(*_):
+            nonlocal last_target
             target = self.target.get()
+            if target != last_target:
+                defaults[last_target] = int(self.cell.get())
+                if {target, last_target} <= {"exe", "zip"}:
+                    defaults[target] = defaults[last_target]
+                self.cell.set(str(defaults[target]))
+                last_target = target
             for key, (tile, heading) in cards.items():
                 selected = key == target
                 color = "#19373a" if selected else PANEL
@@ -154,17 +187,19 @@ class ExportPanel:
                 font_option.configure(text=FONT_FALLBACK, state="disabled")
             for widget in title_fields:
                 widget.grid_remove() if target == "mini" else widget.grid()
-            for widget in (*mini_fields, mini_note):
+            for widget in (*mini_fields, mini_note, appid_label, appid_entry):
                 widget.grid() if target == "mini" else widget.grid_remove()
             for widget in icon_fields:
                 widget.grid_remove() if target in ("html", "mini") else widget.grid()
-            for widget in windows:
-                widget.grid_remove() if portable or target == "mini" else widget.grid()
+            for widget in mode_fields:
+                widget.grid() if target in ("exe", "zip", "apk") else widget.grid_remove()
+            fullscreen.grid() if target in ("exe", "zip") else fullscreen.grid_remove()
+            self.refresh_signature()
             kind = self.export_kind()
             output.configure(text={
                 "exe": "Windows    /    独立可执行文件  .exe",
                 "zip": "Windows    /    游戏压缩包  .zip",
-                "apk": "Android    /    双架构调试包  .apk",
+                "apk": f"Android    /    {self.mode.get()}  .apk",
                 "wechat": "微信小游戏    /    工程目录",
                 "douyin": "抖音小游戏    /    工程目录",
                 "web": "Web    /    独立网页  .html",
@@ -177,18 +212,110 @@ class ExportPanel:
                 widget.grid() if kind == "applovin" else widget.grid_remove()
             hint.set(
                 {
-                    "apk": "Android 8+   /   ARM64 与 x86_64   /   本地调试签名，限试玩",
-                    "web": "640 × 360   /   键盘、鼠标与触屏   /   不支持联机",
+                    "apk": ("Android 8+   /   正式包需选择签名文件和密钥别名" if self.mode.get() == "Release"
+                            else "Android 8+   /   使用本地调试证书，限试玩"),
+                    "web": "离线网页   /   键盘、鼠标与触屏   /   不支持联机",
                     "google": "ZIP ≤ 5 MB   /   点按开始   /   安装按钮由 Google Ads 提供",
-                    "applovin": "HTML ≤ 5 MB   /   填写 Google Play 或 App Store 商品链接",
+                    "applovin": "HTML ≤ 5 MB   /   不填商品链接时隐藏下载按钮",
                 }.get(kind, "")
             )
             web.grid() if portable else web.grid_remove()
 
+        self.mode.trace_add("write", update)
         self.target.trace_add("write", update)
         self.web_format.trace_add("write", update)
         self.mini_format.trace_add("write", update)
         update()
+
+    def refresh_signature(self):
+        apk = self.target.get() == "apk"
+        signed = self.signing["apk" if apk else "windows"].get("keystore")
+        if apk and self.mode.get() == "Debug":
+            self.signature.set("调试包设置")
+        elif apk:
+            self.signature.set("已选签名 · 设置" if signed else "签名与版本")
+        else:
+            self.signature.set("已选签名 · 设置" if signed else "签名（可选）")
+
+    def configure_signing(self):
+        apk = self.target.get() == "apk"
+        debug = apk and self.mode.get() == "Debug"
+        kind = "apk" if apk else "windows"
+        old = self.signing[kind]
+        win = tk.Toplevel(self.root)
+        win.transient(self.root)
+        win.title("Android  ·  签名与版本" if apk else "Windows  ·  代码签名")
+        win.resizable(False, False)
+        form = ttk.Frame(win, padding=20)
+        form.pack(fill="both", expand=True)
+        fields = {}
+
+        def field(name, caption, default="", secret=False):
+            row = len(fields)
+            fields[name] = var = tk.StringVar(win, value=old.get(name, default))
+            ttk.Label(form, text=caption, style="Dim.TLabel").grid(row=row, column=0, sticky="w", padx=(0, 18))
+            ttk.Entry(form, textvariable=var, width=34, show="●" if secret else "").grid(
+                row=row, column=1, columnspan=1 if name == "keystore" else 2, sticky="ew", pady=4)
+
+        def browse():
+            pattern = "*.jks *.keystore *.p12 *.pfx" if apk else "*.pfx *.p12"
+            path = filedialog.askopenfilename(parent=win, filetypes=[("签名文件", pattern)])
+            if path:
+                fields["keystore"].set(path)
+                fields["password"].set("")
+                if apk:
+                    fields["key_password"].set("")
+                    fields["alias"].set("")
+
+        if not debug:
+            field("keystore", "签名文件")
+            ttk.Button(form, text="浏览…", command=browse).grid(row=0, column=2, padx=(8, 0))
+            field("password", "密钥库密码", secret=True)
+            if apk:
+                field("alias", "密钥别名")
+                field("key_password", "私钥密码（可选）", secret=True)
+        if apk:
+            field("app_id", "应用 ID（可选）")
+            field("version_code", "版本号", "1")
+            field("version_name", "版本名称", "1.0")
+        note = ("使用本地调试签名。指定应用 ID 时请避免和正式包冲突。" if debug else
+                "使用 JKS 或 PKCS12，私钥密码留空时沿用库密码。" if apk else
+                "可选 PFX 或 P12 代码签名证书。留空导出未签名的 EXE。")
+        ttk.Label(form, text=note, style="Dim.TLabel").grid(row=8, column=0, columnspan=3, sticky="w", pady=6)
+        if not debug:
+            ttk.Label(form, text="请把证书保存在项目外。密码只在本次导出窗口中使用。", style="Dim.TLabel").grid(
+                row=9, column=0, columnspan=3, sticky="w")
+
+        def close():
+            win.destroy()
+            self.root.grab_set()
+
+        def save():
+            values = {k: v.get() if "password" in k else v.get().strip() for k, v in fields.items()}
+            if apk:
+                if not values["version_code"].isascii() or not values["version_code"].isdigit():
+                    messagebox.showerror("Android", "版本号须为正整数", parent=win)
+                    return
+                values["version_code"] = int(values["version_code"])
+            if not debug and values["keystore"] and not Path(values["keystore"]).is_file():
+                messagebox.showerror("签名文件", "请选择有效的签名文件", parent=win)
+                return
+            if not debug and not values["keystore"]:
+                values["password"] = ""
+            self.signing[kind].update(values)
+            self.refresh_signature()
+            close()
+
+        actions = ttk.Frame(form)
+        actions.grid(row=10, column=0, columnspan=3, sticky="e", pady=(18, 0))
+        ttk.Button(actions, text="取消", command=close).pack(side="left", padx=8)
+        ttk.Button(actions, text="确定", style="Go.TButton", command=save).pack(side="left")
+        win.protocol("WM_DELETE_WINDOW", close)
+        win.bind("<Escape>", lambda e: close())
+        win.update_idletasks()
+        win.geometry(f"+{max(0, self.root.winfo_rootx() + (self.root.winfo_width()-win.winfo_reqwidth())//2)}"
+                     f"+{max(0, self.root.winfo_rooty() + (self.root.winfo_height()-win.winfo_reqheight())//2)}")
+        win.grab_set()
 
     def export_kind(self):
         if self.target.get() == "mini":
@@ -203,6 +330,18 @@ class ExportPanel:
         target = self.target.get()
         kind = self.export_kind()
         original = getattr(self, "original", self.project)
+        mode = self.mode.get().lower()
+        signing = self.signing["apk" if target == "apk" else "windows"].copy()
+        if target == "apk" and mode == "debug":
+            signing = {k: v for k, v in signing.items() if k in ("app_id", "version_code", "version_name")}
+        if target == "apk" and mode == "release" and not all(signing.get(k) for k in ("keystore", "alias", "password")):
+            self.message.set("请先填写正式签名文件、密钥别名及库密码，或选择 Debug 试玩")
+            self.configure_signing()
+            return
+        if target in ("apk", "exe", "zip") and signing.get("keystore"):
+            if original.resolve() in Path(signing["keystore"]).resolve().parents:
+                self.message.set("请将签名文件保存在游戏项目外")
+                return
         try:
             folder = export_folder(original, kind)
             folder.mkdir(parents=True, exist_ok=True)
@@ -221,7 +360,9 @@ class ExportPanel:
                                                initialfile=proposed, title="指定新工程目录名")
         else:
             suffix = ".zip" if kind == "google" else "." + target
-            tag = "-" + kind if target == "html" else "-debug" if target == "apk" else "-win64"
+            tag = "-" + kind if target == "html" else "-" + mode if target == "apk" else "-win64"
+            if target in ("exe", "zip") and mode == "debug":
+                tag += "-debug"
             name = filedialog.asksaveasfilename(
                 parent=self.root, initialdir=folder, initialfile=self.project.name + tag + suffix,
                 defaultextension=suffix, filetypes=[("游戏", "*" + suffix)], confirmoverwrite=True,
@@ -230,10 +371,12 @@ class ExportPanel:
             path = self.project
             replace = Path(name).exists()
             sizes = {}
-            opts = dict(title=self.title.get().strip(), lang=self.lang.get())
+            opts = dict(title=self.title.get().strip(), lang=self.lang.get(), cell=int(self.cell.get()))
+            if target in ("exe", "zip", "apk"):
+                opts.update(mode=mode, **signing)
             if target == "mini":
                 exporter = export_mini
-                opts = dict(target=kind, lang=self.lang.get())
+                opts = dict(target=kind, lang=self.lang.get(), cell=int(self.cell.get()), appid=self.appid.get().strip())
             elif target in ("html", "apk"):
                 exporter = export_android if target == "apk" else export_web
                 opts.update(full_font=self.full_font.get())
@@ -250,7 +393,6 @@ class ExportPanel:
                 opts.update(
                     single=target == "exe",
                     icon=self.icon.get() or None,
-                    cell=int(self.cell.get()),
                     fullscreen=self.full.get(),
                 )
             if self.snapshot_runtime:

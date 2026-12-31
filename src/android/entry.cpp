@@ -9,14 +9,14 @@
 #include <string>
 
 namespace {
-constexpr int cell = 8;
-static_assert(phos::kContentW * cell == 640 && phos::kContentH * cell == 360 && phos::kLogicFps == 60);
+static_assert(phos::kContentW == 80 && phos::kContentH == 45 && phos::kLogicFps == 60);
 
 struct Session {
+    const int cell;
     phos::Runtime game;
 
-    Session(const std::string& root, bool english)
-        : game(root + "/saves", {root + "/font.ttf", root + "/font-cn.otf"},
+    Session(const std::string& root, bool english, int pixels)
+        : cell(pixels), game(root + "/saves", {root + "/font.ttf", root + "/font-cn.otf"},
                english ? "en" : "zh", {true, false, cell}) {}
 };
 
@@ -48,10 +48,11 @@ std::string string_arg(JNIEnv* env, jstring value) {
 
 extern "C" {
 JNIEXPORT jlong JNICALL Java_org_phosphor_player_GameActivity_create(
-    JNIEnv* env, jclass, jstring path, jboolean english) {
+    JNIEnv* env, jclass, jstring path, jboolean english, jint pixels) {
     try {
+        if (pixels < 4 || pixels > 32) throw std::runtime_error("Invalid resolution");
         const auto root = string_arg(env, path);
-        auto state = std::make_unique<Session>(root, english);
+        auto state = std::make_unique<Session>(root, english, pixels);
         if (!state->game.load(root + "/game.phos")) {
             env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), state->game.error().c_str());
             return 0;
@@ -99,6 +100,7 @@ JNIEXPORT void JNICALL Java_org_phosphor_player_GameActivity_tick(
         auto& state = session(id);
         for (int i = 0; i < steps; ++i)
             if (!state.game.step()) throw std::runtime_error(state.game.error());
+        const unsigned cell = state.cell;
         AndroidBitmapInfo info{};
         if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS ||
             info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.width != phos::kContentW * cell ||

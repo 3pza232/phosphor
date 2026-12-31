@@ -9,14 +9,16 @@ namespace {
 std::unique_ptr<phos::Runtime> game;
 phos::ScreenImage image;
 std::string result;
-constexpr int cell = 8;
-static_assert(phos::kContentW * cell == 640 && phos::kContentH * cell == 360 && phos::kLogicFps == 60,
+int cell = 8;
+static_assert(phos::kContentW == 80 && phos::kContentH == 45 && phos::kLogicFps == 60,
               "Update the web player canvas, pointer mapping and frame clock");
 }
 
 extern "C" {
 
-EMSCRIPTEN_KEEPALIVE int phos_load(const char* language, int audio) {
+EMSCRIPTEN_KEEPALIVE int phos_load(const char* language, int audio, int pixels) {
+    if (pixels < 4 || pixels > 32) return 0;
+    cell = pixels;
     game.reset();
     image = {};
     phos::RuntimeServices services{audio != 0, false, cell, true};
@@ -29,7 +31,7 @@ EMSCRIPTEN_KEEPALIVE int phos_load(const char* language, int audio) {
     return game->load("/game.phos");
 }
 
-EMSCRIPTEN_KEEPALIVE const char* phos_error() { return game->error().c_str(); }
+EMSCRIPTEN_KEEPALIVE const char* phos_error() { return game ? game->error().c_str() : "Invalid resolution"; }
 
 EMSCRIPTEN_KEEPALIVE const char* phos_title() {
     result = game->title();

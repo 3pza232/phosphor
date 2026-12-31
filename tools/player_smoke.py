@@ -108,6 +108,13 @@ def verify(root, gl):
     subprocess.run([one, "--headless", "--frames", "2", "--report", report,
                     "--save-dir", root / "saves"], env=env, cwd=root, check=True, timeout=30)
     launch = json.loads(report.read_text(encoding="utf8"))
+    assert launch["build_mode"] == "release"
+    debug = export_game(src, root / "debug.exe", single=True, mode="debug", cell=24)
+    subprocess.run([debug, "--headless", "--frames", "2", "--report", report,
+                    "--save-dir", root / "debug-saves"], cwd=root, check=True, timeout=30,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    probe = json.loads(report.read_text(encoding="utf8"))
+    assert probe["build_mode"] == "debug" and probe["cell"] == 24 and probe["debug"] == launch["debug"]
     assert launch["cell"] == 16 and launch["fullscreen"] and launch["title"] == "星轨 · Orbit"
     assert not list(temp.iterdir()) and list(folder.iterdir()) == [one]
     state, embedded = play(one, root, "single", "--windowed")

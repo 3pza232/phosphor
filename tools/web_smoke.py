@@ -188,7 +188,7 @@ def rotate(page, width, height, tag=None):
 def playable(browser, folder):
     # 商店地址只进入拦截了 open 的测试桥，不实际访问或上传。
     url = "https://play.google.com/store/apps/details?id=org.phosphor.test"
-    for invalid in ("", "http://apps.apple.com/app/id123", "https://play.google.com/store"):
+    for invalid in ("http://apps.apple.com/app/id123", "https://play.google.com/store"):
         try:
             export_web(BANKSHOT, folder / "invalid.html", target="applovin", store_url=invalid)
             raise AssertionError("expected invalid link to fail")
@@ -214,12 +214,13 @@ def playable(browser, folder):
         except ValueError as err:
             assert "超过" in str(err)
     assert applovin.stat().st_size == sizes["output"]
-    for platform, file in (("google", google_page), ("applovin", applovin)):
+    trial = export_web(BANKSHOT, folder / "nolink.html", target="applovin", cell=12)
+    for platform, file in (("google", google_page), ("applovin", applovin), ("nolink", trial)):
         page = browser.new_page(offline=True, is_mobile=True, has_touch=True, viewport=dict(width=375,height=720))
         issues = []
         page.on("pageerror", lambda err: issues.append(str(err)))
         page.on("request", lambda req: issues.append(req.url) if req.url != file.as_uri() else None)
-        if platform == "applovin":
+        if platform != "google":
             page.add_init_script("""const events={};
                 window.clicks=[]; window.state='loading';
                 window.mraid={getState:()=>state, isViewable:()=>state==='default',
@@ -227,7 +228,7 @@ def playable(browser, folder):
                 window.ready=()=>{ state='default'; events.ready(); };
                 window.show=v=>events.viewableChange(v);""")
         page.goto(file.as_uri())
-        if platform == "applovin":
+        if platform != "google":
             assert not page.locator("#begin").is_visible()
             page.evaluate("ready()")
         page.locator("#begin").wait_for(timeout=8000)
@@ -257,20 +258,49 @@ def playable(browser, folder):
         rotate(page, 375, 720, platform+"-portrait")
         assert "on" not in (held.get_attribute("class") or "")
         page.mouse.up()
-        if platform == "applovin":
+        if platform != "google":
             assert page.evaluate("clicks.length") == 0
             frame = page.evaluate("() => {show(false);return phosphor.stats().frame}")
             page.wait_for_timeout(150)
             assert page.evaluate("phosphor.stats().frame") == frame
             page.evaluate("show(true)")
             page.wait_for_function("n => phosphor.stats().frame>n", arg=frame)
-            page.locator("#store").tap()
-            assert page.evaluate("clicks") == [url]
+            if platform == "applovin":
+                page.locator("#store").tap()
+                assert page.evaluate("clicks") == [url]
+            else:
+                assert not page.locator("#store").is_visible() and not page.evaluate("clicks.length")
+                assert page.evaluate("document.querySelector('canvas').width") == 960
         else:
             assert not page.locator("#store").is_visible()
         page.close()
         assert not issues, issues
     return dict(google_zip=google.stat().st_size, applovin_html=sizes["output"])
+
+
+def ashbound(browser, folder):
+    # 半格图标由运行时生成字形。以完整字体的桌面播放器为参照，直接核对两个图标。
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    file = export_web("ashbound", folder / "ash.html")
+    for key, mode, box in (("m", "armory", (104, 64, 136, 96)), ("h", "relic", (312, 80, 376, 144))):
+        page = browser.new_page(offline=True)
+        load(page, file)
+        for button, state in (("a", "camp"), (key, mode)):
+            page.keyboard.down(button)
+            page.wait_for_function("m => phosphor.observe().mode === m", arg=state, timeout=5000)
+            page.keyboard.up(button)
+        data = page.evaluate("document.querySelector('canvas').toDataURL().split(',')[1]")
+        actual = Image.open(BytesIO(base64.b64decode(data))).convert("RGB").crop(box)
+        page.close()
+        shot = folder / (mode + ".png")
+        execute(BUILD / "phosphor-player.exe", "--cart", ROOT / "package/carts/ashbound",
+                "--headless", "--frames", "30", "--key", "a", "--key", key, "--cell", "8",
+                "--screenshot", shot, "--save-dir", folder / mode)
+        expected = Image.open(shot).convert("RGB").crop(box)
+        assert len(expected.getcolors() or []) > 1 and expected.tobytes() == actual.tobytes(), mode
+    return "armory / relic pixels OK"
 
 
 def run(channel):
@@ -287,6 +317,7 @@ def run(channel):
             pass
         browser = p.chromium.launch(channel=channel)
         try:
+            report["ashbound"] = ashbound(browser, Path(scratch))
             report["playable"] = playable(browser, Path(scratch))
             for mobile in (False, True):
                 page = browser.new_page(viewport=dict(width=390, height=844) if mobile else dict(width=1120, height=780),

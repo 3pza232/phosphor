@@ -78,6 +78,8 @@ const licenses = /*LICENSE*/;
 const payload = /*GAME*/;
 const $ = s => document.querySelector(s);
 const canvas = $('canvas'), statusBox = $('output'), pauseBtn = $('#pause'), sound = $('#sound');
+canvas.width = payload.cell * 80;
+canvas.height = payload.cell * 45;
 const context = canvas.getContext('2d', {alpha:false});
 const english = payload.lang === 'en';
 document.documentElement.lang = payload.lang;
@@ -99,7 +101,7 @@ function layout() {
   const key = Math.floor(side ? Math.min(54, w*.070, (avail-bar-6)/3)
                                : Math.min(60,(w-72)/6,(avail-6)/6));
   const pad = 3*key + 6;
-  const width = Math.floor(Math.min(1100, side ? w-2*(pad+gap) : w,
+  const width = Math.floor(Math.min(Math.max(1100,canvas.width), side ? w-2*(pad+gap) : w,
                       (avail-(side ? bar : touch ? pad : 24))*16/9));
   const style = main.style;
   document.body.classList.toggle('touch',touch);
@@ -228,7 +230,7 @@ async function play() {
     });
   }
   const audio = !!(window.AudioContext || window.webkitAudioContext);
-  if (!M.ccall('phos_load','number',['string','number'],[payload.lang,+audio]))
+  if (!M.ccall('phos_load','number',['string','number','number'],[payload.lang,+audio,payload.cell]))
     throw Error(M.UTF8ToString(M._phos_error()));
   document.title = $('strong').textContent = payload.title || M.UTF8ToString(M._phos_title()) || payload.id;
   canvas.setAttribute('aria-label',document.title);
@@ -281,7 +283,7 @@ async function play() {
   }
   // BEGIN MRAID
   visibilityChanged = sync;
-  if (bridge) {
+  if (bridge && payload.store) {
     const store = $('#store');
     store.textContent = english ? 'Install' : '下载';
     store.hidden = false;
@@ -347,7 +349,7 @@ async function play() {
         if (!ptr) { failed = suspended = true; M._phos_pause(1); fail(M.UTF8ToString(M._phos_error()) || 'Render failed'); return; }
         // Wasm 扩容后旧 ArrayBuffer 会失效，即使地址相同也必须重建视图。
         if (!frameImage || frameImage.data.buffer !== M.HEAPU8.buffer || frameImage.data.byteOffset !== ptr) {
-          frameImage = new ImageData(new Uint8ClampedArray(M.HEAPU8.buffer,ptr,640*360*4),640,360);
+          frameImage = new ImageData(new Uint8ClampedArray(M.HEAPU8.buffer,ptr,canvas.width*canvas.height*4),canvas.width,canvas.height);
         }
         context.putImageData(frameImage,0,0);
         timings[frame++ % timings.length] = performance.now()-start;

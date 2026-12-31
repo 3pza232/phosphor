@@ -80,11 +80,11 @@ class SnapshotExport(ExportPanel):
         win.title("PHOSPHOR Editor    /    导出游戏")
         win.protocol("WM_DELETE_WINDOW", self.close)
         # 预留 Web 试玩广告的商店链接、字体选项和格式提示。
-        win.minsize(750, 540)
+        win.minsize(750, 580)
         win.configure(bg=BG)
         win.geometry(
-            f"820x540+{max(0, parent.winfo_rootx() + (parent.winfo_width() - 820) // 2)}"
-            f"+{max(0, parent.winfo_rooty() + (parent.winfo_height() - 540) // 2)}"
+            f"820x590+{max(0, parent.winfo_rootx() + (parent.winfo_width() - 820) // 2)}"
+            f"+{max(0, parent.winfo_rooty() + (parent.winfo_height() - 590) // 2)}"
         )
         header = tk.Frame(win, bg=PANEL, padx=22, pady=16)
         header.pack(fill="x")
@@ -97,7 +97,7 @@ class SnapshotExport(ExportPanel):
         footer = tk.Frame(win, bg=PANEL, padx=22, pady=10)
         footer.pack(side="bottom", fill="x")
         label(footer, textvariable=self.message, fg=SOFT, width=1).pack(fill="x")
-        form = ttk.Frame(win, padding=(22, 18))
+        form = ttk.Frame(win, padding=(22, 13))
         form.pack(fill="both", expand=True)
         self.make_export(form)
         win.grab_set()
@@ -109,6 +109,7 @@ class SnapshotExport(ExportPanel):
         if self.job:
             self.message.set("导出完成后可关闭窗口")
             return
+        self.signing.clear()
         self.worker.shutdown(wait=False)
         self.work.cleanup()
         self.root.destroy()

@@ -111,7 +111,7 @@ def create_project(parent, name):
             shutil.copyfile(TEMPLATE / filename, stage / filename)
         if not INSTALLED:
             (dev / "sdk.local").write_text(str(SDK), encoding="utf8")
-        (stage / ".gitignore").write_text("/dev/sdk.local\n/.phosphor/\n/build/\n__pycache__/\n", encoding="utf8")
+        (stage / ".gitignore").write_text("/dev/sdk.local\n/.phosphor/\n/build/\n*.jks\n*.keystore\n*.p12\n*.pfx\n__pycache__/\n", encoding="utf8")
         init_repository(stage, name)
         if target.exists():
             raise FileExistsError(str(target))

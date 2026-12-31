@@ -5,6 +5,7 @@ import subprocess
 import wave
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import json
 import time
 import tkinter as tk
 from unittest.mock import patch
@@ -139,7 +140,11 @@ def verify(tmp):
         path = app.project
         app.icon.set(str(path / "sample.png"))
         app.title.set("Map Lab")
-        app.cell.set("14")
+        assert app.mode.get() == "Release" and app.resolution.get() == "960 × 540"
+        app.resolution.current(10)
+        app.resolution.event_generate("<<ComboboxSelected>>")
+        app.root.update()
+        assert app.cell.get() == "14"
         app.icon.set(str(path / "sample.png"))
         app.target.set("zip")
         out = tmp / "map.zip"
@@ -166,7 +171,8 @@ def verify(tmp):
             check=True,
             timeout=20,
         )
-        assert "Map Lab" in report.read_text(encoding="utf8")
+        settings = json.loads(report.read_text(encoding="utf8"))
+        assert settings["title"] == "Map Lab" and settings["cell"] == 14 and settings["build_mode"] == "release"
         app.target.set("mini")
         for label, target in app.MINI_FORMATS.items():
             app.mini_format.set(label)
@@ -178,7 +184,7 @@ def verify(tmp):
                 app.export()
                 wait(view)
                 assert dialog.call_args.kwargs["initialdir"] == dest.parent
-                exporter.assert_called_once_with(path, str(dest), target=target, lang=app.lang.get(),
+                exporter.assert_called_once_with(path, str(dest), target=target, lang=app.lang.get(), cell=8, appid="",
                                                  runtime=app.snapshot_runtime)
         app.target.set("html")
         app.full_font.set(True)
@@ -196,6 +202,7 @@ def verify(tmp):
                 title="Map Lab",
                 lang="zh",
                 full_font=True,
+                cell=8,
                 target="web",
                 sizes={},
                 store_url="",
@@ -224,6 +231,13 @@ def verify(tmp):
         with patch("editor_export.font_tools", return_value=None):
             app.target.set("apk")
             assert app.full_font.get()
+        with patch.object(app, "configure_signing") as configure:
+            app.export()
+            configure.assert_called_once()
+        app.mode.set("Debug")
+        app.cell.set("16")
+        app.root.update()
+        assert app.root.winfo_height() >= app.root.winfo_reqheight(), app.root.winfo_reqheight()
         apk = tmp / "map.apk"
         with (
             patch("tkinter.filedialog.asksaveasfilename", return_value=str(apk)),
@@ -235,6 +249,8 @@ def verify(tmp):
                 path,
                 str(apk),
                 False,
+                cell=16,
+                mode="debug",
                 title="Map Lab",
                 lang="zh",
                 full_font=True,

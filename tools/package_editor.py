@@ -26,6 +26,7 @@ def package():
     for rel in (
         "phosphor-cli.exe",
         "phosphor-player.exe",
+        "phosphor-player-debug.exe",
         "theme/font/default/font.ttf",
         "theme/font/default/font-cn.otf",
     ):

@@ -9,11 +9,38 @@ import subprocess
 from tempfile import TemporaryDirectory
 import zipfile
 
+from export_options import add_build_mode, add_resolution, check_key, signing_options, validate_cell
 from game_resources import embed, icons
 
 from product_paths import BIN as BUILD, ROOT, INSTALLED, CONTENT, WORK, OFL, player_path
 
 OUT = WORK / "exports"
+
+
+def sign_windows(exe, key, password):
+    # 不导入证书到用户证书库。只给已嵌入资源的临时副本签名，ZIP 随后收录该副本。
+    import base64
+    shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    script = """
+$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+$info = [Console]::ReadLine() | ConvertFrom-Json
+$cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new($info.key, $info.secret)
+try {
+    if (!$cert.HasPrivateKey) { exit 2 }
+    $s = Set-AuthenticodeSignature -LiteralPath $info.exe -Certificate $cert -HashAlgorithm SHA256 -IncludeChain NotRoot
+    if ($s.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or $s.Status -notin 'Valid','NotTrusted','UnknownError') { exit 3 }
+    $check = Get-AuthenticodeSignature -LiteralPath $info.exe
+    if ($check.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or $check.Status -in 'HashMismatch','NotSigned') { exit 4 }
+} finally { $cert.Dispose() }
+"""
+    command = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-EncodedCommand", command],
+                            input=(json.dumps(dict(key=str(key), exe=str(exe), secret=password)) + "\n").encode(),
+                            capture_output=True, timeout=90, creationflags=subprocess.CREATE_NO_WINDOW,
+                            cwd=shell.parent, env=dict(os.environ, PSModulePath=str(shell.parent / "Modules")))
+    if result.returncode:
+        raise ValueError("Windows 签名失败，请检查 PFX 密码和代码签名证书的私钥、用途及有效期")
 
 
 def export_folder(source, target):
@@ -88,8 +115,12 @@ def publish(package, output, force):
 
 
 def export_game(source, output=None, force=False, *, single=False, title="", icon=None,
-                cell=12, lang="zh", fullscreen=False, runtime=BUILD):
-    if not 4 <= cell <= 32 or lang not in ("zh", "en") or len(title) > 128 or "\0" in title:
+                cell=12, lang="zh", fullscreen=False, runtime=BUILD, mode="release",
+                keystore=None, password=""):
+    if mode not in ("release", "debug"):
+        raise ValueError("未知 Windows 构建模式")
+    validate_cell(cell)
+    if lang not in ("zh", "en") or len(title) > 128 or "\0" in title:
         raise ValueError("启动参数不合法，请检查字号、语言和标题")
     config = dict(title=title, cell=cell, lang=lang, fullscreen=fullscreen, custom_icon=bool(icon))
     source = Path(source)
@@ -97,7 +128,8 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
         source = CONTENT / "carts" / source
     source = source.resolve(strict=True)
     cli = runtime / "phosphor-cli.exe"
-    player = player_path(runtime)
+    key = check_key(source, keystore, (".pfx", ".p12")) if keystore else None
+    player = player_path(runtime) if mode == "release" else runtime / "phosphor-player-debug.exe"
     if not player.is_file() or not cli.is_file():
         raise RuntimeError("请先运行 cmake --preset dev 和 cmake --build --preset dev")
     info = json.loads(execute(cli, "--check-cart", source, "--json"))
@@ -107,9 +139,10 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
     if name in {"aux", "prn", "con", "nul", *(f"{p}{n}" for p in ("com", "lpt") for n in range(10))}:
         name = "game-" + name
     suffix = ".exe" if single else ".zip"
-    output = Path(output).absolute() if output else export_folder(source, "exe") / f"{name}-win64{suffix}"
+    tag = "-debug" if mode == "debug" else ""
+    output = Path(output).absolute() if output else export_folder(source, "exe") / f"{name}-win64{tag}{suffix}"
     check_destination(source, output)
-    if output.suffix.lower() != suffix or output.resolve() in (cli, player):
+    if output.suffix.lower() != suffix or output.resolve() in (cli, player_path(runtime), runtime / "phosphor-player-debug.exe"):
         raise ValueError(f"请指定独立 {suffix} 文件")
     if output.exists() and not force:
         raise FileExistsError(f"{output} 已存在，如需替换请指定 --force")
@@ -123,6 +156,8 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
         execute(player, "--cart", cart, "--headless", "--frames", "3",
                 "--save-dir", tmp / "saves", "--report", tmp / "state.json")
         state = json.loads((tmp / "state.json").read_text(encoding="utf8"))
+        if state.get("build_mode", "release") != mode:
+            raise RuntimeError("Player 与构建模式不匹配，请重新构建运行库")
         exe = tmp / (name + ".exe")
         shutil.copyfile(player, exe)
         font_dir = (CONTENT if runtime == BUILD else runtime) / "theme/font/default"
@@ -135,6 +170,8 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
                 212: (font_dir / "font-cn.otf").read_bytes(), 213: png,
                 215: license_file.read_bytes() + b"\n\n" + notices().encode("utf8"),
             })
+            if key:
+                sign_windows(exe, key, password)
             # 移走外置卡带再验证，防止意外从同目录加载成功。
             cart.rename(tmp / "packed.phos")
             execute(exe, "--headless", "--frames", "3", "--save-dir", tmp / "embedded-saves",
@@ -146,6 +183,8 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
         else:
             if icon or title or cell != 12 or lang != "zh" or fullscreen:
                 embed(exe, config, ico if icon else None)
+            if key:
+                sign_windows(exe, key, password)
             package = tmp / "output.zip"
             with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
                 z.write(exe, f"{name}/{name}.exe")
@@ -179,13 +218,14 @@ if __name__ == "__main__":
     parser.add_argument("--single", action="store_true", help="生成单个 Windows EXE")
     parser.add_argument("--title", default="", help="游戏窗口标题")
     parser.add_argument("--icon", type=Path, help="自定义图标 PNG、JPG 或 ICO")
-    parser.add_argument("--cell", type=int, default=12, help="每格像素数 4..32")
+    add_resolution(parser, 12)
+    add_build_mode(parser)
     parser.add_argument("--lang", choices=("zh", "en"), default="zh")
     parser.add_argument("--fullscreen", action="store_true")
     options = parser.parse_args()
     try:
         print(export_game(options.cart, options.out, options.force, single=options.single,
                           title=options.title, icon=options.icon, cell=options.cell,
-                          lang=options.lang, fullscreen=options.fullscreen))
+                          lang=options.lang, fullscreen=options.fullscreen, **signing_options(options)))
     except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"导出失败，{error}\n")

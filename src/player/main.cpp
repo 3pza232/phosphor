@@ -23,6 +23,12 @@ namespace {
 namespace fs = std::filesystem;
 using namespace phos;
 
+#ifdef PHOS_DEBUG_PLAYER
+constexpr bool debug_build = true;
+#else
+constexpr bool debug_build = false;
+#endif
+
 struct Options {
     std::string cart = "game.phos", saves = "saves", language = "zh", screenshot, report;
     std::string title, notices;
@@ -157,7 +163,7 @@ void play(Runtime& game, const Options& o, const std::vector<std::string>& fonts
     bool capture_esc = game.captures_escape();
     WindowHandlers handlers{&game.input(), &esc, &settings, &shot, &console, &paused, &capture_esc};
     std::string error;
-    auto window = Window::create(width, height, o.title.empty() ? game.title() : o.title,
+    auto window = Window::create(width, height, (debug_build ? "[Debug] " : "") + (o.title.empty() ? game.title() : o.title),
                                  handlers, error, o.window);
     if (!window.valid()) throw std::runtime_error(error);
     Renderer renderer;
@@ -274,6 +280,9 @@ void run(Options o) {
     if (fonts.empty()) throw std::runtime_error("missing theme/font/default");
     Runtime game(o.saves, fonts, o.language, {!o.mute && !o.headless, !o.offline && !o.headless, o.cell});
     if (!game.load(o.cart, o.seed)) throw std::runtime_error(game.error());
+    if (debug_build)
+        std::fprintf(stderr, "[player] Debug %s  %dx%d  %s\n", phos::kVersion,
+                     kContentW * o.cell, kContentH * o.cell, o.cart.c_str());
     Profile profile;
     std::vector<player::Checkpoint> states;
     if (o.headless) {
@@ -294,6 +303,7 @@ void run(Options o) {
         std::ofstream file(o.report, std::ios::binary);
         const auto debug = states.empty() ? game.observe() : states.back().debug;
         file << "{\"player_version\":" << json::quote(phos::kVersion) << ",\"title\":" << json::quote(o.title.empty() ? game.title() : o.title)
+             << ",\"build_mode\":" << json::quote(debug_build ? "debug" : "release")
              << ",\"cell\":" << o.cell << ",\"language\":" << json::quote(o.language)
              << ",\"fullscreen\":" << (o.window.fullscreen ? "true" : "false")
              << ",\"audio\":"

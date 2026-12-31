@@ -59,7 +59,7 @@ class Sandbox:
         sdk = os.getenv("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"]
         output = self.base / "debug.apk"
         self.run(home / "cli/phosphor-cli.exe", "project", "--project", self.cwd / "signal",
-                 "export", "--target", "android", "--out", output,
+                 "export", "--target", "android", "--mode", "debug", "--out", output,
                  PATH=str(jdk) + ";" + self.env["PATH"], ANDROID_HOME=sdk, JAVA_HOME=str(jdk.parent))
         with zipfile.ZipFile(output) as apk:
             assert apk.testzip() is None
@@ -158,6 +158,13 @@ class Sandbox:
         assert fingerprint(sample) == fingerprint(self.data / "shell/carts/tidepost")
         assert not (self.data / "shell/carts/life").exists()
         if exports:
+            debug = self.base / "check-debug.exe"
+            self.run(*command, "export", "--target", "exe", "--mode", "debug", "--resolution", "1280x720",
+                     "--out", debug)
+            report = self.base / "debug.json"
+            self.run(debug, "--headless", "--frames", "2", "--report", report, "--save-dir", self.base / "saves")
+            launch = json.loads(report.read_bytes())
+            assert launch["cell"] == 16 and launch["build_mode"] == "debug"
             for target in ("wechat", "douyin"):
                 self.run(*command, "export", "--target", target)
                 dest = next((project / "build" / target).iterdir())
@@ -165,9 +172,7 @@ class Sandbox:
             for target, name in (("exe", "standalone.exe"), ("zip", "game.zip"), ("web", "offline.html"),
                                  ("google", "ad.zip"), ("applovin", "ad.html")):
                 dest = self.base / name
-                extra = ["--store-url", "https://play.google.com/store/apps/details?id=org.example.demo"]
-                self.run(*command, "export", "--target", target, "--out", dest,
-                         *(extra if target == "applovin" else []))
+                self.run(*command, "export", "--target", target, "--out", dest)
                 if name.endswith("zip"):
                     with zipfile.ZipFile(dest) as archive:
                         assert archive.testzip() is None

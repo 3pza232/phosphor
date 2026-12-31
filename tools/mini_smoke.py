@@ -43,6 +43,7 @@ async ({api, loader, files, entry, host, engine, missing, services, stored, read
         getFileSystemManager: () => ({readFileSync:read}),
         createCanvas() {
             const c = document.createElement('canvas');
+            if (screen) window.surface = c;
             if (!screen) {
                 screen = document.body.appendChild(c);
                 c.style.cssText = 'display:block;width:100vw;height:100vh';
@@ -212,6 +213,7 @@ def exercise(browser, path, target):
             const pixels = canvas.getContext('2d').getImageData(canvas.width/2-200,canvas.height/2-150,400,300);
             return pixels.data.some((v,i) => i%4 === 1 && v>180);
         }"""), "no bright pixels in the game area"
+        assert page.evaluate("[surface.width,surface.height]") == [960, 540]
         page.screenshot(path=OUT / f"{target}-start.png")
         tap("b")
         page.evaluate("advance(60)")
@@ -247,7 +249,7 @@ def main():
         browser = p.chromium.launch(channel="chrome")
         try:
             for target in TARGETS:
-                path = export_mini(CART, Path(work) / target, target=target)
+                path = export_mini(CART, Path(work) / target, target=target, cell=12)
                 try:
                     export_mini(CART, path, target=target)
                 except FileExistsError:

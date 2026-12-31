@@ -173,7 +173,15 @@ def add_arguments(parser):
                                              "wechat", "douyin"], default="exe")
     parser.add_argument("--appid", default="", help="微信或抖音小游戏 AppID，可在导入时选择")
     parser.add_argument("--out", type=Path)
-    parser.add_argument("--store-url", default="")
+    parser.add_argument("--store-url", default="", help="仅 AppLovin 可选，留空隐藏下载按钮")
+    from export_options import add_android_options, add_build_mode, add_resolution
+    add_resolution(parser)
+    add_build_mode(parser)
+    add_android_options(parser)
+    parser.add_argument("--title", default="")
+    parser.add_argument("--icon", type=Path)
+    parser.add_argument("--fullscreen", action="store_true")
+    parser.add_argument("--full-font", action="store_true")
 
 
 def handle(args):
@@ -198,20 +206,34 @@ def handle(args):
     args.runtime = resolve_sdk(project)
     if args.action == "export":
         from export_game import export_game
+        from export_options import signing_options
         from export_mini import export_mini
         from export_android import export_android
         from export_web import export_web
         versions_text, mismatch = versions(project)
         if mismatch:
             raise ValueError(f"请使用与项目匹配的安装版导出。{versions_text}")
-        if args.target in ("wechat", "douyin"):
-            result = export_mini(project, args.out, target=args.target, appid=args.appid)
-        elif args.target in ("exe", "zip"):
-            result = export_game(project, args.out, single=args.target == "exe")
-        elif args.target == "android":
-            result = export_android(project, args.out)
+        windows = args.target in ("exe", "zip")
+        mini = args.target in ("wechat", "douyin")
+        android = args.target == "android"
+        if (args.store_url and args.target != "applovin" or args.appid and not mini
+                or args.fullscreen and not windows or args.full_font and (windows or mini)
+                or (args.alias or args.package_id or args.version_code != 1 or args.version_name != "1.0") and not android
+                or (args.keystore or args.mode != "release" or args.icon) and not (windows or android)
+                or args.title and mini):
+            raise ValueError("导出选项与目标不匹配，请检查 --target 和平台专用参数")
+        common = dict(lang=args.lang, cell=args.cell if args.cell is not None else (12 if windows else 8))
+        if mini:
+            result = export_mini(project, args.out, target=args.target, appid=args.appid, **common)
+        elif windows:
+            result = export_game(project, args.out, single=args.target == "exe", title=args.title,
+                                 icon=args.icon, fullscreen=args.fullscreen, **common, **signing_options(args))
+        elif android:
+            result = export_android(project, args.out, title=args.title, icon=args.icon, full_font=args.full_font,
+                                    **common, **signing_options(args, android=True))
         else:
-            result = export_web(project, args.out, target=args.target, store_url=args.store_url)
+            result = export_web(project, args.out, target=args.target, store_url=args.store_url,
+                                title=args.title, full_font=args.full_font, **common)
         print(result)
         return True
     return False

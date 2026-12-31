@@ -165,6 +165,13 @@ target_include_directories(phos_desktop PRIVATE ${EXTERN}/stb)
 target_link_libraries(phos_desktop PUBLIC phos_engine PRIVATE glad glfw opengl32 gdi32 user32 shell32 imm32)
 add_executable(phosphor-player WIN32 src/player/main.cpp)
 target_link_libraries(phosphor-player PRIVATE phos_desktop)
+# 游戏调试包保留控制台和 Player 调试符号。引擎库与正式包共用，保持相同的模拟逻辑。
+add_executable(phosphor-player-debug src/player/main.cpp)
+target_link_libraries(phosphor-player-debug PRIVATE phos_desktop)
+target_compile_definitions(phosphor-player-debug PRIVATE PHOS_DEBUG_PLAYER=1)
+if(MINGW)
+    target_compile_options(phosphor-player-debug PRIVATE -Og -g1 -UNDEBUG "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.")
+endif()
 
 add_executable(phosphor-shell WIN32 ${PHOS_SOURCES})
 target_include_directories(phosphor-shell PRIVATE
@@ -199,6 +206,7 @@ if(WIN32)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tools/phos_icon.rc.in"
                    "${CMAKE_BINARY_DIR}/phos_icon.rc" @ONLY)
     target_sources(phosphor-player PRIVATE "${CMAKE_BINARY_DIR}/phos_icon.rc")
+    target_sources(phosphor-player-debug PRIVATE "${CMAKE_BINARY_DIR}/phos_icon.rc")
     set(PHOS_PROGRAM "phosphor-shell")
     set(PHOS_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/package/theme/icon/phosphor-shell.ico")
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tools/phos_icon.rc.in"
@@ -281,4 +289,4 @@ add_custom_target(assemble_package ALL
     COMMENT "同步 PHOSPHOR 运行包（真实文件，可直接发包）")
 # Agent 和 Editor 共享开发命令及播放器，开发单卡时无需构建游戏机外壳。
 add_custom_target(phosphor-sdk)
-add_dependencies(phosphor-sdk assemble_package phosphor-cli phosphor-player)
+add_dependencies(phosphor-sdk assemble_package phosphor-cli phosphor-player phosphor-player-debug)

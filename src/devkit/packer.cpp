@@ -45,7 +45,12 @@ std::vector<fs::path> collect_files(const fs::path& root, Tree tree, std::error_
             name == ".mcp.json" || name == ".gitattributes")) continue;
         const bool regular = it->is_regular_file(ec);
         if (ec) break;
-        if (!regular || it->path().extension() == ".phos") continue;
+        if (!regular) continue;
+        // 项目目录里的本地签名材料不能随卡带分发，扩展名按 ASCII 忽略大小写。
+        auto ext = it->path().extension().string();
+        for (char& c : ext) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (ext == ".phos" || ext == ".jks" || ext == ".keystore" ||
+            ext == ".p12" || ext == ".pfx") continue;
         files.push_back(it->path().lexically_relative(root));
     }
     // 稳定顺序：同样的输入产出同样的包，便于比对与复现

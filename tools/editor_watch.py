@@ -16,6 +16,7 @@ from PIL import Image
 from product_paths import font_root
 
 MIB = 1024 * 1024
+NON_ASSETS = {".phos", ".jks", ".keystore", ".pfx", ".p12"}
 IGNORED = {".cache", ".git", ".phosphor", "__pycache__", "node_modules"}
 
 
@@ -304,7 +305,8 @@ def committed(project):
         if "\\" in raw or ":" in raw or ".." in raw.split("/"):
             raise ValueError("不支持的卡带路径")
         rel = Path(raw).relative_to(prefix)
-        if any(key in IGNORED for key in rel.parts) or rel.parts[0] in ("dev", "build"):
+        if (any(key in IGNORED for key in rel.parts) or rel.parts[0] in ("dev", "build")
+                or rel.suffix.lower() in NON_ASSETS):
             continue
         reserved = getattr(os.path, "isreserved", lambda s: Path(s).is_reserved())
         if any(part.rstrip(" .") != part or reserved(part) for part in rel.parts):
@@ -343,7 +345,7 @@ def snapshot(use_git, project, temp):
         listing = {
             rel: stamp
             for rel, stamp in files(project, limit=12000).items()
-            if rel.parts[0] != "dev" and rel.suffix.lower() != ".phos"
+            if rel.parts[0] != "dev" and rel.suffix.lower() not in NON_ASSETS
         }
         if sum(size for _, size in listing.values()) > 128 * MIB:
             raise ValueError("工作区预览超过 128 MiB")

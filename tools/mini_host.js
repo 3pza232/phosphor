@@ -1,8 +1,8 @@
-// 共用的单卡宿主。第一个 Canvas 属于屏幕，后续画布只用于上传 640×360 RGBA。
-const W = 640, H = 360, STEP = 1000 / 60;
+// 共用的单卡宿主。第一个 Canvas 属于屏幕，后续画布只用于上传游戏分辨率的 RGBA 图像。
+const STEP = 1000 / 60;
 const BG = '#09101e', INK = '#d9eaff', MINT = '#49efd3';
 
-function display(api) {
+function display(api, W, H) {
   const screen = api.createCanvas(), ctx = screen.getContext('2d');
   const surface = api.createCanvas();
   surface.width = W;
@@ -266,6 +266,7 @@ function audio(api, game) {
 }
 
 module.exports = async function start(api, wasm, options) {
+  const W = options.cell * 80, H = options.cell * 45;
   let sound, flush;
   let view, game, input, hidden = false, stopped = false, queued = null;
   let last, elapsed = 0, frame;
@@ -314,7 +315,7 @@ module.exports = async function start(api, wasm, options) {
     schedule();
   }
   try {
-    view = display(api);
+    view = display(api, W, H);
     view.message('PHOSPHOR', options.id);
     api.onHide(() => {
       hidden = true;
@@ -339,7 +340,7 @@ module.exports = async function start(api, wasm, options) {
     phase = 'load';
     flush = saves(api, game.FS, options.id);
     sound = audio(api, game);
-    if (!game.ccall('phos_load', 'number', ['string', 'number'], [options.lang, sound ? 1 : 0]))
+    if (!game.ccall('phos_load', 'number', ['string', 'number', 'number'], [options.lang, sound ? 1 : 0, options.cell]))
       throw Error(game.UTF8ToString(game._phos_error()));
     input = controls(api, view, game, sound);
     phase = 'frame';

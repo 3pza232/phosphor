@@ -253,10 +253,13 @@ def test(mcp):
         generated = project / "build/wechat/demo/runtime"
         generated.mkdir(parents=True)
         (generated / "engine.js").write_text("not a game resource")
+        private = ["test.JKS", "local.keystore", "cert.P12", "windows.pfx"]
+        for name in private:
+            (project / name).write_bytes(b"private")
         packed = Path(launch("pack")["output"])
         assert packed.parent.parent == project / "build/phos"
         with ZipFile(packed) as archive:
-            assert "main.lua" in archive.namelist()
+            assert "main.lua" in archive.namelist() and not set(private).intersection(archive.namelist())
             assert not any(n.startswith((".", "dev/", "build/", "AGENTS.md")) for n in archive.namelist())
         if mcp:
             asyncio.run(client(project))

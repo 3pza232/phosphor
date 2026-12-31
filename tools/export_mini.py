@@ -8,6 +8,7 @@ import re
 import shutil
 from tempfile import TemporaryDirectory
 
+from export_options import add_resolution, validate_cell
 from export_game import BUILD, OUT, check_destination, export_folder, notices, pack_cart
 from product_paths import INSTALLED, ROOT
 from export_web import CONTENT, FONTS, RUNTIME, chinese_font
@@ -19,7 +20,8 @@ TARGETS = {
 }
 
 
-def export_mini(source, output=None, *, target, appid="", lang="zh", runtime=BUILD):
+def export_mini(source, output=None, *, target, appid="", lang="zh", runtime=BUILD, cell=8):
+    validate_cell(cell)
     if target not in TARGETS or lang not in ("zh", "en"):
         raise ValueError("无效的小游戏平台或语言")
     if appid and not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", appid):
@@ -50,7 +52,7 @@ def export_mini(source, output=None, *, target, appid="", lang="zh", runtime=BUI
             config["compileType"] = "game"
         if appid:
             config["appid"] = appid
-        options = json.dumps(dict(id=name, lang=lang, platform=target))
+        options = json.dumps(dict(id=name, lang=lang, platform=target, cell=cell))
         entry = (
             f"require('./runtime/host.js')({api}, "
             f"typeof {wasm} !== 'undefined' ? {wasm} : null, {options});\n"
@@ -93,6 +95,7 @@ def export_mini(source, output=None, *, target, appid="", lang="zh", runtime=BUI
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    add_resolution(parser, 8)
     parser.add_argument("--cart", required=True, help="出厂卡带 ID、源码目录或 .phos")
     parser.add_argument("--target", choices=TARGETS, required=True)
     parser.add_argument("--out", type=Path, help="新的工程目录")
@@ -100,7 +103,7 @@ if __name__ == "__main__":
     parser.add_argument("--lang", choices=("zh", "en"), default="zh")
     args = parser.parse_args()
     try:
-        path = export_mini(args.cart, args.out, target=args.target, appid=args.appid, lang=args.lang)
+        path = export_mini(args.cart, args.out, target=args.target, appid=args.appid, lang=args.lang, cell=args.cell)
     except (OSError, ValueError, RuntimeError) as err:
         parser.error(str(err))
     print(f"{path}   {sum(p.stat().st_size for p in path.rglob('*') if p.is_file()):,} bytes")

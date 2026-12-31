@@ -16,13 +16,14 @@ import java.util.zip.ZipFile;
 // JNI state and the reusable bitmap are owned by one Activity on the UI thread.
 public final class GameActivity extends Activity {
     static { System.loadLibrary("phosphor-android"); }
-    private static native long create(String path, boolean english);
+    private static native long create(String path, boolean english, int cell);
     private static native void destroy(long session);
     private static native void suspend(long session, boolean paused, boolean mute);
     private static native void key(long session, String name, boolean down);
     private static native void pointer(long session, float x, float y, float wheel);
     private static native void tick(long session, int steps, Bitmap bitmap);
 
+    private int cell;
     private long session;
     private GameView game;
     private boolean resumed, focused, failed, english;
@@ -37,7 +38,10 @@ public final class GameActivity extends Activity {
             try (InputStream input = getAssets().open("language")) {
                 english = input.read() == 'e';
             }
-            session = create(root.getAbsolutePath(), english);
+            try (InputStream input = getAssets().open("cell")) {
+                cell = input.read();
+            }
+            session = create(root.getAbsolutePath(), english, cell);
             game = new GameView(this);
             setContentView(game);
         } catch (Exception error) {
@@ -105,7 +109,7 @@ public final class GameActivity extends Activity {
     }
 
     private final class GameView extends View implements Choreographer.FrameCallback {
-        private final Bitmap frame = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888);
+        private final Bitmap frame = Bitmap.createBitmap(80 * cell, 45 * cell, Bitmap.Config.ARGB_8888);
         private final RectF screen = new RectF();
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final String[] names = {"up","left","right","down","y","x","a","b","select","start","mute","pause"};

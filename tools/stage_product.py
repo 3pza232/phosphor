@@ -45,7 +45,7 @@ def assemble(root, runtime):
     version = source_version()
     if built_version(BUILD / "phosphor-shell.exe") != version:
         raise PackageError("Shell 版本不匹配，请重新构建")
-    for exe in ("phosphor-shell", "phosphor-cli", "phosphor-player", "phosphor-mcp", "editor-entry"):
+    for exe in ("phosphor-shell", "phosphor-cli", "phosphor-player", "phosphor-player-debug", "phosphor-mcp", "editor-entry"):
         if native_version(BUILD / (exe + ".exe")) != version:
             raise PackageError(f"{exe} 文件版本不匹配，请重新构建")
     items = []
@@ -86,7 +86,7 @@ def assemble(root, runtime):
         elif name.lower().endswith(".dll"):
             raise PackageError(f"静态构建不应依赖未知 DLL：{src}")
         add(src, name)
-    for exe in ("phosphor-cli.exe", "phosphor-player.exe", "phosphor-mcp.exe"):
+    for exe in ("phosphor-cli.exe", "phosphor-player.exe", "phosphor-player-debug.exe", "phosphor-mcp.exe"):
         add(BUILD / exe, "cli/" + exe)
     add(BUILD / "editor-entry.exe", "editor/phosphor-editor.exe")
     for rel in PROJECT_FILES:

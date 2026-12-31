@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 import zipfile
 import zlib
 
+from export_options import add_resolution, validate_cell
 from product_paths import CONTENT, INSTALLED, SDK
 from export_game import ROOT, BUILD, OUT, check_destination, execute, export_folder, notices, pack_cart, publish
 
@@ -43,6 +44,8 @@ def chinese_font(cart, full):
     subset, TTFont = tools
 
     chars = set(range(32, 127))
+    # plot / pixels 与 UI 在运行时组合方块和边框，Lua 源文件未必含有这些字形。
+    chars.update(range(0x2500, 0x25A0))
     chars.update(map(ord, "▴▸▾◂▲▼◀▶←↑→↓…，。！？：、—·×÷±°★☆●○□■◆◇✓✕♥�"))
     remaining = 16 << 20
     with zipfile.ZipFile(cart) as archive:
@@ -82,10 +85,12 @@ def encode(data):
 
 
 def export_web(source, output=None, force=False, *, title="", lang="zh", full_font=False,
-               runtime=BUILD, target="web", store_url="", sizes=None):
+               runtime=BUILD, target="web", store_url="", sizes=None, cell=8):
+    validate_cell(cell)
+    store_url = store_url.strip()
     if target not in TARGETS:
         raise ValueError("未知网页导出目标")
-    if target == "applovin":
+    if target == "applovin" and store_url:
         link = urlsplit(store_url)
         google = (link.netloc == "play.google.com" and link.path == "/store/apps/details"
                   and parse_qs(link.query).get("id"))
@@ -94,7 +99,7 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
                 or any(ch.isspace() or ord(ch) < 32 for ch in store_url)):
             raise ValueError("AppLovin 需要完整的 Google Play 或 App Store HTTPS 商品链接")
     elif store_url:
-        raise ValueError("只有 AppLovin 需要指定商店链接")
+        raise ValueError("只有 AppLovin 可指定商店链接")
     if lang not in ("zh", "en") or len(title) > 128 or "\0" in title:
         raise ValueError("请检查标题和默认语言")
     script = RUNTIME / "phosphor-web.js"
@@ -126,10 +131,10 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
             # 在离线播放器中预先绘制封面。广告实例在用户点按前不加载卡带、不走时钟。
             shot = Path(scratch) / "poster.png"
             execute(runtime / "phosphor-player.exe", "--cart", cart, "--headless", "--offline", "--mute",
-                    "--lang", lang, "--frames", "30", "--cell", "8", "--screenshot", shot,
+                    "--lang", lang, "--frames", "30", "--cell", str(cell), "--screenshot", shot,
                     "--save-dir", Path(scratch) / "saves")
             poster = base64.b64encode(shot.read_bytes()).decode("ascii")
-        payload = dict(id=name, title=title, lang=lang, target=target, store=store_url,
+        payload = dict(id=name, cell=cell, title=title, lang=lang, target=target, store=store_url,
                        poster=poster, wasm=encode(wasm.read_bytes()),
                        cart=encode(cart.read_bytes()), font=encode((FONTS / "font.ttf").read_bytes()),
                        cjk=encode(chinese_font(cart, full_font)))
@@ -168,6 +173,7 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    add_resolution(parser, 8)
     parser.add_argument("--cart", required=True, help="出厂卡带 ID、卡带源码目录或 .phos 文件")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--force", action="store_true")
@@ -175,12 +181,12 @@ if __name__ == "__main__":
     parser.add_argument("--title", default="")
     parser.add_argument("--full-font", action="store_true", help="保留完整中文字体，适合动态文本")
     parser.add_argument("--target", choices=TARGETS, default="web")
-    parser.add_argument("--store-url", default="", help="仅 AppLovin 使用的商店商品地址")
+    parser.add_argument("--store-url", default="", help="AppLovin 可选，留空隐藏下载按钮")
     args = parser.parse_args()
     sizes = {}
     try:
         path = export_web(args.cart, args.out, args.force, title=args.title, lang=args.lang,
-                          full_font=args.full_font, target=args.target, store_url=args.store_url, sizes=sizes)
+                          full_font=args.full_font, target=args.target, store_url=args.store_url, sizes=sizes, cell=args.cell)
     except (OSError, ValueError, RuntimeError) as err:
         parser.error(str(err))
     print(json.dumps(sizes))
