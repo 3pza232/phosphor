@@ -115,7 +115,7 @@ function loadEngine(api, wasm) {
 }
 
 // 记录物理按键和逻辑按键的差异。帧间的短按至少传入一次按下和一次松开。
-function controls(api, view, game) {
+function controls(api, view, game, sound) {
   const touches = new Map(), held = new Set(), pending = new Map();
   function sample(event, end) {
     for (const touch of event.changedTouches || []) {
@@ -132,7 +132,7 @@ function controls(api, view, game) {
     held.clear();
     for (const name of next) held.add(name);
   }
-  api.onTouchStart(e => sample(e, false));
+  api.onTouchStart(e => { if (sound) sound.unlock(); sample(e, false); });
   api.onTouchMove(e => sample(e, false));
   api.onTouchEnd(e => sample(e, true));
   api.onTouchCancel(e => sample(e, true));
@@ -158,12 +158,121 @@ function controls(api, view, game) {
   };
 }
 
+// 平台按应用隔离，应用内按卡带和槽位隔离。原始字节按单字节字符保存，
+// 不依赖小程序环境通常缺少的 TextDecoder、btoa 或浏览器存储。
+function saves(api, fs, id) {
+  const slots = new Map();
+  let due = 0;
+  function warn(slot, error) {
+    if (!slot.warned) console.warn('[PHOSPHOR] save', slot.key, String(error));
+    slot.warned = true;
+  }
+  for (let n = 0; n <= 9; n++) {
+    const file = id + (n ? '.s' + n : '') + '.sav';
+    const slot = {key:'phosphor:v1:' + file, path:'/saves/' + file, ino:0};
+    try {
+      const value = api.getStorageSync(slot.key);
+      if (value != null && value !== '') {
+        if (typeof value !== 'string' || !value.startsWith('v1:') || value.length > 6500000)
+          throw Error('invalid save');
+        const bytes = new Uint8Array(value.length - 3);
+        for (let i = 0; i < bytes.length; i++) bytes[i] = value.charCodeAt(i + 3);
+        fs.writeFile(slot.path, bytes, {canOwn:true});
+        slot.ino = fs.stat(slot.path).ino;
+      }
+      slots.set(file, slot);
+    } catch (err) {
+      // 读失败时禁止写回此槽，避免把未读出的原存档覆盖为空白进度。
+      warn(slot, err);
+    }
+  }
+  return function flush(now) {
+    if (now !== undefined && now < due) return;
+    if (now !== undefined) due = now + 2000;
+    for (const file of fs.readdir('/saves')) {
+      const slot = slots.get(file);
+      if (!slot) continue;
+      try {
+        // SaveStore 每次成功写入都会用临时文件替换旧 inode。
+        const ino = fs.stat(slot.path).ino;
+        if (ino === slot.ino) continue;
+        const bytes = fs.readFile(slot.path);
+        let text = 'v1:';
+        for (let i = 0; i < bytes.length; i += 4096)
+          text += String.fromCharCode(...bytes.subarray(i, i + 4096));
+        api.setStorageSync(slot.key, text);
+        slot.ino = ino;
+        slot.warned = false;
+      } catch (err) { warn(slot, err); } // 未标记成功，下一轮重试
+    }
+  };
+}
+
+// 只用平台音频节点播放引擎混好的 PCM。按逻辑步消费队列，后台丢弃未播片段。
+function audio(api, game) {
+  let ctx, next = 0, failed = false;
+  const active = new Set();
+  function stop() {
+    for (const src of active) {
+      try { src.stop(0); } catch (_) {}
+      src.disconnect && src.disconnect();
+    }
+    active.clear();
+    next = 0;
+  }
+  function disable(err) {
+    failed = true;
+    stop();
+    console.warn('[PHOSPHOR] audio', String(err));
+  }
+  try {
+    ctx = api.createWebAudioContext ? api.createWebAudioContext() :
+      api.getAudioContext && api.getAudioContext();
+    if (!ctx || !ctx.createBuffer || !ctx.createBufferSource) return null;
+  } catch (err) { disable(err); return null; }
+  return {
+    stop,
+    unlock() {
+      if (failed || !ctx.resume || ctx.state === 'running') return;
+      try {
+        const pending = ctx.resume();
+        if (pending && pending.catch) pending.catch(e => console.warn('[PHOSPHOR] resume', String(e)));
+      } catch (err) { console.warn('[PHOSPHOR] resume', String(err)); }
+    },
+    play(steps) {
+      const ptr = game._phos_mix(steps);
+      if (failed || !ptr || ctx.state === 'suspended') return;
+      try {
+        const time = ctx.currentTime || 0;
+        if (next > time + .12 || active.size >= 12) return;
+        const length = steps * 800;
+        const data = new Float32Array(game.HEAPU8.buffer, ptr, length * 2);
+        const buffer = ctx.createBuffer(2, length, 48000);
+        for (let ch = 0; ch < 2; ch++) {
+          const channel = buffer.getChannelData(ch);
+          for (let i = 0; i < length; i++) channel[i] = data[i * 2 + ch];
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(ctx.destination);
+        src.onended = () => { active.delete(src); };
+        active.add(src);
+        if (next <= time) next = time + .025;
+        src.start(next);
+        next += length / 48000;
+      } catch (err) { disable(err); }
+    }
+  };
+}
+
 module.exports = async function start(api, wasm, options) {
+  let sound, flush;
   let view, game, input, hidden = false, stopped = false, queued = null;
   let last, elapsed = 0, frame;
   let phase = 'canvas';
   function fail(error) {
     stopped = true;
+    if (sound) sound.stop();
     console.error('[PHOSPHOR]', options.platform, phase, error);
     if (view) view.message('PHOSPHOR  /  ' + phase, String(error).slice(0, 110));
   }
@@ -189,6 +298,8 @@ module.exports = async function start(api, wasm, options) {
         if (!frame || frame.buffer !== game.HEAPU8.buffer || frame.byteOffset !== ptr)
           frame = game.HEAPU8.subarray(ptr, ptr + W * H * 4);
         view.present(frame);
+        if (sound) sound.play(steps);
+        flush(now);
       }
       schedule();
     } catch (err) { fail(err); }
@@ -212,6 +323,8 @@ module.exports = async function start(api, wasm, options) {
         queued = null;
       }
       if (input) input.clear();
+      if (sound) sound.stop();
+      if (flush) flush();
     });
     api.onShow(() => { hidden = false; resume(); });
     if (api.onWindowResize) api.onWindowResize(resume);
@@ -224,9 +337,11 @@ module.exports = async function start(api, wasm, options) {
       game.FS.writeFile(path, new Uint8Array(fs.readFileSync('assets/' + src)), {canOwn: true});
     }
     phase = 'load';
-    if (!game.ccall('phos_load', 'number', ['string', 'number'], [options.lang, 0]))
+    flush = saves(api, game.FS, options.id);
+    sound = audio(api, game);
+    if (!game.ccall('phos_load', 'number', ['string', 'number'], [options.lang, sound ? 1 : 0]))
       throw Error(game.UTF8ToString(game._phos_error()));
-    input = controls(api, view, game);
+    input = controls(api, view, game, sound);
     phase = 'frame';
     resume();
     console.info('[PHOSPHOR]', options.platform, options.id, 'ready');

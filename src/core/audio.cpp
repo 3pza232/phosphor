@@ -204,6 +204,26 @@ bool Audio::init(std::string& err) {
     }
     sample_rate_ = static_cast<int>(device_->sampleRate);
     if (sample_rate_ <= 0) sample_rate_ = 48000;
+    prepare_mixer();
+    if (ma_device_start(device_.get()) != MA_SUCCESS) {
+        shutdown();  // 已分配声部池，重试时不能再追加一组
+        err = "audio device start failed";
+        return false;
+    }
+    active_ = true;
+    return true;
+}
+
+#ifdef __EMSCRIPTEN__
+void Audio::init_pull() {
+    if (active_) return;
+    sample_rate_ = 48000;
+    prepare_mixer();
+    active_ = true;
+}
+#endif
+
+void Audio::prepare_mixer() {
     // 默认静音的宿主从零增益启动，首个回调不能漏出卡带初始化时的声音。
     // 都在设备启动前写好（音频线程此刻还没起，之后只由音频线程读写）
     out_gain_ = out_target_ = host_muted_.load() ? 0.f : master_volume_.load();
@@ -213,15 +233,6 @@ bool Audio::init(std::string& err) {
     for (int i = 0; i < kMaxVoices + kPreemptTails; ++i)
         voices_.push_back(std::make_unique<Voice>());
     samples_.reserve(kMaxSamples);
-
-    if (ma_device_start(device_.get()) != MA_SUCCESS) {
-        shutdown();  // 已分配声部池，重试时不能再追加一组
-        err = "audio device start failed";
-        return false;
-    }
-
-    active_ = true;
-    return true;
 }
 
 void Audio::shutdown() {

@@ -47,7 +47,10 @@ Runtime::Runtime(std::string save_dir, std::vector<std::string> fonts, std::stri
     if (services.audio) {
         s.audio = std::make_unique<Audio>();
         s.audio->set_host_muted(services.muted);
-        if (s.audio->init(error)) h.audio = s.audio.get();
+#ifdef __EMSCRIPTEN__
+        if (services.pull_audio) s.audio->init_pull();
+#endif
+        if (s.audio->active() || s.audio->init(error)) h.audio = s.audio.get();
         else log::warn(error);
     }
 #ifndef PHOS_OFFLINE
@@ -150,6 +153,11 @@ bool Runtime::render_frame(ScreenImage* owned, RgbaBuffer target, int px) {
 bool Runtime::captures_escape() const { return state_->capture; }
 bool Runtime::wants_ime() const { return state_->host.ime_wanted; }
 bool Runtime::audio_available() const { return state_->host.audio != nullptr; }
+#ifdef __EMSCRIPTEN__
+void Runtime::pull_audio(float* samples, unsigned frames) {
+    if (auto* audio = state_->host.audio) audio->pull(samples, frames);
+}
+#endif
 void Runtime::set_volume(float gain) {
     if (auto* audio = state_->host.audio) audio->set_master_volume(gain);
 }

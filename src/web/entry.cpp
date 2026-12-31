@@ -19,8 +19,13 @@ extern "C" {
 EMSCRIPTEN_KEEPALIVE int phos_load(const char* language, int audio) {
     game.reset();
     image = {};
+    phos::RuntimeServices services{audio != 0, false, cell, true};
+#ifdef PHOS_MINI
+    services.pull_audio = true;
+    services.muted = false;
+#endif
     game = std::make_unique<phos::Runtime>("/saves", std::vector<std::string>{"/font.ttf", "/font-cn.otf"},
-        language, phos::RuntimeServices{audio != 0, false, cell, true});
+        language, services);
     return game->load("/game.phos");
 }
 
@@ -32,6 +37,17 @@ EMSCRIPTEN_KEEPALIVE const char* phos_title() {
 }
 
 EMSCRIPTEN_KEEPALIVE int phos_audio() { return game->audio_available(); }
+#ifdef PHOS_MINI
+// 一个逻辑步对应 800 个立体声帧。静音块仍消耗队列，但无需创建 JS 播放节点。
+EMSCRIPTEN_KEEPALIVE const float* phos_mix(int steps) {
+    static float pcm[4 * 800 * 2];
+    if (steps < 1 || steps > 4 || !game || !game->audio_available()) return nullptr;
+    game->pull_audio(pcm, steps * 800);
+    for (int i = 0; i < steps * 1600; ++i)
+        if (pcm[i] != 0.f) return pcm;
+    return nullptr;
+}
+#endif
 EMSCRIPTEN_KEEPALIVE void phos_mute(int muted) { game->mute_audio(muted != 0); }
 
 EMSCRIPTEN_KEEPALIVE const char* phos_observe() {

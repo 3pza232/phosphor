@@ -16,6 +16,9 @@ struct RuntimeServices {
     bool network = false;
     int cell_px = 16;  // 字符网格度量基准
     bool muted = false;
+#ifdef __EMSCRIPTEN__
+    bool pull_audio = false;
+#endif
 };
 
 /// 无窗口的单卡带宿主。调用者提供可写的存档目录和字体文件列表，负责事件循环与呈现。
@@ -37,6 +40,9 @@ public:
     bool captures_escape() const;
     bool wants_ime() const;
     bool audio_available() const;
+#ifdef __EMSCRIPTEN__
+    void pull_audio(float* samples, unsigned frames);
+#endif
     /// 宿主暂停与场景暂停分别生效。未启用音频时，暂停和音量操作均无副作用。
     void pause_audio(bool pause);
     /// 宿主静音独立于卡带音量，继续播放并消耗音频队列。

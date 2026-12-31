@@ -14,7 +14,7 @@ OUT = BUILD / "tests-out" / "mini-smoke"
 CART = ROOT / "package/devkit/examples/bankshot"
 
 HARNESS = r"""
-async ({api, loader, files, entry, host, engine, missing}) => {
+async ({api, loader, files, entry, host, engine, missing, services, stored, readFailed}) => {
     const handlers = {}, native = WebAssembly;
     let screen, runtime, now = 0, callback;
     if (missing) delete files[missing];
@@ -25,7 +25,19 @@ async ({api, loader, files, entry, host, engine, missing}) => {
     // 使用平台路径加载，禁止适配器绕开平台访问全局 Wasm。
     window.WebAssembly = undefined;
     window[loader] = {instantiate: (path, imports) => native.instantiate(read(path), imports)};
+    window.storage = stored || {};
+    window.writes = 0;
+    window.block = false;
     window[api] = {
+        getStorageSync(key) {
+            if (readFailed) throw Error('read failed');
+            return storage[key];
+        },
+        setStorageSync(key, value) {
+            if (block) throw Error('quota');
+            storage[key] = value;
+            writes++;
+        },
         getPerformance: () => ({now: () => performance.now() * 1000}),
         getSystemInfoSync: () => ({windowWidth:innerWidth, windowHeight:innerHeight, pixelRatio:2}),
         getFileSystemManager: () => ({readFileSync:read}),
@@ -40,6 +52,14 @@ async ({api, loader, files, entry, host, engine, missing}) => {
     };
     for (const name of ['TouchStart','TouchMove','TouchEnd','TouchCancel','Show','Hide','WindowResize'])
         window[api]['on'+name] = fn => handlers[name] = fn;
+    if (services) {
+        window.audioTest = new OfflineAudioContext(2, 24000, 48000);
+        window[api][api === 'wx' ? 'createWebAudioContext' : 'getAudioContext'] = () => ({
+            currentTime:0, destination:audioTest.destination,
+            createBuffer:(...args)=>audioTest.createBuffer(...args),
+            createBufferSource:()=>audioTest.createBufferSource()
+        });
+    }
     document.body.style.margin = 0;
     for (const [event, name] of [['pointerdown','TouchStart'], ['pointerup','TouchEnd']])
         document.addEventListener(event, e => handlers[name]({changedTouches:[
@@ -84,6 +104,75 @@ async ({api, loader, files, entry, host, engine, missing}) => {
 """
 
 
+def service_probe(browser, work, target):
+    source = work / "probe"
+    source.mkdir(exist_ok=True)
+    (source / "manifest.lua").write_text(
+        'return {id="probe",name="Probe",entry="main.lua",phos_api=16,save=true}', encoding="utf8")
+    (source / "main.lua").write_text("""
+local count, marker
+function init()
+  count = (phos.save.read("count") or 0) + 1
+  assert(phos.save.write("count", count))
+  phos.save.slot(2)
+  marker = phos.save.read("marker") or ""
+  assert(phos.save.write("marker", "存档"))
+  phos.save.slot(0)
+  phos.observe({count=function() return count end, marker=function() return marker end})
+end
+function update()
+  if phos.input.pressed("a") then
+    phos.audio.beep(660, .1)
+    assert(phos.save.write("count", count+1))
+  end
+end
+function draw() end
+""", encoding="utf8")
+    path = export_mini(source, target=target)
+    assert path == source / "build" / target / ("probe-" + target)
+    page = browser.new_page(viewport={"width": 844, "height": 390}, offline=True)
+    try:
+        package = bundle(path, target)
+        assert page.evaluate(HARNESS, dict(package, services=True))
+        page.evaluate("advance(3)")
+        assert page.evaluate("observe()") == {"count": 1, "marker": ""}
+        assert page.evaluate("writes") == 2
+        page.mouse.click(812, 222)
+        page.evaluate("advance(10)")
+        peak = page.evaluate("""async () => {
+            const pcm = await audioTest.startRendering();
+            return [0, 1].map(i => Math.max(...pcm.getChannelData(i).subarray(0, 16000).map(Math.abs)));
+        }""")
+        assert all(0 < p <= 1 for p in peak), peak
+        page.evaluate("block=true; lifecycle('Hide'); advance(90)")
+        assert page.evaluate("writes") == 2
+        page.evaluate("block=false; lifecycle('Show'); advance(130); lifecycle('Hide')")
+        assert page.evaluate("writes") == 3
+        saved = page.evaluate("storage")
+        assert set(saved) == {"phosphor:v1:probe.sav", "phosphor:v1:probe.s2.sav"}
+        page.reload()
+        assert page.evaluate(HARNESS, dict(package, stored=saved))
+        page.evaluate("advance(2)")
+        assert page.evaluate("observe()") == {"count": 3, "marker": "存档"}
+        page.reload()
+        assert page.evaluate(HARNESS, dict(package, stored=saved, readFailed=True))
+        page.evaluate("advance(2);lifecycle('Hide')")
+        assert page.evaluate("storage") == saved
+        print(target, "audio peaks", [round(p, 4) for p in peak], "save / retry / reload / read failure OK")
+    finally:
+        page.close()
+
+
+def bundle(path, target):
+    api, loader, _ = TARGETS[target]
+    assets = {p.relative_to(path).as_posix(): base64.b64encode(p.read_bytes()).decode()
+              for p in path.rglob("*") if p.suffix in (".wasm", ".bin", ".ttf")}
+    return dict(api=api, loader=loader, files=assets,
+                engine=(path / "runtime/engine.js").read_text(encoding="utf8"),
+                host=(path / "runtime/host.js").read_text(encoding="utf8"),
+                entry=(path / "game.js").read_text(encoding="utf8"))
+
+
 def exercise(browser, path, target):
     config = json.loads((path / "project.config.json").read_bytes())
     assert "appid" not in config
@@ -93,19 +182,13 @@ def exercise(browser, path, target):
     if target == "wechat":
         assert config["compileType"] == "game", "微信会把 minigame 当作小程序"
     assert json.loads((path / "game.json").read_bytes())["deviceOrientation"] == "landscape"
-    api, loader, _ = TARGETS[target]
     page = browser.new_page(viewport={"width": 844, "height": 390}, offline=True)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
     page.on("request", lambda req: errors.append(req.url))
     try:
-        assets = {p.relative_to(path).as_posix(): base64.b64encode(p.read_bytes()).decode()
-                  for p in path.rglob("*") if p.suffix in (".wasm", ".bin", ".ttf")}
-        package = dict(api=api, loader=loader, files=assets,
-                       engine=(path / "runtime/engine.js").read_text(encoding="utf8"),
-                       host=(path / "runtime/host.js").read_text(encoding="utf8"),
-                       entry=(path / "game.js").read_text(encoding="utf8"))
+        package = bundle(path, target)
         for missing, phase in (("runtime/engine.wasm", "wasm"), ("assets/game.bin", "game.bin")):
             running = page.evaluate(HARNESS, dict(package, missing=missing))
             assert not running and len(errors) == 1, errors
@@ -172,6 +255,7 @@ def main():
                 else:
                     raise AssertionError("overwrote IDE project")
                 exercise(browser, path, target)
+                service_probe(browser, Path(work), target)
         finally:
             browser.close()
     for scene in ("start", "win"):

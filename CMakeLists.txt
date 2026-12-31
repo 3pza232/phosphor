@@ -106,6 +106,7 @@ if(EMSCRIPTEN)
             -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4194304
             -sEXPORTED_RUNTIME_METHODS=FS,ccall,UTF8ToString,HEAPU8)
     endforeach()
+    target_compile_definitions(phosphor-mini PRIVATE PHOS_MINI=1)
     target_link_options(phosphor-mini PRIVATE -sTEXTDECODER=1 -sWASM_BIGINT=0 -sDYNAMIC_EXECUTION=0)
     return()
 endif()

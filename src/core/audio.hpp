@@ -96,6 +96,11 @@ public:
 
     /// 打开输出设备并启动混音线程；失败返回 false 并填 err，此后整机静音运行
     bool init(std::string& err);
+#ifdef __EMSCRIPTEN__
+    // 小游戏由宿主主线程拉取 48 kHz 交错立体声，不与设备线程并用。
+    void init_pull();
+    void pull(float* out, uint32_t frames) { if (active_ && !device_) mix(out, frames); }
+#endif
     /// 停止混音线程并释放设备（析构自动调用）
     void shutdown();
     bool active() const { return active_; }
@@ -189,6 +194,7 @@ private:
 
     static void data_callback(ma_device* device, void* output, const void* input,
                               uint32_t frame_count);
+    void prepare_mixer();
     void mix(float* out, uint32_t frames);
 
     /// 主线程 → 音频线程的触发请求。
