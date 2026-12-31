@@ -39,7 +39,7 @@ python dev/phos.py pack
 - `doctor` 从 CLI 所在目录检查播放器、Lua 注解、模板脚本和默认字体能否读到首字节。它不启动播放器，也不验证文件完整性、Python、Git 或 MCP。全部通过返回 0，有异常返回 2。加 `--json` 可读取版本、API 世代、CLI 所在目录 `root` 和各项路径与状态。
 - `new` 的 `--project` 指向已有的**父目录**，创建一个未占用的子目录。新项目默认初始化 Git，用 `PHOSPHOR <editor@phosphor.invalid>` 做一次本地模板提交，不设置全局身份或远端。其余命令的 `--project` 指向含 `manifest.lua` 的项目根目录。
 - Agent 从项目内的 `AGENTS.md` 开始。`dev/phos.py` 将命令转给本机 SDK，`info` 显示共享 Lua 注解路径。新建项目自动写入未跟踪的 `dev/sdk.local`。换电脑后可用环境变量 `PHOSPHOR_SDK` 指向新机器上的 SDK 根目录，优先于该文件。项目无需复制播放器、字体或 Python 环境。
-- `preview` 从第一帧起依次按下和松开各键，每键占两帧，返回状态 JSON 和末帧截图路径。预览、独立试玩与打包各用 `.phosphor/` 下的独立输出目录。该目录可在退出运行器后清理。旧项目可直接从 SDK 根运行 `python tools/project_sdk.py --project <项目目录> check` 等命令。建议在旧项目的 Git 忽略规则中加入 `/.phosphor/`。
+- `preview` 从第一帧起依次按下和松开各键，每键占两帧，返回状态 JSON 和末帧截图路径。预览与独立试玩各用 `.phosphor/` 下的独立输出目录。打包生成 `build/phos/<本次目录>/game.phos`。该目录可在退出运行器后清理。旧项目可直接从 SDK 根运行 `python tools/project_sdk.py --project <项目目录> check` 等命令。建议在旧项目的 Git 忽略规则中加入 `/.phosphor/`。
 - `info` 返回共享注解路径。`info --query gfx` 查看模块成员，`info --query gfx.canvas` 查询构造函数，`info --query Canvas:blit` 查询对象方法。与 MCP 的 `api_reference` 共用当前 SDK 的 `phos.lua`。多个匹配时最多列出 32 个名称，继续按完整名称查询参数与返回值。类型名区分大小写，例如 `Layer` 和 `layer`。
 - 普通命令只需 Python 标准库。启用 MCP 时，在共享 Python 环境一次性安装 `python -m pip install "mcp>=1.27,<2"`。在 Editor 的「开发记录」点击「复制 MCP 配置」，按客户端要求添加 stdio 服务，或让客户端在项目根目录运行 `python dev/phos.py mcp`。如有多个 Python 环境，将配置中的 `python` 改为安装了 MCP 的解释器绝对路径。每个进程绑定一个项目，换项目时切换配置并重启服务。
 
@@ -80,7 +80,7 @@ Editor「复制 MCP 配置」优先采用上述环境变量，未指定时使用
 - 每段结束后读取 `phos.observe`。`expect` 匹配标量值，支持 `player.hp`、`items.0.id` 等嵌套路径，数组从 0 开始。缺失字段、空值和布尔值分开比较。随机种子默认 1，重复验收用相同种子。
 - 带断言的步骤和最后一步默认截图，可用 `capture` 覆盖。每次最多 64 步、3600 帧、12 张截图，每步最多 8 个键。每次启动都使用独立存档。
 - 断言不符时保留后续步骤和全部检查结果。命令行退出码为 2。MCP 客户端应读取返回 JSON 的 `ok` 和 `steps[].errors`。在 Editor「开发记录」中双击验收记录，自动定位到首个失败步骤，用上下键查看截图、输入和状态。回看只读取历史文件。
-- 计划路径相对于项目根目录。建议把验收计划放在 `dev/` 中随项目提交。打包时会自动跳过此目录和 `.phosphor/`。已有项目不会被自动写入模板。
+- 计划路径相对于项目根目录。建议把验收计划放在 `dev/` 中随项目提交。打包时会自动跳过此目录、`.phosphor/` 和项目根下的 `build/`。已有项目不会被自动写入模板。
 
 ### 画面与性能回归
 
@@ -118,7 +118,7 @@ python tools/package_editor.py
 |---|---|
 | F5 预览 | 临时副本离线静音运行 60 帧，显示截图及来源 |
 | F6 试玩 | 独立播放器与临时存档，关窗后清理 |
-| Ctrl+E 导出游戏 | 打开窗口时固定一份副本，保存到项目目录外 |
+| Ctrl+E 导出游戏 | 打开窗口时固定一份副本，默认保存到原项目的 `build/<平台>/` |
 | F11 展开 | 放大工作区，再按一次恢复 |
 | 跟随 Agent | 只读跟随当前项目的 Lua 修改和 SDK 试玩，初始关闭 |
 | 旁观窗口 | 通过 Windows DWM 查看已打开的本仓库 Shell 或 Player 窗口，按进程号确认来源 |
@@ -175,7 +175,7 @@ python tools/export_game.py --cart bumble
 python tools/export_game.py --cart package/devkit/examples/orbit --single --title "星轨" --cell 16 --lang zh --fullscreen
 ```
 
-`--cart` 可传出厂卡带 ID、卡带目录或已打包的 `.phos`。默认生成 `build/tests-out/exports/<id>-win64.zip`。
+`--cart` 可传出厂卡带 ID、卡带目录或已打包的 `.phos`。默认生成项目内的 `build/windows/<id>-win64.zip`。单独传入 `.phos` 时使用文件所在目录作为项目根。
 `--single` 改为单个 EXE。`--out` 指向自选 ZIP 或 EXE 文件，覆盖已有输出需显式加 `--force`。独立游戏请放在 `dist/` 之外。
 导出会先静态检查、打包，再用独立程序在临时存档目录试跑 3 帧，最后检查 ZIP 完整性。
 发行前应进一步实际游玩。导入现成 `.phos` 时，原包所有内容都会保留，请先核对包内资源。
@@ -235,9 +235,23 @@ phosphor-cli project pack
 3. 旧绿色版先关闭主机，执行 `phosphor-cli project --project "D:\旧版" migrate`。核对后追加 `--apply`。保留原件，跳过已有目标和重定向。根据旧清单识别改过的卡带、外观包和 Mod，按包复制到 `%LOCALAPPDATA%\PHOSPHOR\shell`。没有清单时与本机出厂资源比较。存档、截图、设置和最近记录逐文件复制。
 4. 修复或升级时关闭所有入口和 MCP，在原目录重新运行 Setup。换址请先卸载再装。项目、个人数据及 `%LOCALAPPDATA%\PHOSPHOR\projects.sqlite` 保留。勿在安装清单管理的文件中直接开发。
 
-### 从命令行导出
+## 导出位置与小游戏
 
-在项目根运行 `phosphor-cli project export --target exe`，目标还可用 `zip`、`web`、`google`、`applovin` 或 `android`。默认输出在 `%LOCALAPPDATA%\PHOSPHOR\exports`，用 `--out` 指向项目外的新文件。AppLovin 需加 `--store-url` 指定商店地址。Web 与试玩广告为实验目标，请在实际容器复测。Android 仅生成双架构调试 APK，另需设置 `ANDROID_HOME`，安装 Platform 35、Build Tools 35+ 和 JDK 17（bin 加入 PATH）。调试密钥保存在个人目录 `PHOSPHOR\android`，不用于商店发布。
+Editor 与命令行默认写入**游戏项目根目录**的 `build/`。工作区与 Git 快照使用同一个项目目录。新项目默认忽略 `/build/`，旧项目建议补入 .gitignore。根目录 build 不参与打包、预览快照或文件跟随，请将原有同名目录中的素材移入 assets 等资源目录并更新引用。
+
+| 目标 | 项目内目录 |
+|---|---|
+| 单卡包 | `build/phos/` |
+| Windows EXE、ZIP | `build/windows/` |
+| Android 调试 APK | `build/android/` |
+| 网页与试玩广告 | `build/web/`、`build/google/`、`build/applovin/` |
+| 微信、抖音小游戏 | `build/wechat/`、`build/douyin/` |
+
+在「导出游戏 → 小游戏」选择平台，确认新工程目录名。已有工程会保留，Editor 建议一个带序号的新目录。到对应开发者工具选「小游戏 → 导入」，选择含 game.js 的目录，可选测试号。平台提供音频接口时支持引擎混音，可能需要首次触摸激活。存档按应用、卡带 ID 和槽位隔离，切后台及约每两秒同步。存储不可用或超额时本局仍可运行，重启可能丢失进度。真机需单独验收。
+
+## 从命令行导出
+
+在项目根运行 `phosphor-cli project export --target exe`，目标还可用 `zip`、`web`、`google`、`applovin`、`android`、`wechat` 或 `douyin`。用 `--out` 指定项目 build 下或项目外的文件，小游戏指定新工程目录。AppLovin 需加 `--store-url` 指定商店地址。Web 与试玩广告为实验目标，请在实际容器复测。Android 仅生成双架构调试 APK，另需设置 `ANDROID_HOME`，安装 Platform 35、Build Tools 35+ 和 JDK 17（bin 加入 PATH）。调试密钥保存在个人目录 `PHOSPHOR\android`，不用于商店发布。
 
 ## 发行包调试
 
@@ -306,7 +320,7 @@ phosphor-shell --cart carts/mygame --headless --frames 300 --dump-screen   # 无
 **5. 打包分发**
 
 ```bash
-phosphor-shell --pack carts/mygame                # dist/mygame.phos
+phosphor-shell --pack carts/mygame                # carts/mygame/build/phos/mygame.phos
 phosphor-shell --pack carts/mygame --out out.phos # 指定输出
 phosphor-shell --pack carts/mygame --json         # 机器可读结果
 ```
@@ -625,7 +639,7 @@ PNG 用于"给人看"与像素级回归。
 
 卡带内的 `dev/` 留给设计说明和本地工具。建卡时保留此目录，运行内容同步、
 静态检查和 `--pack` 均跳过它。入口及运行时需要加载的模块、资源不要放进 `dev/`。
-打包会跳过嵌套的 `.phos` 文件。
+打包会跳过根目录的 `build/` 和嵌套的 `.phos` 文件。已有默认输出会保留，重复打包请用 `--out` 指定目标。
 
 仓库的自动测试将截图、日志、临时存档和试包写到 `build/tests-out/<专项>/`。
 发行包内单独开发时，手动测试也可指定 `--save-dir`、`--recent` 和 `--config`，

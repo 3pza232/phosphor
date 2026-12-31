@@ -96,7 +96,7 @@ class SnapshotExport(ExportPanel):
         self.message = tk.StringVar(value="使用打开此窗口时的项目副本，导出期间可以继续开发")
         footer = tk.Frame(win, bg=PANEL, padx=22, pady=10)
         footer.pack(side="bottom", fill="x")
-        label(footer, textvariable=self.message, fg=SOFT).pack(fill="x")
+        label(footer, textvariable=self.message, fg=SOFT, width=1).pack(fill="x")
         form = ttk.Frame(win, padding=(22, 18))
         form.pack(fill="both", expand=True)
         self.make_export(form)

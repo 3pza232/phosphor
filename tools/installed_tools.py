@@ -169,7 +169,9 @@ def migrate(source, apply):
 def add_arguments(parser):
     parser.add_argument("--apply", action="store_true", help="确认执行 repair 或 migrate，默认只预览")
     parser.add_argument("--format", choices=["claude", "codex"], default="claude")
-    parser.add_argument("--target", choices=["exe", "zip", "web", "google", "applovin", "android"], default="exe")
+    parser.add_argument("--target", choices=["exe", "zip", "web", "google", "applovin", "android",
+                                             "wechat", "douyin"], default="exe")
+    parser.add_argument("--appid", default="", help="微信或抖音小游戏 AppID，可在导入时选择")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--store-url", default="")
 
@@ -196,12 +198,15 @@ def handle(args):
     args.runtime = resolve_sdk(project)
     if args.action == "export":
         from export_game import export_game
+        from export_mini import export_mini
         from export_android import export_android
         from export_web import export_web
         versions_text, mismatch = versions(project)
         if mismatch:
             raise ValueError(f"请使用与项目匹配的安装版导出。{versions_text}")
-        if args.target in ("exe", "zip"):
+        if args.target in ("wechat", "douyin"):
+            result = export_mini(project, args.out, target=args.target, appid=args.appid)
+        elif args.target in ("exe", "zip"):
             result = export_game(project, args.out, single=args.target == "exe")
         elif args.target == "android":
             result = export_android(project, args.out)

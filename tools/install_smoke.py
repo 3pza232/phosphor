@@ -158,6 +158,10 @@ class Sandbox:
         assert fingerprint(sample) == fingerprint(self.data / "shell/carts/tidepost")
         assert not (self.data / "shell/carts/life").exists()
         if exports:
+            for target in ("wechat", "douyin"):
+                self.run(*command, "export", "--target", target)
+                dest = next((project / "build" / target).iterdir())
+                assert (dest / "game.js").is_file() and (dest / "runtime/engine.wasm").is_file()
             for target, name in (("exe", "standalone.exe"), ("zip", "game.zip"), ("web", "offline.html"),
                                  ("google", "ad.zip"), ("applovin", "ad.html")):
                 dest = self.base / name

@@ -1,6 +1,6 @@
 # 蜂球 · BUMBLE 1.0.1
 
-中文单人弹射战术卡带，PHOSPHOR 1.7.0 / API 13。把目录放在 carts/bumble，或将 dist/bumble.phos 单独放进另一台主机的 carts。两份共用 ID，安装时选其一即可。没有运行时外部依赖。
+中文单人弹射战术卡带，PHOSPHOR 1.7.0 / API 13。把目录放在 carts/bumble，或将 build/phos/bumble.phos 单独放进另一台主机的 carts。两份共用 ID，安装时选其一即可。没有运行时外部依赖。
 
 ## 设计与操作
 

@@ -118,6 +118,10 @@ def collect(build: Path) -> list[tuple[Path, str]]:
             if not source.is_file():
                 continue
             rel = source.relative_to(source_root)
+            if ((name == "carts" and rel.parts[1:2] == ("build",)) or
+                (name == "devkit" and (rel.parts[:2] == ("template", "build") or
+                 (rel.parts[0] == "examples" and rel.parts[2:3] == ("build",))))):
+                continue
             if name == "docs" and rel.parts[0] == "engine":
                 continue
             if name == "carts" and not CART_PRIVATE.isdisjoint(rel.parts):

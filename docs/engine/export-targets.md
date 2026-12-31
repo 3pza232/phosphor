@@ -2,7 +2,7 @@
 
 在 Editor 工作区选「当前工作区」或「Git 已提交」，按 Ctrl+E。导出窗口打开时会固定该副本。命令行直接读取 `--cart` 指定的源码或卡带包。桌面游戏见 [Windows EXE 与 ZIP](../devkit.md#导出独立游戏)。
 
-Web 和 Android 是可选的实验目标。安装版自带运行库和模板，详见[安装版导出](../devkit.md#从命令行导出)。以下构建和证书位置适用于源码维护者。引擎升级后重新构建对应运行库，再导出卡带。以下命令从仓库根目录执行，默认输出位于 `build/tests-out/exports/`。
+Web 和 Android 是可选的实验目标。安装版自带运行库和模板，详见[安装版导出](../devkit.md#从命令行导出)。以下构建和证书位置适用于源码维护者。引擎升级后重新构建对应运行库，再导出卡带。以下命令从仓库根目录执行，默认输出位于各游戏项目内的 `build/<平台>/`。
 
 Web 和 Android 的宿主静音保留卡带设置的音量，静音期间音效照常结束。暂停会冻结逻辑与音频，恢复首帧可通过 `phos.input.released` 结束暂停前持续的按键或拖拽。
 
@@ -19,7 +19,7 @@ python -m pip install fonttools
 python tools/export_web.py --cart package/devkit/examples/bankshot
 ```
 
-用浏览器直接打开 `build/tests-out/exports/bankshot-web.html`。无需服务器，也可以将其作为独立页面部署。`--cart` 接受卡带目录、出厂卡带 ID 或 `.phos`。`--out` 指定卡带目录以外的 HTML，已有文件需要 `--force`。`--lang en` 选择英文，`--title` 覆盖网页标题。
+用浏览器直接打开 `package/devkit/examples/bankshot/build/web/bankshot-web.html`。无需服务器，也可以将其作为独立页面部署。`--cart` 接受卡带目录、出厂卡带 ID 或 `.phos`。`--out` 指定项目 build 下或项目外的 HTML，已有文件需要 `--force`。`--lang en` 选择英文，`--title` 覆盖网页标题。
 
 - **工作台**　在「导出游戏」中选择「Web 网页」及「普通网页 · 单 HTML」。工作台和命令行共用 `build/web/phosphor-web.js`、`.wasm` 与 `tools/web_player.html`。引擎变更后重新构建 Web 目标。
 - **字体**　Web 和 Android 导出时，fontTools 按卡带中 Lua、地图、文本、JSON、CSV 的字符集裁剪中文字体。动态生成的字符可能缺失，可勾选完整中文字体或加 `--full-font`。没有 fontTools 时，Editor 会勾选并锁定完整字体选项，命令行自动回退时在标准错误中提示原因。待扫描文本超过 16 MiB 时也会保留完整字体。打包 Editor 前安装 fontTools 才会随工具带上裁剪功能。

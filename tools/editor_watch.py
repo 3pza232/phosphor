@@ -42,7 +42,7 @@ def files(root, suffixes=None, limit=4096):
                 limit -= 1
                 if limit < 0:
                     raise ValueError("目录条目过多，请缩小观察范围")
-                if item.name in IGNORED:
+                if item.name in IGNORED or (not rel.parts and item.name == "build"):
                     continue
                 # 快速跟随只关心脚本。先用目录项排除无关文件，不为每份媒体构造绝对路径。
                 if suffixes is not None and not item.is_dir(follow_symlinks=False):
@@ -269,7 +269,7 @@ def git_states(projects):
                 for parent in path.parents:
                     if parent in changes:
                         rel = path.relative_to(parent)
-                        if IGNORED.isdisjoint(rel.parts):
+                        if IGNORED.isdisjoint(rel.parts) and rel.parts[0] != "build":
                             changes[parent][rel] = row[:2].decode("ascii").strip()
                     if parent == root:
                         break
@@ -304,7 +304,7 @@ def committed(project):
         if "\\" in raw or ":" in raw or ".." in raw.split("/"):
             raise ValueError("不支持的卡带路径")
         rel = Path(raw).relative_to(prefix)
-        if any(key in IGNORED for key in rel.parts) or rel.parts[0] == "dev":
+        if any(key in IGNORED for key in rel.parts) or rel.parts[0] in ("dev", "build"):
             continue
         reserved = getattr(os.path, "isreserved", lambda s: Path(s).is_reserved())
         if any(part.rstrip(" .") != part or reserved(part) for part in rel.parts):

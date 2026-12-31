@@ -12,7 +12,7 @@ from xml.sax.saxutils import escape
 import zipfile
 
 from product_paths import CONTENT, INSTALLED, SDK, DATA, OFL
-from export_game import ROOT, BUILD, OUT, execute, icons, notices, pack_cart, publish
+from export_game import ROOT, BUILD, OUT, check_destination, execute, export_folder, icons, notices, pack_cart, publish
 from export_web import chinese_font, FONTS
 
 ANDROID = (SDK if INSTALLED else BUILD) / "android"
@@ -137,9 +137,10 @@ def export_android(source, output=None, force=False, *, title="", lang="zh", ico
         name = pack_cart(runtime / "phosphor-cli.exe", source, cart)
         if not re.fullmatch("[a-z0-9-]+", name):
             raise ValueError("无效卡带 ID")
-        output = Path(output).absolute() if output else OUT / f"{name}-debug.apk"
-        if output.suffix.lower() != ".apk" or source in output.resolve().parents:
-            raise ValueError("请指定卡带目录外的 .apk 文件")
+        output = Path(output).absolute() if output else export_folder(source, "android") / f"{name}-debug.apk"
+        check_destination(source, output)
+        if output.suffix.lower() != ".apk":
+            raise ValueError("请指定 .apk 文件")
         if output.exists() and not force:
             raise FileExistsError(f"{output} 已存在，如需替换请指定 --force")
         report = tmp / "state.json"

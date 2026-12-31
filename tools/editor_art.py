@@ -107,6 +107,13 @@ def format_icon(parent, kind):
                 box(c, 25 - i * 2, 17 + dy * i * 2, 2, 2, LED)
         for i in range(5):
             box(c, 17 - i, 13 + i * 2, 2, 2, SIGNAL)
+    elif kind == "mini":
+        plate(c, 0, 7, 32, 18, STEEL, LIGHT, VOID)
+        box(c, 3, 10, 26, 12, DARK)
+        box(c, 5, 15, 9, 3, LED)
+        box(c, 8, 12, 3, 9, LED)
+        box(c, 19, 16, 3, 3, PAPER)
+        box(c, 24, 13, 3, 3, SIGNAL)
     else:
         plate(c, 6, 0, 20, 32, STEEL, LIGHT, VOID)
         box(c, 8, 4, 16, 22, "#101c2b")

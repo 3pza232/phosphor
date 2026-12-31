@@ -99,7 +99,9 @@ def assemble(root, runtime):
     write("licenses/runtime.txt", notices())
     write("licenses/python.txt", "\n\n".join(python_notices()))
     for ext in ("js", "wasm"):
-        add(BUILD / f"web/phosphor-web.{ext}", f"sdk/web/phosphor-web.{ext}")
+        for name in ("phosphor-web", "phosphor-mini"):
+            add(BUILD / f"web/{name}.{ext}", f"sdk/web/{name}.{ext}")
+    add(REPO / "tools/mini_host.js", "sdk/web/mini_host.js")
     add(REPO / "tools/web_player.html", "sdk/web/web_player.html")
     add(REPO / "src/android/GameActivity.java", "sdk/android/GameActivity.java")
     for abi in ("arm64-v8a", "x86_64"):

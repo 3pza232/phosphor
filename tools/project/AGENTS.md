@@ -16,4 +16,4 @@ SDK 搬迁后先运行 python dev/phos.py info，按提示检查生效的路径�
 
 使用 MCP 优先 test_cart(brief=true)，省略 steps 复用 dev/test.json。只需状态时用 preview_cart(image=false)。失败先看 errors，按需读 report 指向的完整 JSON 和截图。
 
-preview 的按键按顺序从第一帧开始，每键按下一帧，松开一帧。按玩法调整输入并检查 debug 状态。输出和存档隔离在 .phosphor/。不要提交该目录或 dev/sdk.local。更换机器后设置 PHOSPHOR_SDK 指向解压后的 SDK 或共享源码根目录。使用 MCP 时需为共享 Python 安装 mcp 1.x。普通命令只用 Python 标准库。
+preview 的按键按顺序从第一帧开始，每键按下一帧，松开一帧。按玩法调整输入并检查 debug 状态。预览和存档隔离在 .phosphor/。打包与各平台导出位于项目 build/ 下，避免在此存放源码和素材。不要提交该目录或 dev/sdk.local。更换机器后设置 PHOSPHOR_SDK 指向解压后的 SDK 或共享源码根目录。使用 MCP 时需为共享 Python 安装 mcp 1.x。普通命令只用 Python 标准库。

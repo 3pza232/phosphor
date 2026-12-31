@@ -234,7 +234,7 @@ int main(int argc, char** argv) {
                 "  --name <标题>        新卡带标题（默认使用 ID）\n"
                 "  --author <作者>      新卡带作者（默认沿用模板设置）\n"
                 "  --pack <目录>        将卡带打包为 .phos 文件\n"
-                "  --out <文件>         指定打包路径（默认 dist/<id>.phos）\n"
+                "  --out <文件>         指定打包路径（默认卡带内 build/phos/<id>.phos）\n"
                 "  --check-api          核对 devkit/phos.lua 与主机注册的 API\n"
                 "  --check-cart <目录>  检查卡带清单、入口和脚本\n"
                 "  --check-packs        校验 theme/ 下的内容包\n"

@@ -250,9 +250,14 @@ def test(mcp):
         failed = subprocess.run([sys.executable, "dev/phos.py", "test", "--brief", "--plan",
                                  ".phosphor/failure.json"], cwd=project, capture_output=True)
         assert failed.returncode == 2 and json.loads(failed.stdout)["failures"] == 2
-        with ZipFile(launch("pack")["output"]) as archive:
+        generated = project / "build/wechat/demo/runtime"
+        generated.mkdir(parents=True)
+        (generated / "engine.js").write_text("not a game resource")
+        packed = Path(launch("pack")["output"])
+        assert packed.parent.parent == project / "build/phos"
+        with ZipFile(packed) as archive:
             assert "main.lua" in archive.namelist()
-            assert not any(n.startswith((".", "dev/", "AGENTS.md")) for n in archive.namelist())
+            assert not any(n.startswith((".", "dev/", "build/", "AGENTS.md")) for n in archive.namelist())
         if mcp:
             asyncio.run(client(project))
         assert subprocess.check_output(["git", "status", "--porcelain"], cwd=project) == b""

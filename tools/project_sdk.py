@@ -111,7 +111,7 @@ def create_project(parent, name):
             shutil.copyfile(TEMPLATE / filename, stage / filename)
         if not INSTALLED:
             (dev / "sdk.local").write_text(str(SDK), encoding="utf8")
-        (stage / ".gitignore").write_text("/dev/sdk.local\n/.phosphor/\n__pycache__/\n", encoding="utf8")
+        (stage / ".gitignore").write_text("/dev/sdk.local\n/.phosphor/\n/build/\n__pycache__/\n", encoding="utf8")
         init_repository(stage, name)
         if target.exists():
             raise FileExistsError(str(target))
@@ -222,11 +222,11 @@ class Project:
                 f"此项目要求 SDK {pin}，当前为 {self.version}。请切换 PHOSPHOR_SDK 或 dev/sdk.local"
             )
 
-    def output(self):
-        out = self.root / ".phosphor"
-        out.mkdir(exist_ok=True)
+    def output(self, folder=".phosphor"):
+        out = self.root / folder
         if out.resolve() != out:
             raise ValueError("不允许重定向项目输出目录")
+        out.mkdir(parents=True, exist_ok=True)
         return Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=out))
 
     @record
@@ -235,7 +235,7 @@ class Project:
 
     @record
     def pack(self):
-        out = self.output() / "game.phos"
+        out = self.output("build/phos") / "game.phos"
         info = json.loads(
             call(
                 [

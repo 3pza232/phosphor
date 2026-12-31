@@ -20,7 +20,7 @@ view.lua 绘制游戏画面，panel.lua 绘制侧栏。
 也可从卡带架启动。发布前先检查卡带，再打包为 .phos 文件。
 
     phosphor-shell.exe --check-cart carts/mygame      （不运行卡带：manifest/入口/常见错误写法）
-    phosphor-shell.exe --pack carts/mygame            （产出 dist/mygame.phos）
+    phosphor-shell.exe --pack carts/mygame            （产出 carts/mygame/build/phos/mygame.phos）
 
 
 2. 编辑器支持 —— devkit/phos.lua

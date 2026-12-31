@@ -16,6 +16,24 @@ from product_paths import BIN as BUILD, ROOT, INSTALLED, CONTENT, WORK, OFL, pla
 OUT = WORK / "exports"
 
 
+def export_folder(source, target):
+    """从原项目定位产物。单独传入 .phos 时使用文件所在目录。"""
+    project = source if source.is_dir() else source.parent
+    folder = {"exe": "windows", "zip": "windows", "apk": "android"}.get(target, target)
+    path = project.resolve() / "build" / folder
+    if path.resolve() != path or path.resolve().parent.name != "build":
+        raise ValueError(f"导出目录被重定向，请检查 {path}")
+    return path
+
+
+def check_destination(source, output):
+    # 项目内仅允许打包器明确排除的根 build 下的文件。
+    dest = output.resolve()
+    if dest == source or (source in dest.parents and (source / "build" not in dest.parents or
+                                                      dest.relative_to(source).parts[0] != "build")):
+        raise ValueError("请导出到项目 build/ 下或项目外")
+
+
 def execute(*args, cwd=BUILD):
     proc = subprocess.run(args, cwd=cwd, timeout=60, capture_output=True,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -89,10 +107,10 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
     if name in {"aux", "prn", "con", "nul", *(f"{p}{n}" for p in ("com", "lpt") for n in range(10))}:
         name = "game-" + name
     suffix = ".exe" if single else ".zip"
-    output = Path(output).absolute() if output else OUT / f"{name}-win64{suffix}"
-    if (output.suffix.lower() != suffix or output.resolve() in (source, cli, player)
-            or source in output.resolve().parents):
-        raise ValueError(f"请指定卡带目录外的独立 {suffix} 文件")
+    output = Path(output).absolute() if output else export_folder(source, "exe") / f"{name}-win64{suffix}"
+    check_destination(source, output)
+    if output.suffix.lower() != suffix or output.resolve() in (cli, player):
+        raise ValueError(f"请指定独立 {suffix} 文件")
     if output.exists() and not force:
         raise FileExistsError(f"{output} 已存在，如需替换请指定 --force")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -156,7 +174,7 @@ def export_game(source, output=None, force=False, *, single=False, title="", ico
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cart", required=True, help="出厂卡带 ID、源码目录或 .phos")
-    parser.add_argument("--out", type=Path, help="输出位置，默认 build/tests-out/exports/")
+    parser.add_argument("--out", type=Path, help="输出位置，默认项目 build/windows/")
     parser.add_argument("--force", action="store_true", help="替换已有输出")
     parser.add_argument("--single", action="store_true", help="生成单个 Windows EXE")
     parser.add_argument("--title", default="", help="游戏窗口标题")

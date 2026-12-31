@@ -31,6 +31,11 @@ std::vector<fs::path> collect_files(const fs::path& root, Tree tree, std::error_
             continue;
         }
         if (it->is_directory(ec)) {
+            // 仅根目录 build 属于项目产物，保留 assets/build 等正常素材。
+            if (it.depth() == 0 && name == "build") {
+                it.disable_recursion_pending();
+                continue;
+            }
             if (tree == Tree::cartridge && name == "dev")
                 it.disable_recursion_pending();
             continue;
@@ -128,9 +133,18 @@ bool pack_cart(const std::string& source_dir, const std::string& output_path, Pa
     }
 
     // 输出路径统一使用 '/' 分隔（与包内路径、文档示例一致）。
-    // 默认产出到 dist/：产出混在 carts/ 里会让卡带架同时列出目录与单文件两份
-    fs::path output(output_path.empty() ? fs::path("dist") / (result.cart_id + ".phos")
-                                        : fs::path(output_path));
+    fs::path output(output_path);
+    if (output.empty()) {
+        output = source / "build" / "phos" / (result.cart_id + ".phos");
+        const auto root = fs::canonical(source, ec);
+        const auto dir = root / "build" / "phos";
+        if (ec || fs::weakly_canonical(dir, ec) != dir || ec ||
+            fs::symlink_status(output, ec).type() != fs::file_type::not_found) {
+            result.error = "unsafe or existing package output, specify --out: " + output.string();
+            return false;
+        }
+        ec.clear();
+    }
     if (output.extension() != ".phos") output += ".phos";
     output = fs::path(output.generic_string());
 

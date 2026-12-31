@@ -104,7 +104,8 @@ def release(rehearse, gui, previous=None):
     if not rehearse and (target.exists() or target.with_suffix(".exe.sha256").exists()):
         raise PackageError("此版本已有正式安装程序")
     for folder in (BUILD, BUILD / "web", BUILD / "android/arm64-v8a", BUILD / "android/x86_64"):
-        subprocess.run(["cmake", "--build", folder, "-j", "6"], cwd=REPO, check=True)
+        targets = ["--target", "phosphor-web", "phosphor-mini"] if folder == BUILD / "web" else []
+        subprocess.run(["cmake", "--build", folder, *targets, "-j", "6"], cwd=REPO, check=True)
     if not rehearse:
         subprocess.run([sys.executable, REPO / "tools/release_check.py", "--gui"], cwd=REPO, check=True)
     OUT.mkdir(parents=True, exist_ok=True)

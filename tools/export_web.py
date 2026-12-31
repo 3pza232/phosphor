@@ -13,7 +13,7 @@ import zipfile
 import zlib
 
 from product_paths import CONTENT, INSTALLED, SDK
-from export_game import ROOT, BUILD, OUT, execute, notices, pack_cart, publish
+from export_game import ROOT, BUILD, OUT, check_destination, execute, export_folder, notices, pack_cart, publish
 
 AD_LIMIT = 5_000_000
 TARGETS = {"web": ".html", "google": ".zip", "applovin": ".html"}
@@ -115,9 +115,10 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
         if not re.fullmatch("[a-z0-9-]+", name):
             raise ValueError("无效卡带 ID")
         suffix = TARGETS[target]
-        output = Path(output).absolute() if output else OUT / f"{name}-{target}{suffix}"
-        if output.suffix.lower() != suffix or source in output.resolve().parents:
-            raise ValueError(f"请指定卡带目录外的独立 {suffix} 文件")
+        output = Path(output).absolute() if output else export_folder(source, target) / f"{name}-{target}{suffix}"
+        check_destination(source, output)
+        if output.suffix.lower() != suffix:
+            raise ValueError(f"请指定独立 {suffix} 文件")
         if output.exists() and not force:
             raise FileExistsError(f"{output} 已存在，如需替换请指定 --force")
         poster = ""

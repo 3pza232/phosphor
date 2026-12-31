@@ -8,7 +8,8 @@ import re
 import shutil
 from tempfile import TemporaryDirectory
 
-from export_game import BUILD, OUT, notices, pack_cart
+from export_game import BUILD, OUT, check_destination, export_folder, notices, pack_cart
+from product_paths import INSTALLED, ROOT
 from export_web import CONTENT, FONTS, RUNTIME, chinese_font
 
 
@@ -18,7 +19,7 @@ TARGETS = {
 }
 
 
-def export_mini(source, output=None, *, target, appid="", lang="zh"):
+def export_mini(source, output=None, *, target, appid="", lang="zh", runtime=BUILD):
     if target not in TARGETS or lang not in ("zh", "en"):
         raise ValueError("无效的小游戏平台或语言")
     if appid and not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", appid):
@@ -36,12 +37,11 @@ def export_mini(source, output=None, *, target, appid="", lang="zh"):
     OUT.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=OUT) as tmp:
         cart = Path(tmp) / "game.phos"
-        name = pack_cart(BUILD / "phosphor-cli.exe", source, cart)
+        name = pack_cart(runtime / "phosphor-cli.exe", source, cart)
         if not re.fullmatch("[a-z0-9-]+", name):
             raise ValueError("无效卡带 ID")
-        dest = Path(output).absolute() if output else OUT / f"{name}-{target}"
-        if dest.resolve() == source or source in dest.resolve().parents:
-            raise ValueError("工程目录必须位于卡带之外")
+        dest = Path(output).absolute() if output else export_folder(source, target) / f"{name}-{target}"
+        check_destination(source, dest)
         if os.path.lexists(dest):
             raise FileExistsError(f"保留已有目录及 IDE 私有配置，请指定新目录：{dest}")
         config = {"projectname": name, "setting": {"es6": False}}
@@ -66,16 +66,17 @@ def export_mini(source, output=None, *, target, appid="", lang="zh"):
         # 先在目标卷完成所有资源写入和校验，再一次性移交新目录。
         with TemporaryDirectory(dir=dest.parent) as stage:
             project = Path(stage) / "project"
-            assets, runtime = project / "assets", project / "runtime"
+            assets, engine_dir = project / "assets", project / "runtime"
             assets.mkdir(parents=True)
-            runtime.mkdir()
+            engine_dir.mkdir()
             for file, data in (("project.config.json", config), ("game.json", {"deviceOrientation": "landscape"})):
                 (project / file).write_text(json.dumps(data, indent=2) + "\n", encoding="utf8")
             (project / "game.js").write_text(entry, encoding="utf8")
             (project / "licenses.txt").write_text(notices(), encoding="utf8")
-            (runtime / "engine.js").write_text(engine, encoding="utf8")
-            shutil.copyfile(binary, runtime / "engine.wasm")
-            shutil.copyfile(Path(__file__).with_name("mini_host.js"), runtime / "host.js")
+            (engine_dir / "engine.js").write_text(engine, encoding="utf8")
+            shutil.copyfile(binary, engine_dir / "engine.wasm")
+            host = RUNTIME / "mini_host.js" if INSTALLED else ROOT / "tools/mini_host.js"
+            shutil.copyfile(host, engine_dir / "host.js")
             shutil.copyfile(cart, assets / "game.bin")
             shutil.copyfile(FONTS / "font.ttf", assets / "font.ttf")
             (assets / "cjk.bin").write_bytes(chinese_font(cart, False))

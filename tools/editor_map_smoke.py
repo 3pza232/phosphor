@@ -167,6 +167,19 @@ def verify(tmp):
             timeout=20,
         )
         assert "Map Lab" in report.read_text(encoding="utf8")
+        app.target.set("mini")
+        for label, target in app.MINI_FORMATS.items():
+            app.mini_format.set(label)
+            app.root.update()
+            assert app.root.winfo_width() >= app.root.winfo_reqwidth(), app.root.winfo_reqwidth()
+            dest = app.original / "build" / target / "demomap"
+            with (patch("tkinter.filedialog.asksaveasfilename", return_value=str(dest)) as dialog,
+                  patch("editor_export.export_mini", return_value=dest) as exporter):
+                app.export()
+                wait(view)
+                assert dialog.call_args.kwargs["initialdir"] == dest.parent
+                exporter.assert_called_once_with(path, str(dest), target=target, lang=app.lang.get(),
+                                                 runtime=app.snapshot_runtime)
         app.target.set("html")
         app.full_font.set(True)
         web = tmp / "map.html"

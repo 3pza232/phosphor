@@ -60,7 +60,7 @@ def serve(project):
 
     @server.tool()
     def pack_cart() -> dict:
-        """打包当前项目到唯一的 .phosphor 子目录，不覆盖已有文件。"""
+        """打包当前项目到 build/phos 下的独立子目录，不覆盖已有文件。"""
         return project.pack()
 
     @server.tool()
