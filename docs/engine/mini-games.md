@@ -18,13 +18,19 @@ python tools/export_mini.py --cart package/devkit/examples/bankshot --target dou
 2. 在每个开发者工具中单独编译，确认中文和按键显示。先按 B 发射，未命中后按 B 重试。依次按 A、右、右、A、B，让光束经三次反射点亮目标。确认显示「航道接通」和 HIT 03，按 B 重玩。在飞行中切后台再恢复，检查是否跳步或残留按压。
 3. 两个 IDE 和各自客户端的结果分别记录。离线检查不覆盖平台编译、资源过滤、模拟器与真机 API 差异。
 
+## 开发者工具实测
+
+2026-12-31，微信 2.02.2612020 Stable 与抖音 V4.5.6 分别从「小游戏」导入 Bankshot，使用测试号。两个横屏模拟器均通过屏幕按键完成未命中、重试、三次反射通关和重玩。切后台恢复只完成了离线验证。真机包尚未验证。
+
+旧微信工程若出现在「小程序」列表，检查 `project.config.json` 中的 `compileType`。改成 `game` 后核对运行窗口顶部的「小游戏模式」。列表可能保留首次导入的类别。同一目录无法重复导入时，可将修复后的工程导出到新目录再从「小游戏」导入。
+
 ## 项目约定
 
 [导出器](../../tools/export_mini.py)设置 `deviceOrientation = landscape`，保留 16∶9 游戏区。[共享宿主](../../tools/mini_host.js)在首个 Canvas 显示游戏和按键，复用第二个 Canvas 上传像素。逻辑按 60 Hz 推进，单帧最多补四步。隐藏时释放输入，恢复时清空积压时间。
 
 | 约定 | 微信 | 抖音 |
 |---|---|---|
-| 项目入口 | [小游戏导入](https://developers.weixin.qq.com/minigame/dev/guide/develop/start.html)，[编译类型](https://developers.weixin.qq.com/minigame/dev/devtools/projectconfig.html) 为 `minigame` | [项目目录规范](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game)，按[工具说明](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/mini-app-developer-instrument)选择小游戏，项目配置独立生成 |
+| 项目入口 | 选择「小游戏 → 导入」，按[微信官方示例](https://github.com/wechat-miniprogram/minigame-demo/blob/master/project.config.json)设置 `compileType` 为 `game`。旧值 `minigame` 在开发者工具 2.02.2612020 会显示「小程序模式」 | [项目目录规范](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game)，按[工具说明](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/mini-app-developer-instrument)选择小游戏，项目配置独立生成 |
 | Wasm | [WXWebAssembly](https://developers.weixin.qq.com/minigame/dev/guide/performance/perf-webassembly.html)，基础库 2.13.0 起，Brotli 需 2.14.0 起 | [TTWebAssembly](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/guide/minigame/optimization)，基础库 3.7.0.0 起支持包内 Wasm 和 Brotli |
 | 当前普通项目预算 | [主包 4M，总包 30M](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/code-package.html) | [不分包 20MB，分包后主包 4MB，常规总包 20MB](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/basic-function/subpackages/introduction) |
 | 性能时钟 | [Performance.now](https://developers.weixin.qq.com/minigame/dev/api/base/performance/Performance.now.html) | [tt.getPerformance](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/api/javascript-api/foundation/performance/tt-get-performance) |

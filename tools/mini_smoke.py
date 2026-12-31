@@ -91,7 +91,7 @@ def exercise(browser, path, target):
     for prefix in {str(ROOT), ROOT.as_posix()}:
         assert prefix.encode() not in wasm, "engine.wasm contains a local source path"
     if target == "wechat":
-        assert config["compileType"] == "minigame"
+        assert config["compileType"] == "game", "微信会把 minigame 当作小程序"
     assert json.loads((path / "game.json").read_bytes())["deviceOrientation"] == "landscape"
     api, loader, _ = TARGETS[target]
     page = browser.new_page(viewport={"width": 844, "height": 390}, offline=True)

@@ -46,7 +46,8 @@ def export_mini(source, output=None, *, target, appid="", lang="zh"):
             raise FileExistsError(f"保留已有目录及 IDE 私有配置，请指定新目录：{dest}")
         config = {"projectname": name, "setting": {"es6": False}}
         if target == "wechat":
-            config["compileType"] = "minigame"
+            # 与微信官方 minigame-demo 一致。IDE 会将 minigame 读成小程序。
+            config["compileType"] = "game"
         if appid:
             config["appid"] = appid
         options = json.dumps(dict(id=name, lang=lang, platform=target))
