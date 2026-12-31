@@ -1,0 +1,67 @@
+# 微信与抖音小游戏项目导出调研
+
+2026-12-31，基于 165b5b3 的本地实验。目标为两个开发者工具可导入、编译和试玩的**小游戏工程目录**。目前只验证了底层运行库的可复用性，尚无正式导出命令或 IDE 验收结论。
+
+## 项目约定
+
+一次导出只生成一个平台的目录。默认直接选择目录导入，可选 ZIP 解压后选择含配置文件的根目录。首版建议离线横屏，显式设置 `deviceOrientation = landscape`，保留 16∶9 游戏区。AppID 由项目提供或由开发者在 IDE 选择测试号。保留已有私有配置，避免覆盖用户工具生成的文件。目录内不写入密钥、开发机路径、存档、SDK 日志或设备信息。
+
+| 约定 | 微信 | 抖音 |
+|---|---|---|
+| 项目入口 | [小游戏导入](https://developers.weixin.qq.com/minigame/dev/guide/develop/start.html)，[编译类型](https://developers.weixin.qq.com/minigame/dev/devtools/projectconfig.html) 为 `minigame` | [项目目录规范](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game)，按[工具说明](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/mini-app-developer-instrument)选择小游戏，项目配置独立生成 |
+| Wasm | [WXWebAssembly](https://developers.weixin.qq.com/minigame/dev/guide/performance/perf-webassembly.html)，基础库 2.13.0 起，Brotli 需 2.14.0 起 | [TTWebAssembly](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/guide/minigame/optimization)，基础库 3.7.0.0 起支持包内 Wasm 和 Brotli |
+| 当前普通项目预算 | [主包 4M，总包 30M](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/code-package.html) | [不分包 20MB，分包后主包 4MB，常规总包 20MB](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/basic-function/subpackages/introduction) |
+| 性能时钟 | [Performance.now](https://developers.weixin.qq.com/minigame/dev/api/base/performance/Performance.now.html) | [tt.getPerformance](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/api/javascript-api/foundation/performance/tt-get-performance) |
+
+两家性能接口的文档单位均为微秒。传给 Emscripten 的 `performance.now()` 要用毫秒，分别核对模拟器和真机的单位。动画回调时间戳须单独校验。平台规则可能调整，最终核对相应工具实际编译后的包体和资源清单。
+
+建议的根目录包含以下内容。
+
+```text
+project.config.json    平台项目配置
+game.json              运行配置
+game.js                启动选定的 wx 或 tt 适配器
+runtime/
+  host.js              共享时钟、显示、输入、生命周期和文件映射
+  platform.js          仅含本次目标所需的平台调用
+  engine.js            Emscripten 模块
+  engine.wasm          或经实测支持的 engine.wasm.br
+assets/
+  game.bin             原样存放卡带，映射为 /game.phos
+  font.ttf             映射为 /font.ttf
+  cjk.bin              裁剪后的字体，映射为 /font-cn.otf
+licenses.txt           随附许可
+```
+
+微信资源白名单中没有 `.phos` 和 `.otf`，两家都列出了 `.bin`。用二进制资源承载原有数据，启动时从包内读取，无需请求网络或动态下载游戏脚本。必须核对打包后文件确实存在，开发者工具能读取源目录不足以证明预览包完整。
+
+## 运行库实验
+
+复用 [Web 入口](../../src/web/entry.cpp)、[卡带打包](../../tools/export_game.py)与[字体裁剪](../../tools/export_web.py)。复用原始 Emscripten 对象文件，单独链接小游戏版本。Web 保持原有构建参数。两端均用 [Module.instantiateWasm](https://emscripten.org/docs/api_reference/module.html#Module.instantiateWasm) 将包内路径和 imports 交给平台加载器。失败时显式终止启动、展示阶段与错因，不能只等待成功回调。
+
+本机 Node 24.13.1 的隔离 JS 上下文移除 DOM、浏览器下载和标准 WebAssembly 全局变量。外部测试加载器按包内相对路径调用 V8，Brotli 在测试加载器解压。使用 Emscripten 内存文件系统加载卡带、字体。该实验不模拟平台编译器、真实 Canvas、文件系统权限、音频或 GPU。
+
+- 原 Web 产物分别在缺少 TextDecoder、BigInt64Array、performance 时启动失败。基于本地工具链增加 `-sTEXTDECODER=1 -sWASM_BIGINT=0 -sDYNAMIC_EXECUTION=0` 后，保留毫秒时钟即可在无前两项的测试环境中运行。兼容版 JS 和 Wasm 合计增加 5,773 字节。
+- 16 张出厂卡带、9 个 SDK 示例均通过装载和绘制。Bankshot 用按键跑完瞄准、失败、再发射、飞行和三次反射获胜，普通和 Brotli 两种载入的末帧 RGBA 相同。其他样本只检查前三步后的画面，未遍历玩法。三种构建对同一个样本的输出摘要全部相同。
+- 兼容版本仍包含批量内存、饱和转换等指令。备用方案使用 Binaryen 降级并经 `--mvp-features` 校验，Wasm 从 2,018,355 增至 2,081,425 字节。尚无证据要求两个平台都启用降级，先在 IDE 和真机定位具体不支持的功能。
+- 开音频试验实际返回静音。现有 miniaudio 的浏览器路径依赖 window、AudioContext 和 createScriptProcessor，需单独核对[微信 WebAudio](https://developers.weixin.qq.com/minigame/dev/api/media/audio/wx.createWebAudioContext.html)与[抖音音频](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/basic-function/audio)。首个验证包允许明确标注静音，正式可玩验收需单测声音、暂停及恢复。
+
+### 包体与内存
+
+单位为字节，包含兼容版 JS、Wasm、卡带、两份字体和许可。未含新宿主、配置和平台编译开销。右列只对 Wasm 做 Brotli 质量 9 压缩。
+
+| 样本 | 原始合计 | 压缩 Wasm 后合计 |
+|---|---:|---:|
+| Prism | 2,195,319 | 680,936 |
+| Bankshot | 2,195,928 | 681,545 |
+| Leviathan | 2,308,934 | 794,551 |
+| Bumble，25 个样本中最大 | 3,174,422 | 1,660,039 |
+
+完整中文字体单独占 16,414,944 字节。默认裁剪，允许补充动态字符集。大项目需在导出前核算主包，超预算给出分项与分包建议。不能静默回退完整字体。Wasm 线性内存观测值均为 20.25 MiB，进程总内存还包括 JS、图形缓冲和其他分配。
+
+## 建议实施顺序
+
+1. 并行验证两个最小工程。用相同 Bankshot、真实平台路径加载、二进制读包和屏幕 Canvas。分别记录冷启动、首帧和错误提示。固定 640×360 RGBA 每帧 921,600 字节，60 帧每秒约 55 MB。优先试单纹理复用并以实际帧耗决定渲染方式，内存增长后重建像素视图。
+2. 公共宿主按 60 Hz 固定步长推进，限制追帧，保留触控 ID、安全区和 80×45 坐标映射。后台暂停并释放输入，恢复时清掉积压时间。按项目、卡带 ID 及槽位隔离存档，验证写入失败、重启读回和声音。
+3. 做成共享 Python 导出器，接入[安装版 CLI](../../tools/installed_tools.py)和 [Editor](../../tools/editor_export.py)。Editor 只新增一个「小游戏」入口，内部选择平台，继续沿用工作区或 Git 快照。源码、安装版、命令行共享预检和错误定位，MCP 如扩展则调用同一实现。
+4. 验收分层记录离线结构检查、两个 IDE 导入与编译、各自客户端扫码实跑。用 Bankshot 验证完整一局，用含中文和存档的游戏验证读写，再用 Bumble、Leviathan 检查包体和长尾。离线测试不能替代 IDE，IDE 通过不能替代真机。发布资质、商业能力及审核另行确认。
