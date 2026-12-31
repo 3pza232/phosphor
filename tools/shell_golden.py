@@ -32,8 +32,8 @@ GOLDEN_DIR = HERE.parent / "tests" / "golden" / "shell"
 def _dump_screen(frames: int, seed: int = 1) -> str:
     """不经控制通道的一帧捕获：--frames 精确推进 N 帧后 --dump-screen。
 
-    boot 动画的字符随动画时间变化，而控制通道接管前宿主会先跑若干实时帧
-    （数量取决于进程启动耗时），文本因此不稳定。这条路径没有那个竞态。
+    boot 动画的字符随动画时间变化。这里覆盖 CLI 直出路径，
+    其他场景使用从第零帧等待单步命令的无头 Host。
     """
     import json
     import subprocess
@@ -44,7 +44,8 @@ def _dump_screen(frames: int, seed: int = 1) -> str:
         config.write_text(json.dumps(DEFAULT_CONFIG, ensure_ascii=False), encoding="utf-8")
         proc = subprocess.run(
             ["./phosphor-shell.exe", "--headless", "--frames", str(frames), "--seed", str(seed),
-             "--config", str(config), "--save-dir", str(Path(tmp) / "saves"), "--dump-screen"],
+             "--config", str(config), "--save-dir", str(Path(tmp) / "saves"),
+             "--recent", str(Path(tmp) / "recent.txt"), "--dump-screen"],
             capture_output=True, text=True, encoding="utf-8", check=False)
         if proc.returncode != 0:
             raise RuntimeError(f"dump-screen failed: {proc.stderr[-800:]}")

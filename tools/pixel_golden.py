@@ -98,7 +98,8 @@ def _drive_tape(host) -> None:
 
 
 def _drive_ui_example(host) -> None:
-    host.step(12)
+    # Host 从第零帧等待。避开前 0.30 秒的插卡闪屏，采集完整的组件画面。
+    host.step(30)
 
 
 #: CLI 直出场景：(名字, 卡带, 帧数)。
@@ -110,8 +111,7 @@ CLI_SCENES = (
 )
 
 #: 控制通道场景：(名字, 卡带, 驱动, 是否裁内容区)。
-#: 设置/关于/搜索/存档/Mod 是闲置外壳屏，机身边灯呼吸相位受控制通道接管前的实时帧影响
-#: → 裁掉机身。
+#: 设置/关于/搜索/存档/Mod 只比较内容区，排除机身边灯动画。
 #: 磁带码/UI 也裁到开孔，隔离独立的机壳时钟。
 HOST_SCENES = (
     ("settings", None, _drive_settings, True),
@@ -120,7 +120,7 @@ HOST_SCENES = (
     ("saves_empty", None, _drive_saves_empty, True),
     ("mods", None, _drive_mods, True),
     ("tape_f66", "carts/snake", _drive_tape, True),
-    ("ui_example_f12", "devkit/examples/ui", _drive_ui_example, True),
+    ("ui_example_f30", "devkit/examples/ui", _drive_ui_example, True),
 )
 
 
