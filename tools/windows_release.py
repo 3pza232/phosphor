@@ -44,10 +44,11 @@ def compile_setup(work, root, version):
 
 
 def upgrade_fixture(work, root):
-    # 首个 Setup 版本无历史安装包。用同一 AppId 和小型旧版文件集验证真实版本升级。
+    # 没有历史安装包的环境也应覆盖旧文件改名后的升级清理。
     previous = work / "fixture"
     (previous / "cli").mkdir(parents=True)
     shutil.copyfile(root / "cli/phosphor-mcp.exe", previous / "cli/phosphor-mcp.exe")
+    (previous / "cli/phosphor_player.exe").write_bytes(b"old player")
     (previous / "version.json").write_text('{"version":"0.1.0"}', encoding="utf8")
     contents = [(p, p.relative_to(previous).as_posix()) for p in previous.rglob("*") if p.is_file()]
     manifest, _ = manifest_text("0.1.0", contents)

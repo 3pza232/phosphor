@@ -147,13 +147,47 @@ begin
   Result := (Attr <> $FFFFFFFF) and ((Attr and $400) <> 0);
 end;
 
-{ 2.0.0 没有登记清单摘要。升级旧版仍要求完整表头、结尾和核心文件记录。
-  清单仅用于识别路径，绝不据此删除文件。摘要用于发现意外损坏。 }
+{ 2.1 改名的五个运行文件。只从旧清单取摘要，不将清单内容用作删除路径。 }
+var
+  LegacyHashes: array[0..4] of String;
+
+function LegacyName(Index: Integer): String;
+begin
+  case Index of
+    0: Result := 'cli/phosphor_player.exe';
+    1: Result := 'sdk/web/phosphor_web.js';
+    2: Result := 'sdk/web/phosphor_web.wasm';
+    3: Result := 'sdk/android/arm64-v8a/libphosphor_android.so';
+    4: Result := 'sdk/android/x86_64/libphosphor_android.so';
+  end;
+end;
+
+procedure RetireLegacyFile(Index: Integer);
+var
+  Target, Path, Parent: String;
+begin
+  if LegacyHashes[Index] = '' then Exit;
+  Target := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  Path := LegacyName(Index);
+  StringChangeEx(Path, '/', '\', True);
+  Path := AddBackslash(Target) + Path;
+  Parent := Path;
+  while Length(Parent) >= Length(Target) do begin
+    if Redirected(Parent) then Exit;
+    if Parent = Target then Break;
+    Parent := ExtractFileDir(Parent);
+  end;
+  if not FileExists(Path) then Exit;
+  if CompareText(GetSHA256OfFile(Path), LegacyHashes[Index]) <> 0 then Exit;
+  if not DeleteFile(Path) then Log('Cannot remove old runtime: ' + Path);
+end;
+
+{ 2.0.0 没有登记清单摘要。升级旧版仍要求完整表头、结尾和核心文件记录。 }
 function PreviousFiles(Target: String; Known: TStringList): Boolean;
 var
   Lines: TArrayOfString;
-  I, Count: Integer;
-  FileName, Digest, Row: String;
+  I, J, Count: Integer;
+  FileName, Digest, Row, Name: String;
 begin
   Result := False;
   FileName := Target + 'MANIFEST.txt';
@@ -168,7 +202,10 @@ begin
   for I := 2 to Count - 2 do begin
     Row := Lines[I];
     if (Length(Row) <= 77) or (Copy(Row, 65, 2) <> '  ') or (Copy(Row, 76, 2) <> '  ') then Exit;
-    Known.Add(Copy(Row, 78, MaxInt));
+    Name := Copy(Row, 78, MaxInt);
+    Known.Add(Name);
+    for J := 0 to 4 do
+      if Name = LegacyName(J) then LegacyHashes[J] := Copy(Row, 1, 64);
   end;
   Known.Sorted := True;
   Result := (Known.IndexOf('version.json') >= 0) and (Known.IndexOf('cli/phosphor-mcp.exe') >= 0);
@@ -218,7 +255,9 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Old, Target, Data: String;
+  I: Integer;
 begin
+  for I := 0 to 4 do LegacyHashes[I] := '';
   Old := PreviousHome;
   Target := AddBackslash(ExpandConstant('{app}'));
   Data := AddBackslash(DataDir(''));
@@ -283,9 +322,20 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  I: Integer;
 begin
   if CurStep = ssPostInstall then
     UpdatePath(WizardIsTaskSelected('addpath'));
+  { 成功安装后才处理，安装失败回滚时旧版仍可使用。 }
+  if CurStep = ssDone then
+    for I := 0 to 4 do begin
+      try
+        RetireLegacyFile(I);
+      except
+        Log('Preserved old runtime: ' + GetExceptionMessage);
+      end;
+    end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

@@ -94,7 +94,7 @@ def lifecycle(setup, stage, *, quick=False, prior=None, gui=True, android=False)
             print(name, "OK", flush=True)
             return process.returncode
 
-        def install(exe, name, dest=None, old=False):
+        def install(exe, name, dest=None, old=False, retained=None):
             args = ["/LANG=zh", "/TASKS=desktop,addpath"]
             if dest:
                 args.append(f"/DIR={dest}")
@@ -107,7 +107,7 @@ def lifecycle(setup, stage, *, quick=False, prior=None, gui=True, android=False)
             assert sha256_of(stable) == sha256_of(home / "cli/phosphor-mcp.exe")
             if not old:
                 assert value(registration, "PHOSPHOR", "Version") == source_version()
-                verify(home, expected)
+                verify(home, expected | (retained or {}))
 
         def remove(name):
             execute(next(home.glob("unins*.exe")), name)
@@ -165,7 +165,12 @@ def lifecycle(setup, stage, *, quick=False, prior=None, gui=True, android=False)
         cli = home / "cli/phosphor-cli.exe"
         bad = subprocess.run([cli, "doctor", "--json"], cwd=box.cwd, env=box.env, capture_output=True)
         assert bad.returncode == 2 and not json.loads(bad.stdout)["ok"]
-        install(setup, "repair")
+        # 未在当前安装清单登记的同名旧文件不能因修复安装被清理。
+        personal_file = home / "cli/phosphor_player.exe"
+        personal_file.write_bytes(b"personal")
+        install(setup, "repair", retained={personal_file.relative_to(home): sha256_of(personal_file)})
+        assert personal_file.read_bytes() == b"personal"
+        personal_file.unlink()
         if not quick:
             with readonly(home):
                 spec = box.check(home, gui)
