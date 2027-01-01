@@ -3,7 +3,7 @@
 namespace phos {
 
 /// 发行工具从此处提取版本。变更记录见 CHANGELOG.md。
-inline constexpr const char* kVersion = "2.1.2";
+inline constexpr const char* kVersion = "2.1.3";
 inline constexpr const char* kProductName = "PHOSPHOR";
 
 /// 卡带声明更高世代时，加载前拒绝。各代能力向下兼容。
