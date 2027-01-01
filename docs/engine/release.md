@@ -14,7 +14,7 @@
 | 后台验证 Editor 与地图导出 | `venv/Scripts/python.exe ../tools/run_checks.py --background --only editor editor_map` |
 | 全部无头与窗口检查，保存结果及各项日志 | `venv/Scripts/python.exe ../tools/run_checks.py --background --json tests-out/local/gates.json` |
 
-加 `--list` 查看本次选中的检查。默认同时运行至多 4 项无头检查，窗口检查随后逐项运行。用 `--jobs 1` 串行复查。不要在同一构建目录同时启动多轮，部分专项会复用自己的测试文件。性能对照单独跑。快速检查和选测均只报告所选范围。
+加 `--list` 查看本次选中的检查。默认同时运行至多 4 项无头检查。并行阶段结束后单独运行所选的 `flagship`，避免多模块冷启动与全量遍历争用磁盘，随后逐项运行窗口检查。用 `--jobs 1` 按登记顺序串行复查。不要在同一构建目录同时启动多轮，部分专项会复用自己的测试文件。性能对照单独跑。快速检查和选测均只报告所选范围。
 
 默认写入 `tests-out/logs/checks/<项目名>.log`。指定 JSON 时日志放在报告旁边，例如 `tests-out/local/gates.logs/`。失败时打印末尾和重跑参数，任一项失败均返回非零。需要完整终端输出时加 `--verbose`。
 

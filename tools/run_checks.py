@@ -188,10 +188,16 @@ def main() -> int:
         print(f"  {key:15} {row['seconds']:7.2f}s  {status}", flush=True)
 
     # 两项耗时最长的全量遍历优先。串行排查保留登记顺序，窗口阶段独占桌面和渲染器。
-    queue = sorted(cpu, key=lambda g: g[0] not in ("cart", "theme")) if args.jobs > 1 else cpu
+    # 重点卡带冷启动会连续加载多个 Lua 模块，共用入口墙钟预算。避免和全量遍历抢磁盘。
+    isolated = [g for g in cpu if g[0] == "flagship" and args.jobs > 1]
+    queue = [g for g in cpu if g not in isolated]
+    if args.jobs > 1:
+        queue.sort(key=lambda g: g[0] not in ("cart", "theme"))
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for task in as_completed([pool.submit(run_gate, gate, logs) for gate in queue]):
             record(task.result())
+    for gate in isolated:
+        record(run_gate(gate, logs))
     for gate in gui:
         record(run_gate(gate, logs, desktop))
 
