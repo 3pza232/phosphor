@@ -1,11 +1,13 @@
 """在仓库根目录验证 Android 导出。仅在显式指定已启动的测试模拟器时部署。"""
 
 import argparse
+from io import BytesIO
 import os
 import secrets
 from tempfile import TemporaryDirectory
 from pathlib import Path
 import subprocess
+import time
 import zipfile
 
 from export_android import ABIS, ACTIVITY, BUILD, LIB, ROOT, export_android, sdk_paths
@@ -44,6 +46,78 @@ def release_probe(folder):
         print("Release / separate signing passwords / failed signing preservation OK")
 
 
+def exercise_player(device):
+    """通过实际画面识别右上角暂停键，验证触摸和切后台恢复。"""
+    from PIL import Image, ImageChops
+
+    package = "org.phosphor.cart_bankshot"
+    adb = ["adb", "-s", device]
+
+    def shell(*args):
+        return subprocess.check_output([*adb, "shell", *args], timeout=15).strip()
+
+    def screen():
+        data = subprocess.check_output([*adb, "exec-out", "screencap", "-p"], timeout=15)
+        return Image.open(BytesIO(data)).convert("RGB")
+
+    def controls(frame):
+        # GameView 在横竖屏下都把暂停键放在右侧按键组最上方。按底色定位，避开系统栏和刘海。
+        w, h = frame.size
+        region = frame.crop((w // 2, 0, w, h // 2))
+        color = Image.new("RGB", region.size, (34, 43, 61))
+        delta = ImageChops.difference(region, color).point(lambda v: 255 if v else 0)
+        mask = delta.convert("L").point(lambda v: 0 if v else 255)
+        bounds = mask.getbbox()
+        if bounds:
+            top = bounds[1]
+            strip = mask.crop((0, top, region.width, top + min(w, h) // 40))
+            left, _, right, _ = strip.getbbox()
+            if right - left > min(w, h) // 12:
+                return (w // 2 + (left + right) // 2, top + (right - left) // 5)
+        return None
+
+    def wait_frame(label, match):
+        deadline = time.monotonic() + 15
+        while True:
+            frame = screen()
+            if match(frame):
+                return frame
+            if time.monotonic() >= deadline:
+                raise AssertionError(f"Android timeout waiting for {label}")
+            time.sleep(0.25)
+
+    initial = wait_frame("controls", controls)
+    pid = shell("pidof", package)
+    assert pid
+    x, y = controls(initial)
+    button = (x - 20, y - 12, x + 20, y + 12)
+
+    def tap():
+        shell("input", "tap", str(x), str(y))
+
+    def label(frame):
+        return frame.crop(button).tobytes()
+
+    def is_paused(frame):
+        if controls(frame) != (x, y) or label(frame) == label(initial):
+            return False
+        # 暂停遮罩的中央提示和 A 键同色，仅检查游戏区域。
+        w, h = frame.size
+        center = frame.crop((w * 2 // 5, h // 4, w * 3 // 5, h * 3 // 5))
+        return (112, 244, 202) in center.get_flattened_data()
+
+    tap()
+    paused = wait_frame("pause", is_paused)
+    shell("input", "keyevent", "KEYCODE_HOME")
+    wait_frame("background", lambda f: not controls(f))
+    shell("am", "start", "-W", "-n", f"{package}/{ACTIVITY}")
+    wait_frame("resume paused", lambda f: is_paused(f) and label(f) == label(paused))
+    assert shell("pidof", package) == pid
+    tap()
+    wait_frame("unpause", lambda f: label(f) == label(initial))
+    print("Android touch / pause / background / resume OK", pid.decode())
+
+
 def run(device):
     out = BUILD / "tests-out/android/bankshot.apk"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -63,11 +137,7 @@ def run(device):
         raise ValueError("部署测试仅接受 emulator-编号")
     subprocess.run(["android", "run", "--device", device, "--apks", out,
                     "--activity", ACTIVITY], check=True, timeout=120)
-    adb = ["adb", "-s", device, "shell"]
-    subprocess.run([*adb, "sleep", "2"], check=True, timeout=10)
-    pid = subprocess.check_output([*adb, "pidof", "org.phosphor.cart_bankshot"], timeout=10)
-    assert pid.strip()
-    print("Android process started", pid.decode().strip())
+    exercise_player(device)
 
 
 if __name__ == "__main__":
