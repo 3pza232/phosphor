@@ -80,6 +80,13 @@ async def client(project, server=None):
 
         state = await brief("preview_cart", {"image": False, "frames": 40, "keys": ["right"]})
         assert state["screenshot"] is None and state["debug"]["pos"] == 5
+        batch = await session.call_tool("api_reference", {"query": ["layers", "Canvas:present"]})
+        assert not batch.isError and "phos.layer.create" in batch.content[0].text
+        assert "---@field present" in batch.content[0].text
+        preflight = await brief("test_cart", {"dry_run": True})
+        assert preflight["dry_run"] and preflight["captures"] == 3
+        replay = await brief("test_cart", {"brief": True, "steps": [{"capture": False}]})
+        assert replay["outcome"] == "replay_only" and not replay["checks"]
         result = await brief("test_cart", {"brief": True})
         report = Path(result["report"])
         full = json.loads(report.read_bytes())
@@ -149,7 +156,28 @@ def check_doctor(root):
     assert invalid.returncode == 2 and not target.exists()
 
 
+def plan_limits():
+    from project_scenario import analyze_plan
+
+    valid = [{"frames": 3537, "keys": list("abcdefgh"), "expect": {str(i): i for i in range(32)}}]
+    valid += [{"capture": i < 11} for i in range(63)]
+    plan, args = analyze_plan(valid)
+    assert plan["ok"] and plan["frames"] == 3600 and plan["captures"] == 12
+    assert args == compile_steps(valid)[0] and plan["checks"] == 32
+    over, _ = analyze_plan([*valid, {"capture": True}])
+    assert len(over["errors"]) == 3 and over["screenshots"][-1]["step"] == 65
+    for entry in ({"keys": list("abcdefghi")}, {"expect": {str(i): i for i in range(33)}}):
+        assert not analyze_plan([entry])[0]["ok"]
+    assert analyze_plan([{"frames": 2}])[0]["replay_only"]
+    assert analyze_plan([{"expect": {"x": 1}}])[0]["captures"] == 1
+    steps = [{"keys": ["a"]}, {"keys": ["a"], "frames": 3}, {}]
+    timeline = analyze_plan(steps)[0]["timeline"]
+    assert timeline[0]["pressed"] == timeline[1]["held"] == timeline[2]["released"] == ["a"]
+    assert timeline[1]["end"] == 4 and not timeline[1]["pressed"]
+
+
 def test(mcp):
+    plan_limits()
     for bad in (
         [],
         [{"keys": "a"}],
@@ -212,6 +240,14 @@ def test(mcp):
         assert "phos.gfx.particles" in query("粒子")
         assert "phos.screen.print" in query("screen").splitlines()
         assert "没有匹配" in query("phos.unknown_test_method")
+        assert "phos.layer.create" in query("layers") and "players" not in query("layers")
+        assert "phos.gfx.canvas" in query("gfx.canavs")
+        assert "phos.Canvas.present" in query("画布")
+        before = set(project.rglob("*"))
+        preview = launch("test", "--dry-run")
+        assert preview["ok"] and preview["captures"] == 3 and preview["checks"] == 9
+        assert set(project.rglob("*")) == before
+        assert launch("info", "--environment")["api"].endswith("phos.lua")
         pin = project / "dev/sdk.version"
         pin.write_text("0.0.0", encoding="utf8")
         from project_sdk import Project

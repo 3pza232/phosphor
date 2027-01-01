@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from product_paths import INSTALLED
-from project_api import reference
+from project_api import references
 from project_scenario import read_plan, summary
 
 
@@ -36,8 +36,9 @@ def serve(project):
         return [text, Image(path=state["screenshot"])] if image else [text]
 
     @server.tool()
-    def test_cart(steps: list[dict] | None = None, seed: int = 1, lang: str = "zh", brief: bool = False):
-        """同局验收。省略 steps 读取 dev/test.json，建议 brief=true 只返回结论、前五处错误和报告路径。
+    def test_cart(steps: list[dict] | None = None, seed: int = 1, lang: str = "zh",
+                  brief: bool = False, dry_run: bool = False):
+        """同局验收。dry_run=true 只预检计划和截图预算，不生成回放。outcome=replay_only 代表没有检查。省略 steps 读取 dev/test.json，建议 brief=true 只返回结论、前五处错误和报告路径。
         每步 frames 默认 1，keys 是该段持续按住的键，省略表示松开全部键。
         expect 是 phos.observe 的路径和值，如 {"score":1,"player.hp":3}。带断言的步骤和末步
         默认截图，可用 capture 覆盖。baseline 为 dev/golden 下的 PNG 名（不含扩展名），tolerance 和
@@ -46,6 +47,12 @@ def serve(project):
         """
         if steps is None:
             steps = read_plan(project.root)
+        if dry_run:
+            from project_sdk import preflight
+            plan = preflight(steps, seed, lang)
+            if brief:
+                plan.pop("timeline")
+            return [json.dumps(plan, ensure_ascii=False)]
         trace = project.scenario(steps, seed, lang)
         if brief:
             return [json.dumps(summary(trace), ensure_ascii=False, separators=(",", ":"))]
@@ -64,9 +71,9 @@ def serve(project):
         return project.pack()
 
     @server.tool()
-    def api_reference(query: str) -> str:
-        """查询 Lua 接口。gfx.canvas 或 Canvas:blit 取签名和注解，gfx 或关键词列出相关名称。"""
-        return reference(project.api, query)
+    def api_reference(query: str | list[str]) -> str:
+        """查询 Lua 接口。可传一个关键词或最多 8 个查询组成的数组。gfx.canvas 或 Canvas:blit 取签名和注解，gfx 或关键词列出相关名称。"""
+        return references(project.api, [query] if isinstance(query, str) else query)
 
     if not INSTALLED:
         return server.run(transport="stdio")

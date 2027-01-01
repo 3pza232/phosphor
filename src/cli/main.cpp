@@ -14,6 +14,21 @@ namespace {
 namespace fs = std::filesystem;
 constexpr auto kTemplate = "devkit/template";
 
+// 安装清单提供构建提交。开发和便携布局未携带该清单时不推断源码版本。
+std::string installed_revision(const fs::path& file) {
+    std::ifstream input(file, std::ios::binary);
+    char data[4096];
+    input.read(data, sizeof data);
+    if (!input.eof()) return {};
+    phos::json::Object manifest;
+    std::string error;
+    if (!manifest.parse(std::string_view(data, static_cast<size_t>(input.gcount())), error)) return {};
+    const auto revision = manifest.str("revision");
+    if (revision.size() < 7 || revision.size() > 64 ||
+        revision.find_first_not_of("0123456789abcdef") != std::string::npos) return {};
+    return revision;
+}
+
 // 只探测首字节，不执行播放器或加载 Lua。缺少 SDK 时也能单独运行 CLI。
 std::string_view probe(const fs::path& file) {
     std::error_code ec;
@@ -70,6 +85,11 @@ int doctor(bool json) {
     check("font_cn", paths.content / "theme/font/default/font-cn.otf");
     if (paths.installed()) {
         check("version", paths.home / "version.json");
+        const auto revision = installed_revision(paths.home / "version.json");
+        if (!revision.empty()) {
+            report.members["revision"] = Value::of_text(revision);
+            if (!json) std::printf("Build %.12s\n", revision.c_str());
+        }
         check("tools", paths.sdk / "runtime/phosphor-tools.exe");
         check("project", paths.sdk / "project/dev/phos.py");
         check("mcp", root / "phosphor-mcp.exe");

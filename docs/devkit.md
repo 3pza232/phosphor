@@ -40,7 +40,8 @@ python dev/phos.py pack
 - `new` 的 `--project` 指向已有的**父目录**，创建一个未占用的子目录。新项目默认初始化 Git，用 `PHOSPHOR <editor@phosphor.invalid>` 做一次本地模板提交，不设置全局身份或远端。其余命令的 `--project` 指向含 `manifest.lua` 的项目根目录。
 - Agent 从项目内的 `AGENTS.md` 开始。`dev/phos.py` 将命令转给本机 SDK，`info` 显示共享 Lua 注解路径。新建项目自动写入未跟踪的 `dev/sdk.local`。换电脑后可用环境变量 `PHOSPHOR_SDK` 指向新机器上的 SDK 根目录，优先于该文件。项目无需复制播放器、字体或 Python 环境。
 - `preview` 从第一帧起依次按下和松开各键，每键占两帧，返回状态 JSON 和末帧截图路径。预览与独立试玩各用 `.phosphor/` 下的独立输出目录。打包生成 `build/phos/<本次目录>/game.phos`。该目录可在退出运行器后清理。旧项目可直接从 SDK 根运行 `python tools/project_sdk.py --project <项目目录> check` 等命令。建议在旧项目的 Git 忽略规则中加入 `/.phosphor/`。
-- `info` 返回共享注解路径。`info --query gfx` 查看模块成员，`info --query gfx.canvas` 查询构造函数，`info --query Canvas:blit` 查询对象方法。与 MCP 的 `api_reference` 共用当前 SDK 的 `phos.lua`。多个匹配时最多列出 32 个名称，继续按完整名称查询参数与返回值。类型名区分大小写，例如 `Layer` 和 `layer`。
+- `info --environment` 查看 SDK、工具构建号和生效路径。缺少构建信息时显示 null。分享前请隐去本地路径。
+- `info` 返回共享注解路径。一次可重复指定最多 8 个 `--query`，MCP 的 query 也支持字符串数组。`info --query gfx` 查看模块成员，`info --query gfx.canvas` 查询构造函数，`info --query Canvas:blit` 查询对象方法。与 MCP 的 `api_reference` 共用当前 SDK 的 `phos.lua`。多个匹配时最多列出 32 个名称，继续按完整名称查询参数与返回值。类型名区分大小写，例如 `Layer` 和 `layer`。
 - 普通命令只需 Python 标准库。启用 MCP 时，在共享 Python 环境一次性安装 `python -m pip install "mcp>=1.27,<2"`。在 Editor 的「开发记录」点击「复制 MCP 配置」，按客户端要求添加 stdio 服务，或让客户端在项目根目录运行 `python dev/phos.py mcp`。如有多个 Python 环境，将配置中的 `python` 改为安装了 MCP 的解释器绝对路径。每个进程绑定一个项目，换项目时切换配置并重启服务。
 
 | MCP 工具 | 参数 | 结果 |
@@ -48,7 +49,7 @@ python dev/phos.py pack
 | `check_cart` | 无 | 校验错误与警告 |
 | `api_reference` | query | 按名称取单条 Lua 注解，按模块、类型或关键词查找相关名称 |
 | `preview_cart` | frames, keys, lang, image | 按帧数、按键和语言离线运行，返回状态和 PNG。仅查状态传 `image=false`，跳过 PNG 编码与传输 |
-| `test_cart` | steps, seed, lang, brief | 省略 steps 复用 dev/test.json。brief=true 返回摘要，默认返回每步状态、差异和截图 |
+| `test_cart` | steps, seed, lang, brief, dry_run | 省略 steps 复用 dev/test.json。brief=true 返回摘要，默认返回每步状态、差异和截图 |
 | `pack_cart` | 无 | 在项目输出目录生成独立的 `.phos` |
 
 源码修改与 Git 提交由 Agent 的常规开发工具负责。MCP 不提供任意命令执行或项目删除接口。可在源码仓库根运行 `python tools/project_smoke.py --mcp` 验证真实 stdio 会话。
@@ -62,6 +63,8 @@ python dev/phos.py pack
 Editor「复制 MCP 配置」优先采用上述环境变量，未指定时使用编辑器所在仓库。它直接引用 SDK 脚本的绝对路径。该路径失效时，项目启动器不会运行，需要在 Editor 中重新复制并更新客户端配置。Editor 自己的 F5、F6 和导出仍使用编辑器随附的运行时。SDK 版本与卡带清单中的最低 `phos_api` 世代分别管理。
 
 ### 分段试玩与自动验收
+
+使用 `test --dry-run` 或 MCP `test_cart(dry_run=true)` 先核对步数、帧数、检查种类和截图原因。完整预检中的 timeline 列出前 64 步的起止帧、新按下、继续按住及松开的键。摘要省略 timeline。只解析计划，不启动 Player、不核对基线文件或玩法。结构错误的步骤不计入用量。计划文件最多 256 KiB，每步最多 32 条状态断言。实际运行返回的 outcome 为 passed、failed 或 replay_only。最后一种表示仅回放，未检查结果。CLI 可加 `--require-checks` 拒绝零检查计划。
 
 日常回归优先使用 `python dev/phos.py test --brief`，安装版使用 `phosphor-cli project test --brief`。MCP 调用 `test_cart` 只传 `{"brief":true}` 即可执行项目计划。摘要包含通过与否、检查数、失败总数、帧数、种子、完整报告路径和前五处错误（步号从 1 开始）。长值仅作提示。摘要不随响应传输图片，完整报告和计划要求的截图仍保留在本地。需要逐步状态和图片时省略 `brief`。CLI 断言失败仍返回退出码 2。
 

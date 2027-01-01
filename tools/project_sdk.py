@@ -11,8 +11,8 @@ import subprocess
 import tempfile
 import time
 
-from product_paths import BIN, INSTALLED, SDK, TEMPLATE, player_path
-from project_scenario import compile_steps, evaluate, read_plan, summary
+from product_paths import BIN, INSTALLED, SDK, TEMPLATE, native_version, player_path
+from project_scenario import PLAN_HELP, analyze_plan, compile_steps, evaluate, read_plan, summary
 
 PROJECT_FILES = ("AGENTS.md", "dev/phos.py", "dev/test.json", "README.txt")
 CREATE_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -156,7 +156,7 @@ def record(action):
                 status = "通过" if response["ok"] else f"{response['failures']} 项失败"
                 result = f"{status}    ·    {response['checks']} 项断言    ·    {response['frames']} 帧"
                 if not response["checks"]:
-                    result = f"已运行    ·    {response['frames']} 帧    ·    无断言"
+                    result = f"仅回放    ·    0 项检查    ·    {response['frames']} 帧"
             elif isinstance(response, dict) and response.get("ok") is False:
                 result = "检查未通过"
             elif action.__name__ == "preview":
@@ -207,6 +207,24 @@ def required_version(root):
     return version
 
 
+def build_revision(binary):
+    """仅标记安装清单所属的构建，不能由本机工具推断其他 Player 的提交。"""
+    if binary.name != "cli":
+        return None
+    try:
+        with (binary.parent / "version.json").open("rb") as stream:
+            value = json.loads(stream.read(4096))["revision"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return value if isinstance(value, str) and re.fullmatch("[0-9a-f]{7,64}", value) else None
+
+
+def preflight(steps, seed, lang):
+    if type(seed) is not int or not 0 <= seed <= 2147483647 or lang not in ("zh", "en"):
+        raise ValueError("seed 范围为 0..2147483647，语言为 zh 或 en")
+    return dict(analyze_plan(steps)[0], seed=seed, lang=lang)
+
+
 class Project:
     """一次调用绑定一个项目，输出均放在隔离目录中。"""
 
@@ -221,6 +239,18 @@ class Project:
             raise ValueError(
                 f"此项目要求 SDK {pin}，当前为 {self.version}。请切换 PHOSPHOR_SDK 或 dev/sdk.local"
             )
+
+    def environment(self, paths=False):
+        info = dict(sdk_version=self.version, sdk_revision=build_revision(self.cli.parent),
+                    tools_revision=build_revision(BIN), installed=INSTALLED)
+        if paths:
+            source = "portable"
+            if INSTALLED:
+                from installed_tools import selected
+                source = selected(self.root)[1]
+            info.update(api=str(self.api), cli=str(self.cli), player=str(self.player), source=source,
+                        player_version=native_version(self.player) if os.name == "nt" else None)
+        return info
 
     def output(self, folder=".phosphor"):
         out = self.root / folder
@@ -280,7 +310,7 @@ class Project:
         call([*self.offline_args(out, lang), "--seed", str(seed), *args], self.root)
         report = out / "state.json"
         data = evaluate(json.loads(report.read_text(encoding="utf8")), steps, captures, report, self.root)
-        data["sdk_version"] = self.version
+        data.update(self.environment(), lang=lang)
         if INSTALLED:
             data["tools_version"] = json.loads((SDK.parent / "version.json").read_bytes())["version"]
         if data.get("player_version", self.version) != self.version:
@@ -332,7 +362,10 @@ def main():
         + (("repair", "config", "export", "migrate") if INSTALLED else ())
     )
     parser.add_argument("--id")
-    parser.add_argument("--query", help="info 按函数、类型成员或关键词查 Lua 接口")
+    parser.add_argument("--query", action="append", help="info 查询 Lua 接口，可重复指定，最多 8 次")
+    parser.add_argument("--environment", action="store_true", help="info 显示工具构建、SDK 和实际路径")
+    parser.add_argument("--dry-run", action="store_true", help="test 仅预检计划，不启动 Player。" + PLAN_HELP)
+    parser.add_argument("--require-checks", action="store_true", help="test 拒绝零检查计划")
     parser.add_argument("--plan", type=Path, default=Path("dev/test.json"), help="项目内的 JSON 验收计划")
     parser.add_argument("--brief", action="store_true", help="test 只输出摘要和前五处错误，完整报告仍保存在项目内")
     parser.add_argument("--seed", type=int)
@@ -343,7 +376,11 @@ def main():
         from installed_tools import add_arguments, handle
         add_arguments(parser)
     args = parser.parse_args()
-    if args.query is not None and (args.action != "info" or not args.query.strip()):
+    if args.environment and (args.action != "info" or args.query):
+        parser.error("--environment 只用于 info，不能与 --query 同时使用")
+    if (args.dry_run or args.require_checks) and args.action != "test":
+        parser.error("--dry-run 和 --require-checks 仅用于 test")
+    if args.query and (args.action != "info" or not all(q.strip() for q in args.query)):
         parser.error("--query 只用于 info，查询内容不能为空")
     if args.brief and args.action != "test":
         parser.error("--brief 仅用于 test")
@@ -362,13 +399,27 @@ def main():
     if args.action == "play":
         raise SystemExit(project.play().wait())
     if args.action == "info":
-        from project_api import reference
+        from project_api import references
 
-        print(project.api if args.query is None else reference(project.api, args.query))
+        if args.environment:
+            print(json.dumps(project.environment(paths=True), ensure_ascii=False, indent=2))
+        else:
+            print(project.api if not args.query else references(project.api, args.query))
         return
     if args.action == "test":
         steps = read_plan(project.root, args.plan)
-        result = project.scenario(steps, 1 if args.seed is None else args.seed, args.lang)
+        seed = 1 if args.seed is None else args.seed
+        if args.dry_run or args.require_checks:
+            plan = preflight(steps, seed, args.lang)
+            if args.require_checks and not plan["checks"]:
+                plan["errors"].append("仅回放，至少需要一项状态、画面或耗时检查")
+                plan["ok"] = False
+            if args.dry_run or not plan["ok"]:
+                if args.brief:
+                    plan.pop("timeline")
+                print(json.dumps(plan, ensure_ascii=False, indent=None if args.brief else 2))
+                raise SystemExit(0 if plan["ok"] else 2)
+        result = project.scenario(steps, seed, args.lang)
     elif args.action == "preview":
         result = project.preview(args.frames, args.keys, args.lang)
     elif args.action == "pack":

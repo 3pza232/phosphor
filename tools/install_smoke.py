@@ -76,6 +76,8 @@ class Sandbox:
         shell = home / "shell/phosphor-shell.exe"
         version = source_version()
         report = json.loads(self.run(cli, "doctor", "--json"))
+        revision = json.loads((home / "version.json").read_bytes())["revision"]
+        assert report["revision"] == revision
         assert report["ok"] and report["version"] == version and Path(report["sdk"]) == home / "sdk"
         assert all(Path(item["path"]).is_relative_to(home) for item in report["checks"])
         assert not self.data.joinpath("shell/config.json").exists()
@@ -109,7 +111,14 @@ class Sandbox:
             self.run(home / "cli/phosphor-player.exe", "--cart", project, "--offline", "--mute", "--frames", "3")
             print("Editor + Player OK", flush=True)
         command = [cli, "project", "--project", project]
+        env = json.loads(self.run(*command, "info", "--environment"))
+        assert env["sdk_revision"] == env["tools_revision"] == revision
+        assert Path(env["api"]) == home / "sdk/devkit/phos.lua"
+        before_plan = fingerprint(project)
+        plan = json.loads(self.run(*command, "test", "--dry-run"))
+        assert plan["ok"] and plan["dry_run"] and plan["checks"] == 9 and fingerprint(project) == before_plan
         trace = json.loads(self.run(*command, "test"))
+        assert trace["outcome"] == "passed" and trace["sdk_revision"] == revision
         assert trace["ok"] and trace["checks"] == 9 and trace["sdk_version"] == trace["player_version"] == trace["tools_version"] == version
         spec = json.loads(self.run(*command, "config"))["mcpServers"]["phosphor"]
         assert tomllib.loads(self.run(*command, "config", "--format", "codex"))["mcp_servers"]["phosphor"] == spec
