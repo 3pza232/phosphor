@@ -24,9 +24,9 @@ jobs:
       PYTHONUTF8: "1"
       PYTHONIOENCODING: utf-8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
@@ -126,7 +126,7 @@ jobs:
 
       - name: 上传性能预算报告
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: perf-budget
           path: build/tests-out/logs/perf-budget.txt
@@ -141,7 +141,7 @@ jobs:
 
       - name: 上传像素基线截图
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pixel-golden-shots
           path: build/tests-out/pixel-golden
