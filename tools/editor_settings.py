@@ -19,7 +19,7 @@ ACTIONS = {
     "accept": ("确认补全", "Tab"), "previous": ("上一项", "Up"),
     "next": ("下一项", "Down"), "dismiss": ("关闭补全", "Escape"),
 }
-DEFAULTS = dict(theme="dark", size=15, indent=2, delay=160, auto=True, lsp=True, server="",
+DEFAULTS = dict(theme="dark", size=15, indent=2, delay=30, auto=True, lsp=True, server="",
                 **{key: default for key, (_, default) in ACTIONS.items()})
 SPECIAL = {"tab": "Tab", "up": "Up", "down": "Down", "escape": "Escape", "return": "Return",
            "space": "Space", "prior": "PageUp", "next": "PageDown"}
@@ -35,7 +35,7 @@ def keystroke(event):
 
 
 def validate(data):
-    for name, low, high in (("size", 11, 28), ("indent", 1, 8), ("delay", 50, 1000)):
+    for name, low, high in (("size", 11, 28), ("indent", 1, 8), ("delay", 0, 1000)):
         if type(data[name]) is not int or not low <= data[name] <= high:
             raise ValueError(f"请填写 {low} 到 {high} 之间的整数")
     if (data["theme"] not in ("light", "dark") or not isinstance(data["server"], str)
@@ -58,6 +58,9 @@ def load(path):
     try:
         user = json.loads(path.read_text(encoding="utf8"))
         data = {key: user.get(key, value) for key, value in DEFAULTS.items()}
+        # 早期设置会把未改动的 160 ms 也存入文件。新版显式保存该值时仍尊重用户选择。
+        if "schema" not in user and data["delay"] == 160:
+            data["delay"] = DEFAULTS["delay"]
         validate(data)
         return data
     except (ValueError, OSError, TypeError, AttributeError):
@@ -69,7 +72,7 @@ def store(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, delete=False) as file:
         tmp = Path(file.name)
-        file.write(json.dumps(data, ensure_ascii=False, indent=2).encode())
+        file.write(json.dumps({"schema": 1, **data}, ensure_ascii=False, indent=2).encode())
     try:
         os.replace(tmp, path)
     finally:
@@ -100,7 +103,7 @@ def settings(parent, values, apply):
             row=1, column=col, sticky="w", pady=12)
     for i, (key, title, low, high, step) in enumerate((
         ("size", "字号 · 像素", 11, 28, 1), ("indent", "缩进 · 空格", 1, 8, 1),
-        ("delay", "补全延迟 · 毫秒", 50, 1000, 10)), 2):
+        ("delay", "补全延迟 · 毫秒", 0, 1000, 10)), 2):
         ttk.Label(main, text=title).grid(row=i, column=0, sticky="w", padx=(0, 18))
         ttk.Spinbox(main, textvariable=fields[key], width=8, from_=low, to=high,
                     increment=step).grid(row=i, column=1, sticky="e", pady=3)

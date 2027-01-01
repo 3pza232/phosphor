@@ -41,16 +41,20 @@ def api_index(stub):
     return result
 
 
-def suggestions(index, expression, source):
+def document_words(source):
+    words = dict.fromkeys(re.findall(r"\b[A-Za-z_]\w*\b", source), "文档")
+    keywords = "and break do else elseif end false for function if in local nil not or repeat return then true until while"
+    words.update(dict.fromkeys(keywords.split(), "Lua"))
+    words["phos"] = "PHOSPHOR API"
+    return words
+
+
+def suggestions(index, expression, words):
     owner, _, prefix = expression.replace(":", ".").rpartition(".")
-    if owner:
-        choices = index.get(owner, {})
-    else:
-        choices = dict.fromkeys(re.findall(r"\b[A-Za-z_]\w*\b", source[:65536]), "文档")
-        choices.update(dict.fromkeys("and break do else elseif end false for function if in local nil not or repeat return then true until while".split(), "Lua"))
-        choices["phos"] = "PHOSPHOR API"
+    choices = index.get(owner, {}) if owner else words
+    folded = prefix.lower()
     return {key: value for key, value in choices.items()
-            if key.lower().startswith(prefix.lower()) and key != prefix}
+            if key.lower().startswith(folded) and key != prefix}
 
 
 def read_message(stream):
@@ -91,6 +95,11 @@ class LuaClient:
         self.status = "LuaLS 启动中"
         self.latest = 0
         threading.Thread(target=self._run, daemon=True, name="editor-lsp").start()
+
+    def open(self, version, path, text):
+        # 选中文件时就让 LuaLS 解析，首个补全无需再等 didOpen。
+        self.latest = version
+        self.queue.put((version, path.as_uri(), text, None))
 
     def complete(self, version, path, text, line, column):
         # LSP 默认位置单位是 UTF-16 码元，不能把 UTF-8 字节数当作列号。
@@ -149,7 +158,7 @@ class LuaClient:
             "workspaceFolders": [{"uri": root, "name": self.project.name}],
             "capabilities": {"workspace": {"configuration": True},
                              "textDocument": {"completion": {"completionItem": {"snippetSupport": False}}}}})
-        ready, current, pending = False, None, None
+        ready, current, synced, pending = False, None, None, None
         while not self.closed.is_set():
             msg = self.queue.get(timeout=None if ready else 20)
             if msg is False:
@@ -186,8 +195,10 @@ class LuaClient:
                     self._send(method="textDocument/didOpen",
                                params={"textDocument": dict(doc, text=source, languageId="lua")})
                     current = uri
-                else:
+                elif synced != source:
                     self._send(method="textDocument/didChange",
                                params={"textDocument": doc, "contentChanges": [{"text": source}]})
-                self._send(id=version, method="textDocument/completion",
-                           params={"textDocument": {"uri": uri}, "position": position})
+                synced = source
+                if position is not None:
+                    self._send(id=version, method="textDocument/completion",
+                               params={"textDocument": {"uri": uri}, "position": position})

@@ -8,7 +8,7 @@ from tkinter import font, messagebox
 
 from editor_colors import colors as c
 from editor_files import save_file
-from editor_lsp import LuaClient, api_index, executable, suggestions
+from editor_lsp import LuaClient, api_index, document_words, executable, suggestions
 from editor_settings import keystroke, popup
 from editor_ui import Action, SourceView, label, MONO
 from editor_watch import shared_read
@@ -25,9 +25,10 @@ class CodeView(SourceView):
         self.stub = stub
         self.shortcut = shortcut
         self.indexed = api_index(stub)
+        self.words = {}
         self.path = self.project = self.client = None
         self.version = 0
-        self.highlight_job = self.trigger = self.poll = None
+        self.highlight_job = self.input_job = self.trigger = self.poll = None
         self.original = self.baseline = None
         self.names = []
         self.popup = tk.Frame(self.body, bg=c.BORDER, padx=1, pady=1)
@@ -54,7 +55,6 @@ class CodeView(SourceView):
         body.configure(undo=True, maxundo=500, insertwidth=2, exportselection=False)
         body.bind("<<Modified>>", self.changed)
         body.bind("<KeyPress>", self.keydown, add="+")
-        body.bind("<KeyRelease>", self.keyup)
         body.bind("<Button-3>", self.context_menu)
         for pattern in ("<FocusOut>", "<ButtonPress>", "<MouseWheel>", "<Unmap>", "<Configure>"):
             body.bind(pattern, lambda _: self.dismiss(), add="+")
@@ -92,6 +92,7 @@ class CodeView(SourceView):
         server = executable(self.options["server"]) if self.options["lsp"] else None
         if server:
             self.client = LuaClient(server, self.project, self.stub)
+            self.client.open(self.version, self.path, self.body.get("1.0", "end-1c"))
             self.after(250, self.service_status, self.client)
         self.describe()
 
@@ -120,7 +121,8 @@ class CodeView(SourceView):
         if not self.path:
             return
         name = self.path.relative_to(self.project).as_posix()
-        self.caption.configure(text=("●  " if self.dirty else "") + name, fg=c.WARN if self.dirty else c.INK)
+        dirty = self.dirty
+        self.caption.configure(text=("●  " if dirty else "") + name, fg=c.WARN if dirty else c.INK)
         mode = self.client.status if self.client else "本地补全" if self.lua else "文本"
         newline = "CRLF" if self.newline == "\r\n" else "LF"
         self.info.configure(text=f"{mode}    ·    UTF-8    {newline}")
@@ -174,7 +176,9 @@ class CodeView(SourceView):
         body.edit_modified(False)
         body.xview_moveto(0)
         body.yview_moveto(0)
-        if not reuse:
+        if reuse:
+            self.client.open(self.version, self.path, text)
+        else:
             self.start_service()
         self.describe()
         self.syntax()
@@ -221,7 +225,9 @@ class CodeView(SourceView):
             return
         self.body.edit_modified(False)
         if self.path:
-            self.dismiss()
+            # 普通输入已在按下时清理旧请求，保留即将为本次编辑启动的计时器。
+            if not self.input_job:
+                self.dismiss()
             self.describe()
             if self.highlight_job:
                 self.after_cancel(self.highlight_job)
@@ -234,7 +240,9 @@ class CodeView(SourceView):
             body.tag_remove(tag, "1.0", "end")
         if self.lua:
             ranges = {}
-            for n, line in enumerate(body.get("1.0", "1.0 + 65536 chars").split("\n"), 1):
+            source = body.get("1.0", "1.0 + 65536 chars")
+            self.words = document_words(source)
+            for n, line in enumerate(source.split("\n"), 1):
                 for match in self.tokens.finditer(line):
                     ranges.setdefault(match.lastgroup, []).extend((f"{n}.{match.start()}", f"{n}.{match.end()}"))
             for key, spans in ranges.items():
@@ -245,12 +253,14 @@ class CodeView(SourceView):
         self.version += 1
         self.names = []
         self.popup.place_forget()
-        for job in (self.trigger, self.poll):
+        for job in (self.input_job, self.trigger, self.poll):
             if job:
                 self.after_cancel(job)
-        self.trigger = self.poll = None
+        self.input_job = self.trigger = self.poll = None
 
     def keydown(self, event):
+        if event.keysym in ("Control_L", "Control_R", "Shift_L", "Shift_R", "Alt_L", "Alt_R"):
+            return
         combo = keystroke(event)
         if self.lua and combo == self.options["complete"]:
             self.request()
@@ -261,7 +271,7 @@ class CodeView(SourceView):
                 if combo == self.options[key]:
                     action()
                     return "break"
-        if combo == self.options["dismiss"] and (self.poll or self.trigger):
+        if combo == self.options["dismiss"] and (self.input_job or self.trigger or self.poll):
             self.dismiss()
             return "break"
         self.dismiss()
@@ -273,16 +283,15 @@ class CodeView(SourceView):
             self.body.insert("insert", " " * self.options["indent"])
             return "break"
 
-    def keyup(self, event):
         if (self.lua and self.options["auto"] and not event.state & 4 and
                 (re.fullmatch(r"[a-zA-Z0-9_.:]", event.char or event.keysym)
                  or event.keysym in ("period", "colon", "underscore"))):
-            # 等本次编辑的 <<Modified>> 事件完成后再开始计时。
-            self.after_idle(self.schedule_completion)
+            # Tk 的 Text 类绑定会在本回调返回后插入字符，无需等待松键。
+            self.input_job = self.after_idle(self.schedule_completion)
 
     def schedule_completion(self):
+        self.input_job = None
         if self.lua and self.body.focus_get() == self.body:
-            self.dismiss()
             self.trigger = self.after(self.options["delay"], self.request)
 
     def request(self, retries=2):
@@ -291,22 +300,21 @@ class CodeView(SourceView):
             return
         body = self.body
         before = body.get("insert linestart", "insert")
-        expr = re.search(r"[a-zA-Z_]\w*(?:[.:]\w*)*$", before)
+        # 限定光标前的表达式长度，避免在很长的行上反复回溯。
+        expr = re.search(r"[a-zA-Z_]\w*(?:[.:]\w*)*$", before[-512:])
         token = expr[0] if expr else ""
         self.prefix = re.split("[.:]", token)[-1]
         self.anchor = body.index("insert")
-        text = body.get("1.0", "end-1c")
-        self.results = suggestions(self.indexed, token, text)
+        self.results = suggestions(self.indexed, token, self.words)
         self.present()
         if self.client and not self.client.closed.is_set():
             self.retries = retries
-            self.client.complete(self.version, self.path, text, int(self.anchor.split(".")[0])-1,
+            self.client.complete(self.version, self.path, body.get("1.0", "end-1c"), int(self.anchor.split(".")[0])-1,
                                  len(before.encode("utf-16-le")) // 2)
-            self.poll = self.after(40, self.receive, 75)
+            self.poll = self.after(12, self.receive, 78)
 
     def receive(self, left):
         self.poll = None
-        self.describe()
         if self.body.index("insert") != self.anchor or not self.client:
             self.dismiss()
             return
@@ -325,7 +333,7 @@ class CodeView(SourceView):
                 self.present()
                 return
         if left and not self.client.closed.is_set():
-            self.poll = self.after(40, self.receive, left-1)
+            self.poll = self.after(12 if left > 74 else 40, self.receive, left-1)
 
     def present(self):
         rect = self.body.bbox("insert")

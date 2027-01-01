@@ -10,7 +10,7 @@ from unittest.mock import patch
 from editor import Editor, OUT
 from editor_colors import colors
 from editor_lsp import executable
-from editor_settings import load
+from editor_settings import DEFAULTS, load, store
 import editor_files
 
 
@@ -59,9 +59,27 @@ def check(view, project):
     body.event_generate("<Up>")
     assert code.selected == 0
     body.event_generate("<Escape>")
+    view.apply_settings(dict(view.options, next="Ctrl+J", previous="Ctrl+K", delay=0))
+    root.update()
+    body.focus_force()
     body.event_generate("<KeyPress-p>")
-    body.event_generate("<KeyRelease-p>")
+    body.event_generate("<KeyPress-Control_L>")
     wait(lambda: "print" in code.names)
+    body.event_generate("<KeyRelease-p>")
+    # Windows Tk 无法用 event_generate 生成 Control_R（返回未知键码）。
+    right = tk.Event()
+    right.keysym = "Control_R"
+    right.state = 4
+    code.keydown(right)
+    assert code.names and code.selected == 0
+    body.event_generate("<KeyPress-Control_L>")
+    for _ in range(2):
+        body.event_generate("<Control-j>")
+        assert code.selected == 1
+        body.event_generate("<Control-k>")
+        assert code.selected == 0
+    body.event_generate("<KeyRelease-Control_L>")
+    assert code.names and body.get("2.0", "end-1c") == "phos.screen.p"
     code.move(code.names.index("print") - code.selected)
     body.event_generate("<Tab>")
     root.update()
@@ -161,6 +179,11 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as folder:
         base = Path(folder).resolve()
+        prefs = base / "legacy.json"
+        prefs.write_text('{"delay": 160, "next": "Ctrl+J"}')
+        assert load(prefs) == dict(DEFAULTS, next="Ctrl+J")
+        store(prefs, dict(DEFAULTS, delay=160))
+        assert load(prefs)["delay"] == 160
         project = base / "workspace"
         project.mkdir()
         (project / "manifest.lua").write_text('return {id="workspace", name="Workspace", entry="main.lua"}')
