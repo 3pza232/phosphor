@@ -320,8 +320,9 @@ def run(channel):
             report["ashbound"] = ashbound(browser, Path(scratch))
             report["playable"] = playable(browser, Path(scratch))
             for mobile in (False, True):
-                page = browser.new_page(viewport=dict(width=390, height=844) if mobile else dict(width=1120, height=780),
+                context = browser.new_context(viewport=dict(width=390, height=844) if mobile else dict(width=1120, height=780),
                                         is_mobile=mobile, has_touch=mobile, offline=True)
+                page = context.new_page()
                 issues = []
                 page.on("pageerror", lambda error: issues.append(str(error)))
                 page.on("request", lambda req: issues.append(req.url) if not req.url.startswith("file:") else None)
@@ -333,11 +334,35 @@ def run(channel):
                         page.wait_for_function("phosphor.observe().phase===2", timeout=5000)
                         assert page.evaluate("phosphor.observe().visits") == visits
                         pause_held_key(page)
+                    # 两个真实页面共享同一来源。第二页可以游玩，但不能覆盖第一页。
+                    assert page.evaluate("phosphor.stats().persistent")
+                    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                    saved = page.evaluate("localStorage.getItem('phosphor:v1:nextgen.sav')")
+                    assert saved
+                    second = page.context.new_page()
+                    load(second, other)
+                    assert second.evaluate("!phosphor.stats().persistent && phosphor.observe().visits===3")
+                    second.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                    second.close()
+                    assert page.evaluate("localStorage.getItem('phosphor:v1:nextgen.sav')") == saved
+                    # 模拟往返缓存恢复。原页已经交出锁，不能据此恢复写入权。
+                    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))")
+                    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
+                    assert page.evaluate("!phosphor.stats().persistent")
+                    # 重载后能重新取得锁。写入配额不足时降级，不损坏上次的记录。
+                    page.add_init_script("""Storage.prototype.setItem = () => {
+                      throw new DOMException('full','QuotaExceededError')
+                    }""")
+                    load(page, other)
+                    assert page.evaluate("phosphor.stats().persistent && phosphor.observe().visits===3")
+                    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                    assert page.evaluate("!phosphor.stats().persistent")
+                    assert page.evaluate("localStorage.getItem('phosphor:v1:nextgen.sav')") == saved
                     # 隐私模式中没有持久存储，仍应可以启动、写入本局进度。
                     page.add_init_script("Object.defineProperty(window,'localStorage',{get(){throw Error('disabled')}})")
                     load(page, other)
                     assert page.evaluate("!phosphor.stats().persistent && phosphor.observe().visits===1")
-                page.close()
+                context.close()
                 assert not issues, issues
         finally:
             browser.close()

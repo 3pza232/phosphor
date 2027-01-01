@@ -180,6 +180,7 @@ function saves(api, fs, id) {
         fs.writeFile(slot.path, bytes, {canOwn:true});
         slot.ino = fs.stat(slot.path).ino;
       }
+      slot.base = value ?? '';
       slots.set(file, slot);
     } catch (err) {
       // 读失败时禁止写回此槽，避免把未读出的原存档覆盖为空白进度。
@@ -200,7 +201,14 @@ function saves(api, fs, id) {
         let text = 'v1:';
         for (let i = 0; i < bytes.length; i += 4096)
           text += String.fromCharCode(...bytes.subarray(i, i + 4096));
+        // 同步存储没有事务接口，检测到已完成的外部改写就不再覆盖此槽。
+        if ((api.getStorageSync(slot.key) ?? '') !== slot.base) {
+          slots.delete(file);
+          warn(slot, 'save changed outside this session');
+          continue;
+        }
         api.setStorageSync(slot.key, text);
+        slot.base = text;
         slot.ino = ino;
         slot.warned = false;
       } catch (err) { warn(slot, err); } // 未标记成功，下一轮重试

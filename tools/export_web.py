@@ -147,7 +147,7 @@ def export_web(source, output=None, force=False, *, title="", lang="zh", full_fo
         if target != "web":
             # 广告只使用虚拟文件系统，不访问浏览器本地存储。
             page = re.sub(r"// BEGIN STORAGE.*?// END STORAGE", "", page, flags=re.S)
-            page = page.replace("const persistent = saves(M.FS);", "const persistent = () => false;")
+            page = page.replace("const persistent = await saves(M.FS);", "const persistent = () => false;")
         page = page.replace("/*ENGINE*/", script.read_text(encoding="utf8").replace("</script", r"<\/script"))
         page = page.replace("/*LICENSE*/", json.dumps(license_text).replace("<", r"\u003c"))
         page = page.replace("/*GAME*/", json.dumps(payload).replace("<", r"\u003c"))

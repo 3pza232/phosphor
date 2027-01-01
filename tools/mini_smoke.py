@@ -155,11 +155,15 @@ function draw() end
         assert page.evaluate(HARNESS, dict(package, stored=saved))
         page.evaluate("advance(2)")
         assert page.evaluate("observe()") == {"count": 3, "marker": "存档"}
+        page.evaluate("storage['phosphor:v1:probe.sav']='external'")
+        page.mouse.click(812, 222)
+        page.evaluate("advance(10); lifecycle('Hide')")
+        assert page.evaluate("storage['phosphor:v1:probe.sav']") == "external"
         page.reload()
         assert page.evaluate(HARNESS, dict(package, stored=saved, readFailed=True))
         page.evaluate("advance(2);lifecycle('Hide')")
         assert page.evaluate("storage") == saved
-        print(target, "audio peaks", [round(p, 4) for p in peak], "save / retry / reload / read failure OK")
+        print(target, "audio peaks", [round(p, 4) for p in peak], "save / retry / reload / external change / read failure OK")
     finally:
         page.close()
 

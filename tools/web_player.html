@@ -141,20 +141,33 @@ function fail(error) {
 
 // BEGIN STORAGE
 // SaveStore 每次提交都以临时文件替换存档，inode 变化时才写入浏览器存储。
-function saves(fs) {
+// 每个同源卡带仅一个持久写入者。其他标签保留可玩的内存副本。
+async function saves(fs) {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const owner = await new Promise(resolve => {
+    if (!navigator.locks) return resolve(false);
+    navigator.locks.request('phosphor:v1:' + payload.id, {ifAvailable:true}, lock => {
+      resolve(!!lock);
+      if (lock) return held;
+    }).catch(() => resolve(false));
+  });
   const slots = new Map();
-  let persistent = true;
+  let persistent = owner;
   function offline() {
     persistent = false;
+    release();
+    $('header b').textContent = english ? 'SESSION ONLY' : '仅本局保存';
     console.warn('Storage unavailable. Saves are limited to this session.');
   }
+  if (!owner) offline();
   try {
     for (let n=0;n<=9;n++) {
       const name = payload.id + (n ? '.s'+n : '') + '.sav';
       const key = 'phosphor:v1:'+name, path = '/saves/'+name;
       const data = localStorage.getItem(key);
       if (data) fs.writeFile(path,Uint8Array.from(atob(data), c => c.charCodeAt(0)));
-      slots.set(name,{key,path, ino:data ? fs.stat(path).ino : 0});
+      slots.set(name,{key,path,data, ino:data ? fs.stat(path).ino : 0});
     }
   } catch { offline(); }
   function flush() {
@@ -169,12 +182,21 @@ function saves(fs) {
         let raw = '';
         for (let i=0;i<bytes.length;i+=8192)
           raw += String.fromCharCode(...bytes.subarray(i,i+8192));
-        localStorage.setItem(slot.key,btoa(raw));
+        // 旧导出页没有使用锁。若已检测到它的写入，停止本页回写。
+        if (localStorage.getItem(slot.key) !== slot.data) return offline();
+        const next = btoa(raw);
+        localStorage.setItem(slot.key,next);
+        slot.data = next;
         slot.ino = ino;
       }
     } catch { offline(); }
   }
-  window.addEventListener('pagehide',flush);
+  window.addEventListener('pagehide', () => {
+    flush();
+    persistent = false;
+    release();
+  });
+  window.addEventListener('pageshow', e => { if (e.persisted) offline(); });
   document.addEventListener('visibilitychange',flush);
   setInterval(flush,2000);
   return () => persistent;
@@ -214,7 +236,7 @@ async function play() {
   M.FS.mkdir('/saves');
   for (const [path,key] of [['/game.phos','cart'],['/font.ttf','font'],['/font-cn.otf','cjk']])
     M.FS.writeFile(path,await inflate(key),{canOwn:true});
-  const persistent = saves(M.FS);
+  const persistent = await saves(M.FS);
   if (ad) {
     const begin = $('#begin');
     $('#begin span').textContent = english ? '▶  Play' : '▶  点按试玩';
