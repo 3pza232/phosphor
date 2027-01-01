@@ -1,5 +1,6 @@
 -- API 18 · Retained pixel UI. Each instance owns its input, focus and scratch surfaces.
 -- Nodes are ordinary Lua tables. Only update consumes input, draw is safe to repeat.
+local commands,publish,inspect = ...
 function phos.ui.canvas(width, height, theme)
   local G, I, C = phos.gfx, phos.input, phos.color
   local floor, min, max = math.floor, math.min, math.max
@@ -165,7 +166,9 @@ function phos.ui.canvas(width, height, theme)
   function view:focus(id)
     if id then
       local r=byId[id]
-      if r and r.control and r.active and not r.disabled then focused=id; reveal(r) end
+      if r and r.control and r.active and not r.disabled and r.w>0 and r.h>0 then
+        focused=id; reveal(r)
+      end
     end
     return focused
   end
@@ -174,23 +177,28 @@ function phos.ui.canvas(width, height, theme)
     if r then return r.x,r.y,r.w,r.h end
   end
   function view:find(id) return byId[id] and byId[id].node end
-  local function move(dx,dy)
+  local function move(dx,dy,sameRow)
     local cur=byId[focused]
     if not cur then return end
+    local dir=dx<0 and "left" or dx>0 and "right" or dy<0 and "up" or "down"
+    local neighbor=cur.node.nav and cur.node.nav[dir]
+    if neighbor and neighbor~=focused and view:focus(neighbor)==neighbor then return true end
     local best,score
     for _,r in ipairs(targets) do
       local x,y=r.x-cur.x+(r.w-cur.w)/2,r.y-cur.y+(r.h-cur.h)/2
       local along,cross=x*dx+y*dy,math.abs(x*dy-y*dx)
       local cost=along+cross*2
-      if along>0 and (not score or cost<score) then best,score=r,cost end
+      if along>0 and (not sameRow or cross<(r.h+cur.h)/2) and (not score or cost<score) then
+        best,score=r,cost
+      end
     end
-    if best then view:focus(best.node.id) end
+    if best then view:focus(best.node.id); return true end
   end
   local function input()
     local x,y,inside=view.canvas:mouse()
     return {x=x,y=y,inside=inside,wheel=I.mouse().wheel,press=I.pressed("mouse1"),
       held=I.down("mouse1"),release=I.released("mouse1"),accept=I.pressed("a") or I.pressed("start"),
-      cancel=I.pressed("b"), left=I.pressed("left"),right=I.pressed("right"),
+      next=I.pressed("select"),cancel=I.pressed("b"), left=I.pressed("left"),right=I.pressed("right"),
       up=I.pressed("up"),down=I.pressed("down")}
   end
   local function bounds(n) return n.min or 0,n.max or 1 end
@@ -207,7 +215,9 @@ function phos.ui.canvas(width, height, theme)
       if not next(group) then motions[n]=nil end
     end
     layout()
+    self.ownsInput=inspect and self.agent~=false and (not keys or self.agent==true)
     local k=keys or input()
+    local activated=false
     local events={}
     local function emit(n,kind,value)
       events[#events+1]={id=n.id,kind=kind,value=value}
@@ -225,7 +235,7 @@ function phos.ui.canvas(width, height, theme)
       local lo,hi=bounds(n)
       local step=n.step or (hi-lo)/100
       assert(step>0 and hi>lo,"invalid slider range")
-      change(n,clamp(lo+round((value-lo)/step)*step,lo,hi))
+      change(n,value>=hi and hi or clamp(lo+round((value-lo)/step)*step,lo,hi))
     end
     local x,y=k.x or -1,k.y or -1
     local pointer=k.inside~=false and x>=0 and y>=0 and x<width and y<height
@@ -261,6 +271,16 @@ function phos.ui.canvas(width, height, theme)
       elseif k.release and hot==captured then activate(drag.node) end
     else captured=nil end
     if k.release or (not k.held and not k.press) then captured=nil end
+    -- Only the view owning real input consumes queued requests, once per update.
+    if self.ownsInput then
+      local focus,action=commands()
+      if focus~="" then self:focus(focus) end
+      if action~="" and self:focus(action)==action then
+        captured=nil
+        activate(byId[action].node)
+        activated=true
+      end
+    end
     local cur=byId[focused]
     if cur then
       local n=cur.node
@@ -273,14 +293,23 @@ function phos.ui.canvas(width, height, theme)
         n.buffer:feed()
         change(n,n.buffer.value)
       end
-      if dx~=0 and n.kind=="slider" then
+      if k.next then
+        for i,r in ipairs(targets) do
+          if r==cur then self:focus(targets[i%#targets+1].node.id); break end
+        end
+      elseif dx~=0 and n.kind=="slider" then
         local lo,hi=bounds(n)
-        slide(cur,(n.value or lo)+dx*(n.step or (hi-lo)/100))
+        local old=n.value or lo
+        slide(cur,old+dx*(n.step or (hi-lo)/100))
+        if old==n.value then move(dx,0,true) end
       elseif dx~=0 and n.kind=="choice" then
-        change(n,((n.value or 1)-1+dx)%#n.items+1)
+        local i=(n.value or 1)+dx
+        if (i>=1 and i<=#n.items) or not move(dx,0,true) then
+          change(n,(i-1)%#n.items+1)
+        end
       elseif dx~=0 then move(dx,0)
       elseif dy~=0 then move(0,dy)
-      elseif k.accept then activate(n) end
+      elseif k.accept and not activated then activate(n) end
     end
     if k.cancel then emit(modal and modal.node or root,"cancel") end
     local nextHeat={}
@@ -471,9 +500,34 @@ function phos.ui.canvas(width, height, theme)
       i=i+1
     end
   end
+  local function snapshot()
+    local widgets={}
+    local out={screen=view.screen or "pixel",focus=focused or "",
+               width=width,height=height,units="px"}
+    for _,r in ipairs(order) do
+      if r.control and r.active and r.w>0 and r.h>0 then
+        if #widgets==64 then out.truncated=true; break end
+        local n=r.node
+        local state={enabled=not r.disabled}
+        local label=n.text or n.placeholder or ""
+        if r.kind=="slider" then
+          state.min,state.max=bounds(n)
+          state.value=n.value or state.min
+        elseif r.kind=="choice" then
+          state.selected,state.count=n.value or 1,#n.items
+          label=n.items[state.selected]
+        elseif r.kind=="switch" or r.kind=="check" then state.checked=not not n.value
+        elseif r.kind=="field" then state.text=n.buffer.value end
+        widgets[#widgets+1]={id=n.id,role=r.kind,label=label,state=state,
+                             x=r.x,y=r.y,w=r.w,h=r.h}
+      end
+    end
+    publish(out,widgets)
+  end
   function view:draw(layer)
     self.canvas:clear()
     drawRange(self.canvas,1,#order,0,0,1)
+    if self.ownsInput then snapshot() end
     if layer then self.canvas:present(layer) end
     return self.canvas
   end

@@ -18,6 +18,11 @@ void begin(HostContext& host, Screen& overlay, float dt) {
 #endif
     if (host.audio)
         host.audio->set_paused(host.scenes->wants_audio_pause(), Audio::PauseSource::scene);
+    // Pixel views publish at draw time. Retire the previous snapshot when the view disappears.
+    if (host.pixel_ui_snapshot) {
+        host.cart_ui_json.clear();
+        host.pixel_ui_snapshot = false;
+    }
     host.time += dt;
     host.ime_wanted = false;
     if (host.toasts) host.toasts->update(dt);

@@ -586,6 +586,7 @@ void register_cart_ui_api(sol::state& lua, HostContext& host) {
             // 查询接口以"负责输入的那一屏"为准：同一帧还有只画的界面时，焦点不跟着它走
             host.last_ui_focus = frame.focused_id();
             host.last_ui_screen = screen_id;
+            host.pixel_ui_snapshot = false;
             host.cart_ui_json = ui_snapshot(frame.root(), host.cart_ui, screen_id,
                                             host.last_ui_focus);
         }

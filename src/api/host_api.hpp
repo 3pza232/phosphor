@@ -51,6 +51,8 @@ struct HostContext {
     std::string last_ui_screen = "cart";
     /// 最近一帧卡带界面的可观测快照（扁平控件表，JSON）；agent 用 ui.list 读
     std::string cart_ui_json;
+    bool inspect_pixel_ui = false;  // 仅启用控制通道的宿主需要逐帧生成控件快照
+    bool pixel_ui_snapshot = false;
     /// 控制通道请求：下一帧把焦点移到 / 激活某个控件 id（agent 用 ui.focus / ui.activate）
     std::string pending_ui_focus;
     std::string pending_ui_activate;

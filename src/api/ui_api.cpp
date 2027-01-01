@@ -2,6 +2,7 @@
 
 #include "api/draw_region.hpp"
 #include "api/host_api.hpp"
+#include "api/inspect.hpp"
 #include "api/lua_value.hpp"
 #include "api/ui_options.hpp"
 #include "api/ui_render.hpp"
@@ -267,7 +268,29 @@ void register_ui_api(sol::state& lua, HostContext& host) {
     static constexpr char source[] =
 #include "pixel_ui.inc"
     ;
-    lua.script(source, "@phos/pixel_ui.lua", sol::load_mode::text);
+    // Pass private callbacks as chunk arguments. Neither raw JSON nor host state is exposed to carts.
+    sol::protected_function install = lua.load(source, "@phos/pixel_ui.lua", sol::load_mode::text);
+    auto commands = [&host]() {
+        auto result = std::make_tuple(host.pending_ui_focus, host.pending_ui_activate);
+        host.pending_ui_focus.clear();
+        host.pending_ui_activate.clear();
+        return result;
+    };
+    auto publish = [&host](const sol::object& header, const sol::table& widgets) {
+        std::string out = lua_value_to_json(header, 2);
+        // Empty Lua tables serialize as objects, but ui.list always exposes an array.
+        auto items = widgets.size() ? lua_message_json(widgets, 192 * 1024) : "[]";
+        if (out.empty() || out.back() != '}' || items.empty()) {
+            host.cart_ui_json = R"({"widgets":[],"truncated":true})";
+        } else {
+            out.pop_back();
+            host.cart_ui_json = out + ",\"widgets\":" + items + "}";
+        }
+        host.pixel_ui_snapshot = true;
+    };
+    sol::protected_function_result result = install(
+        sol::as_function(commands), sol::as_function(publish), host.inspect_pixel_ui);
+    if (!result.valid()) throw sol::error(result);
 
     ui["region"] = [&host](int x, int y, int w, int h, sol::optional<sol::table> opts) {
         std::string anchor = "screen";

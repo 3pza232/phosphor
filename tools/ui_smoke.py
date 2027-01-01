@@ -115,11 +115,25 @@ def pixel_ui():
         host.step(36)
         state = host.state()
         assert state.get("debug", {}).get("focus") == "band", state["last_error"]
+        snapshot = host.send("ui.list")["ui"]
+        assert snapshot == state["ui"] and snapshot["units"] == "px"
+        assert snapshot["width"] == 640 and snapshot["height"] == 360
+        controls = {w["id"]: w for w in snapshot["widgets"]}
+        assert controls["gain"]["state"]["value"] == 65 and controls["gain"]["w"] > 0
+        assert host.send("ui.focus", id="gain")["queued"]
+        host.step(1)
+        assert host.state()["ui"]["focus"] == "gain"
+        host.send("ui.focus", id="band")
+        host.step(1)
         for key in "right down right down a down a".split():
             host.key(key)
         debug = host.state()["debug"]
         assert debug["dialog"] and debug["focus"] == "ok" and debug["gain"] == 70
         assert debug["band"] == 2 and not debug["filter"]
+        assert {w["id"] for w in host.state()["ui"]["widgets"]} == {"ok", "back"}
+        host.send("ui.activate", id="filter")
+        host.step(1)
+        assert not host.state()["debug"]["filter"]
         host.mouse(60, 16)
         host.key("mouse1")
         assert host.state()["debug"]["focus"] == "ok"
@@ -130,6 +144,12 @@ def pixel_ui():
         debug = host.state()["debug"]
         assert debug["focus"] == "gain" and 45 <= debug["gain"] <= 60, debug
         assert not debug["connected"]
+        host.send("ui.activate", id="link")
+        host.step(1)
+        assert host.state()["ui"]["focus"] == "ok"
+        host.send("ui.activate", id="ok")
+        host.step(1)
+        assert host.state()["debug"]["connected"]
 
     cart = Path("tests-out/pixel-ui-probe")
     cart.mkdir(parents=True, exist_ok=True)
@@ -173,6 +193,24 @@ function init()
   assert(outside==0 and canvas:get(4,80).r==255 and canvas:get(90,51).r==255)
   ui:set{kind="row",gap=2,children={{id="a",grow=1},{id="b",grow=2}}}
   assert(ui:rect("b")==44)
+  ui:set{kind="row",children={
+    {kind="slider",id="volume",value=0,step=0.5},
+    {kind="choice",id="mode",items={"a","b"}},
+    {kind="button",id="ok",nav={left="volume"}},
+  }}
+  ui:focus("volume")
+  for _=1,2 do ui:update(0.01,{right=true}) end
+  assert(ui:find("volume").value==1 and ui:focus()=="volume")
+  ui:update(0.01,{right=true})
+  assert(ui:focus()=="mode")
+  ui:update(0.01,{right=true})
+  assert(ui:find("mode").value==2)
+  ui:update(0.01,{right=true})
+  assert(ui:focus()=="ok" and ui:update(0.01,{accept=true})[1].id=="ok")
+  ui:update(0.01,{left=true})
+  assert(ui:focus()=="volume")
+  ui:update(0.01,{next=true})
+  assert(ui:focus()=="mode")
   ui:release()
   img:release()
   phos.observe{passed=true}

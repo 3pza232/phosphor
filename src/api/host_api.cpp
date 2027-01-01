@@ -54,6 +54,7 @@ void HostContext::reset_script() {
     input_actions.clear();
     cart_ui.screens.clear();
     cart_ui_json.clear();
+    pixel_ui_snapshot = false;
     last_ui_screen = "cart";
     last_ui_focus.clear();
     pending_ui_focus.clear();

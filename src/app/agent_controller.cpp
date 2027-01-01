@@ -621,7 +621,7 @@ void AgentController::execute(const ControlCommand& command, ControlChannel& cha
             channel.reply_error(command.id, "no cart loaded");
             return;
         }
-        // 请求排队到下一帧的 render 生效（与玩家按键同一帧语义：下一逻辑帧可见结果）
+        // 字符 UI 在 render 消费请求，像素 UI 在视图的 update 消费。
         services.queue_ui(id, name == "ui.focus");
         channel.reply(command.id, "\"queued\":true");
         return;

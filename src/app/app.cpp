@@ -106,6 +106,7 @@ int App::run(const CliOptions& opts) {
 
     headless_ = opts.headless;
     control_port_ = (opts.control && *opts.control > 0) ? *opts.control : 0;
+    host_.inspect_pixel_ui = control_port_ > 0;
     TapeGlue::apply_save_dir(host_, opts.save_dir);  // 工具脚本用它隔离真实存档
     bind_save_hooks();
     if (opts.headless) host_.fps = kLogicFps;  // 无头模式没有真实渲染帧率，报逻辑帧率

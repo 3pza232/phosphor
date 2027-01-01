@@ -17,7 +17,7 @@
 2. **与人力平权**：agent 能做的每件事，人类也能做（反之不必成立）
 3. **只读与注入**：agent 接口只观察状态与注入输入，不产生游戏逻辑副作用
 4. **协议带版本**：`hello` 事件携带协议版本，向后兼容演进
-5. **界面可寻址**：声明式界面（`phos.ui.render`）的控件有稳定 id——agent 读控件树、
+5. **界面可寻址**：声明式界面（`phos.ui.render` 或 `phos.ui.canvas`）的控件有稳定 id——agent 读控件树、
    按 id 激活，不必数按键，与"画面即文本"同一层级的可观测性
 6. **默认安全**：控制通道只监听 `127.0.0.1`，且需显式开启
 7. **零外部依赖**：宿主自带极简 JSON 读写（仅覆盖本协议所需），
@@ -142,7 +142,7 @@ phosphor-shell --pack carts/snake --json
 | `cart.eject` | — | 弹出卡带，回到系统界面 |
 | `debug.set` | `name`, `value`, `group?` | 设置卡带注册的可调参数（`phos.debug.number`）当前值——与调试台同一处落地。名字**随界面语言变**，须用 `state.query.debug_params` 里报出的那个；重名参数（如每件武器的"伤害"）要带 `group`（同 `state.query.debug_params` 的字段）消歧，否则回 `ambiguous name` |
 | `ui.list` | — | 当前声明式界面的控件树快照：`{"ui": …}`（无界面时 `{"ui": null}`），形状同 `state.query.ui` |
-| `ui.focus` | `id` | 把焦点移到该控件；请求在**下一逻辑帧的 `render`** 生效，命令立即回 `{"queued": true}` |
+| `ui.focus` | `id` | 把焦点移到该控件；请求在下次字符界面渲染或像素视图更新时生效，命令立即回 `{"queued": true}` |
 | `ui.activate` | `id` | 与玩家按确认（A）**同一语义**激活控件（见下节「界面」）；下一逻辑帧生效，立即回 `{"queued": true}` |
 | `quit` | — | 关闭主机进程 |
 
@@ -190,7 +190,7 @@ phosphor-shell --pack carts/snake --json
 
 ### 界面：读控件树、按 id 操作
 
-声明式界面（`phos.ui.render`）把控件树也交出来：agent 不用数按键，直接按 id 读状态、激活。
+声明式界面（`phos.ui.render` 或 `phos.ui.canvas`）把控件树也交出来：agent 不用数按键，直接按 id 读状态、激活。
 **只暴露"负责输入的那一屏"**——同帧 `input = false` 的显示界面不入表，也无法聚焦
 （设计如此：显示界面没有交互）。
 
@@ -209,16 +209,21 @@ phosphor-shell --pack carts/snake --json
 }}
 ```
 
-- `role`：`list` / `checkbox` / `field` / `option` / `button`（其余不可交互元素不入表）
+- 字符界面 `role`：`list` / `checkbox` / `field` / `option` / `button`（其余不可交互元素不入表）
 - `state`：list = `{"selected": 1 基行号, "count": 行数}`；checkbox = `{"checked": bool}`；
   field = `{"text": "当前内容"}`；option / button = `{}`
 - `label`：控件显示文案（list 取**当前选中行**的文本）
 - 最多 64 个控件；超出时对象顶层带 `"truncated": true`
 - 没有卡带界面时 `state.query.ui` 为 `null`
 
+像素视图的快照额外提供 `units="px"`、`width` 和 `height`。控件的 `x,y,w,h` 相对画布，`role` 取节点类型。
+`state.enabled` 表示是否可操作。滑块提供 `value/min/max`，选项提供 `selected/count`，勾选和开关提供 `checked`，输入框提供 `text`。
+模态框会限制快照与可操作范围。默认接入原生输入视图。多个视图时仅保留一个接入，其余设置 `view.agent=false`。
+自定义输入视图可设置 `view.agent=true`。像素界面激活按钮或输入框会发出 `activate`，切换开关或选项会发出 `change`，滑块只获得焦点。
+
 `ui.focus{id}` 只移动焦点；`ui.activate{id}` 与玩家按 A **同一语义**：
 
-| 控件 | `ui.activate` 的效果 |
+| 字符控件 | `ui.activate` 的效果 |
 |---|---|
 | list | 触发 `activated`（`index` = 当前光标行，1 基） |
 | checkbox | 切换勾选并触发 `changed(checked)` |
@@ -226,9 +231,9 @@ phosphor-shell --pack carts/snake --json
 | option | 触发 `changed(delta = 1, confirm = true)` |
 | button | 触发 `activated` |
 
-- 两条命令都是"**下一逻辑帧的 `render` 时生效**"，命令本身立即回 `{"queued": true}`；
-  agent 接着 `time.step` 推进一帧即可看到事件效果。
-- 事件回到卡带的方式与真实按键完全一致（卡带在下一帧 `update` 消费），宿主不替卡带改状态。
+两条命令立即返回 `{"queued": true}`。用 `time.step` 推进逻辑帧，检查焦点或事件效果。
+字符界面在 `render` 时消费请求，卡带在后续 `update` 读取事件。像素界面由 `view:update` 消费请求并返回事件，
+`view:draw` 发布快照。命令已入队不能保证目标仍存在或可用。
 
 > 主机的**外壳界面**（卡带架 / 设置 / 暂停…）仍用 `state.query.cursor` + `escape` / `start`
 > 驱动，尚未接入控件树；界面快照与 `ui.*` 命令当前只覆盖卡带的声明式界面。
@@ -301,7 +306,7 @@ input.inject 注入按键  →  time.step 精确推进若干帧
 |------|------|------|
 | `screen.read` | 字符层 | 返回文本，不包含像素画布 |
 | `state.query` 的 `debug` | 卡带声明了 `debug_state()` 或 `phos.observe` | 直接拿到玩法状态（坐标、分数、血量…），步骤最少；卡带报了 `(x, y)` 时用它可免去从画面反推地形 |
-| `state.query` 的 `ui` | 卡带用声明式界面（`phos.ui.render`） | 读控件 id / label / state，用 `ui.activate` 按 id 操作——不必数按键 |
+| `state.query` 的 `ui` | 卡带用声明式界面（`phos.ui.render` 或 `phos.ui.canvas`） | 读控件 id / label / state，用 `ui.activate` 按 id 操作——不必数按键 |
 
 `state.query` 还支持按路径读卡带全局变量：
 
