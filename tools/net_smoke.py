@@ -26,6 +26,7 @@ import sys
 import time
 from contextlib import ExitStack
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -155,6 +156,69 @@ def check_pair(report, a: Host, b: Host) -> None:
     report.check(db["found_count"] == 1 and db["found_open"] == 1, "set_room(open=true) 后，发现结果 open=true")
 
 
+def check_sessions(report):
+    """同端口重新开房不复用旧会话。其他卡带和版本均不可见，也不能直接加入。"""
+    with start_node("host") as owner, start_node("guest") as guest:
+        owner.step(2)
+        guest.step(2)
+        owner.key("h")
+        first = discover_once(guest)["session"]
+        assert first
+        assert owner.send("cart.reload")["ok"]
+        owner.step(2)
+        owner.key("h")
+        guest.key("s")
+        wait_for([owner, guest], "旧会话拒绝", lambda rows: rows[1]["status"] == "error")
+        second = discover_once(guest)["session"]
+        report.check(second and first != second and not debug(owner)["peer_count"],
+                     "同端口重开后拒绝旧会话")
+        with TemporaryDirectory(dir="tests-out") as folder:
+            cart = Path(folder)
+            (cart / "main.lua").write_bytes((Path(CART) / "main.lua").read_bytes())
+            for name, version in [("another", "1.0.0"), ("net-demo", "2.0.0")]:
+                (cart / "manifest.lua").write_text(
+                    f'return {{id="{name}",version="{version}",name="Test",entry="main.lua",phos_api=4}}')
+                with Host(cart=cart.as_posix()) as other:
+                    other.step(2)
+                    assert discover_once(other)["found_count"] == 0
+                    other.key("j")  # 发现为空后，夹具还会尝试直连同一个端口。
+                    wait_for([owner, other], "不兼容握手拒绝", lambda rows: rows[1]["status"] == "error")
+                    report.check(not debug(owner)["peer_count"], f"过滤不匹配的 {name} / {version}")
+
+
+def check_ambiguous_code(report):
+    """实际大厅模块面对同名同码、不同会话时，先由玩家选房，刷新保留选择。"""
+    with TemporaryDirectory(dir="tests-out") as folder:
+        cart = Path(folder)
+        (cart / "manifest.lua").write_text('return {id="rooms",name="Rooms",entry="main.lua",phos_api=4}')
+        (cart / "lobby.lua").write_bytes(Path("carts/worms/lobby.lua").read_bytes())
+        (cart / "main.lua").write_text("""
+local Lobby=require("lobby")
+local chosen
+function init()
+  local rooms={{name="P",port=25001,open=true,session="B",address="b"},
+               {name="P",port=25001,open=true,session="A",address="a"}}
+  local state=Lobby.new("search",{field={value="guest"}})
+  phos.net.discover_poll=function() return rooms end
+  phos.net.join_async=function(address,opts) chosen=opts.session; return true end
+  state.discover_for,state.search_code="search",25001
+  Lobby.poll_discover(state,{})
+  assert(not chosen and state.phase=="overview" and #state.rooms==2)
+  state.room_sel=2
+  rooms[1],rooms[2]=rooms[2],rooms[1]
+  state.discover_for="rooms"
+  Lobby.poll_discover(state,{})
+  assert(not chosen and state.rooms[state.room_sel].session=="B")
+  assert(Lobby.try_join(state,state.rooms[state.room_sel]))
+end
+function draw() end
+function debug_state() return {chosen=chosen} end
+""", encoding="utf8")
+        with Host(cart=cart.as_posix()) as probe:
+            probe.step(35)
+            report.check(debug(probe)["chosen"] == "B", "同码房间保留玩家选择")
+
+
 def run() -> int:
     report, _ = reporter("net smoke")
     with start_node("a") as a:
@@ -167,6 +231,8 @@ def run() -> int:
 
     report.check(a.exited_cleanly, "宿主干净退出（未被强杀）")
     check_three_nodes(report)
+    check_sessions(report)
+    check_ambiguous_code(report)
     return report.finish()
 
 

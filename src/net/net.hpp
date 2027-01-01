@@ -26,6 +26,9 @@ public:
         std::string name = "player"; // 本端显示名
         int max_peers = 8;           // 主机最多接受的客人数
         int discovery_port = 45454;  // 局域网发现（UDP）端口
+        std::string cart_id;
+        std::string cart_version;
+        std::string session;  // host generates this per room, guests can pin a discovery result
         bool discoverable = true;    // 主机是否响应发现查询
     };
     struct PeerInfo {
@@ -48,7 +51,12 @@ public:
         std::string reason;  // connect_failed：失败原因（其余为空）
     };
     /// 发现到的一个房间。`open` = 房主是否还接受加入（开局后置 false）。
+    static constexpr int kProtocol = 1;
     struct Discovered {
+        std::string session;
+        std::string cart_id;
+        std::string cart_version;
+        int protocol = 0;
         std::string name;
         std::string address;
         int port = 0;

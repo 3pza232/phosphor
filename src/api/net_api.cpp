@@ -3,6 +3,7 @@
 #include "api/host_api.hpp"
 #include "api/inspect.hpp"
 #include "api/lua_value.hpp"
+#include "core/cart_info.hpp"
 #include "core/json_lite.hpp"
 #include "net/net.hpp"
 
@@ -23,8 +24,12 @@ bool send(Net& engine, int to, const std::string& kind, const sol::optional<sol:
 }
 #endif
 
-Net::Options read_options(const sol::optional<sol::table>& opts) {
+Net::Options read_options(const HostContext& host, const sol::optional<sol::table>& opts) {
     Net::Options options;
+    if (host.cart_info) {
+        options.cart_id = host.cart_info->id;
+        options.cart_version = host.cart_info->version;
+    }
     if (!opts) return options;
     const sol::table table = *opts;
     // 端口/对端数来自脚本：越界值丢弃、回退默认，免得把非法值塞进 socket 调用
@@ -36,6 +41,7 @@ Net::Options read_options(const sol::optional<sol::table>& opts) {
     options.discovery_port = port_of("discovery_port", options.discovery_port);
     const double peers = api::read_number(table, "max_peers", options.max_peers);
     if (peers >= 1) options.max_peers = peers > 64 ? 64 : static_cast<int>(peers);
+    options.session = table.get_or("session", std::string());
     sol::object name = table["name"];
     if (name.is<std::string>()) options.name = name.as<std::string>();
     sol::object discoverable = table["discoverable"];
@@ -78,18 +84,18 @@ void register_net_api(sol::state& lua, HostContext& host) {
     }
 
 #ifndef PHOS_OFFLINE
-    net["host"] = [engine](sol::optional<sol::table> opts) {
+    net["host"] = [engine, &host](sol::optional<sol::table> opts) {
         std::string err;
-        return engine->host(read_options(opts), err);
+        return engine->host(read_options(host, opts), err);
     };
-    net["join"] = [engine](const std::string& address, sol::optional<sol::table> opts) {
+    net["join"] = [engine, &host](const std::string& address, sol::optional<sol::table> opts) {
         std::string err;
-        return engine->join(address, read_options(opts), err);
+        return engine->join(address, read_options(host, opts), err);
     };
     // 异步连接：只发起，结果走事件（"connected" / "connect_failed"）。update() 里用这个
-    net["join_async"] = [engine](const std::string& address, sol::optional<sol::table> opts) {
+    net["join_async"] = [engine, &host](const std::string& address, sol::optional<sol::table> opts) {
         std::string err;
-        return engine->join_async(address, read_options(opts), err);
+        return engine->join_async(address, read_options(host, opts), err);
     };
     net["stop"] = [engine]() { engine->stop(); };
     net["status"] = [engine]() { return engine->status(); };
@@ -161,16 +167,17 @@ void register_net_api(sol::state& lua, HostContext& host) {
         return out;
     };
 
-    net["discover"] = [engine, &lua](sol::optional<double> seconds) {
-        // 秒数来自脚本：NaN/负数/超大都会让 static_cast<int> 成 UB，先钳到 [0, 5]
-        double s = seconds.value_or(0.5);
-        if (!std::isfinite(s) || s < 0.0) s = 0.0;
-        if (s > 5.0) s = 5.0;
-        const int timeout_ms = static_cast<int>(s * 1000.0);
+    auto room_list = [&host, &lua](const std::vector<Net::Discovered>& rooms) {
         sol::table out = lua.create_table();
         int index = 1;
-        for (const Net::Discovered& room : engine->discover(timeout_ms)) {
+        for (const Net::Discovered& room : rooms) {
+            if (host.cart_info && (room.cart_id != host.cart_info->id ||
+                                   room.cart_version != host.cart_info->version)) continue;
             sol::table entry = lua.create_table();
+            entry["session"] = room.session;
+            entry["protocol"] = room.protocol;
+            entry["cart_id"] = room.cart_id;
+            entry["version"] = room.cart_version;
             entry["name"] = room.name;
             entry["address"] = room.address;
             entry["port"] = room.port;
@@ -179,6 +186,14 @@ void register_net_api(sol::state& lua, HostContext& host) {
             out[index++] = entry;
         }
         return out;
+    };
+    net["discover"] = [engine, room_list](sol::optional<double> seconds) {
+        // 秒数来自脚本：NaN/负数/超大都会让 static_cast<int> 成 UB，先钳到 [0, 5]
+        double s = seconds.value_or(0.5);
+        if (!std::isfinite(s) || s < 0.0) s = 0.0;
+        if (s > 5.0) s = 5.0;
+        const int timeout_ms = static_cast<int>(s * 1000.0);
+        return room_list(engine->discover(timeout_ms));
     };
 
     // 异步发现：update() 里安全（后台扫描，主线程只轮询结果）。同一时刻只允许一次在途，
@@ -189,21 +204,10 @@ void register_net_api(sol::state& lua, HostContext& host) {
         if (s > 5.0) s = 5.0;
         return engine->discover_async(static_cast<int>(s * 1000.0));
     };
-    net["discover_poll"] = [engine, &lua]() -> sol::object {
+    net["discover_poll"] = [engine, &lua, room_list]() -> sol::object {
         auto rooms = engine->poll_discovered();
         if (!rooms) return sol::nil;
-        sol::table out = lua.create_table();
-        int index = 1;
-        for (const Net::Discovered& room : *rooms) {
-            sol::table entry = lua.create_table();
-            entry["name"] = room.name;
-            entry["address"] = room.address;
-            entry["port"] = room.port;
-            entry["players"] = room.players;
-            entry["open"] = room.open;
-            out[index++] = entry;
-        }
-        return sol::make_object(lua, out);
+        return sol::make_object(lua, room_list(*rooms));
     };
     net["discovering"] = [engine]() { return engine->discovering(); };
 

@@ -50,12 +50,16 @@ std::vector<Net::Discovered> discover_scan(int discovery_port, int timeout_ms,
         entry.port = beacon.integer("port", 0);
         entry.players = beacon.integer("players", 0);
         entry.open = beacon.flag("open", true);  // 旧版主机没有这一项：按"可加入"算
-        // 去重按 **name + port**（房间身份），不按来源 IP：同一台主机会同时收到
-        // 广播查询与回环查询，各答一次——两次来源 IP 不同，但房间名与端口一样
-        const bool dup = std::any_of(found.begin(), found.end(),
-                                     [&](const Net::Discovered& d) {
-                                         return d.port == entry.port && d.name == entry.name;
-                                     });
+        entry.session = beacon.str("session");
+        entry.cart_id = beacon.str("cart");
+        entry.cart_version = beacon.str("version");
+        entry.protocol = beacon.integer("protocol", 0);
+        if (entry.session.empty() || entry.protocol != Net::kProtocol ||
+            entry.port < 1 || entry.port > 65535) continue;
+        // A single room can respond through both loopback and LAN. Display names aren't identities.
+        const bool dup = std::any_of(found.begin(), found.end(), [&](const Net::Discovered& d) {
+            return d.session == entry.session;
+        });
         if (!dup) found.push_back(std::move(entry));
     }
     return found;

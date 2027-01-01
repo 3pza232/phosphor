@@ -20,6 +20,7 @@ local role = "none"
 local sent, received, last_from, last_kind = 0, 0, -1, "-"
 local connects, disconnects = 0, 0
 local join_discovered = false
+local last_session = ""
 local found_count, found_open = 0, true  -- 最近一次 discover 的结果（房间数 / 首个房间是否可加入）
 local room_open = true                    -- set_room 的开关（O 键切换），供 net_smoke 校验
 local frame = 0
@@ -45,6 +46,7 @@ local function poll_discover()
   if not rooms then return end
   discover_ready = discover_ready + 1
   found_count = #rooms
+  last_session = rooms[1] and rooms[1].session or ""
   found_open = (rooms[1] and rooms[1].open) and true or false
   local mode = pending_discover
   pending_discover = nil
@@ -52,7 +54,7 @@ local function poll_discover()
     -- 找不到再退回本地回环（同机自测/单机演示都能用）
     join_discovered = #rooms > 0
     if join_discovered then
-      phos.net.join_async(rooms[1].address, { port = rooms[1].port, name = "P2" })
+      phos.net.join_async(rooms[1].address, { port = rooms[1].port, session = rooms[1].session, name = "P2" })
     else
       phos.net.join_async("127.0.0.1", { port = PORT, name = "P2" })
     end
@@ -74,6 +76,10 @@ function update(dt)
   if phos.input.pressed("j") then try_join() end
   if phos.input.pressed("d") then start_discover(0.4, "count") end
   poll_discover()
+  if phos.input.pressed("s") then
+    assert(last_session ~= "")
+    assert(phos.net.join_async("127.0.0.1", { port = PORT, session = last_session }))
+  end
   if phos.input.pressed("o") then
     room_open = not room_open
     phos.net.set_room({ open = room_open })
@@ -131,6 +137,7 @@ function debug_state()
   for _, p in ipairs(phos.net.peers()) do ids[#ids + 1] = p.id end
   return {
     status = phos.net.status(),
+    session = last_session,
     error = phos.net.error(),
     pending_discover = pending_discover,
     role = role,

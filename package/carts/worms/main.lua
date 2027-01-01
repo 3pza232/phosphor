@@ -1944,6 +1944,7 @@ function lan_update(dt)
 	local self = lan
 	if not self then screen = "menu"; return end
 	Lobby.recv(self)
+	local previous = self.rooms[self.room_sel]
 	Lobby.poll_discover(self, L().lan)
 	if self.leave then
 		phos.net.stop(); lan = nil; screen = "menu"; return
@@ -2010,6 +2011,9 @@ function lan_update(dt)
 		if back then leave() return end
 		if a then
 			local room = self.rooms[self.room_sel]
+			-- 刷新若移除了选中项或刚由搜索进入重码选择页，不能把确认键传给另一间房。
+			if room and (not previous or previous.port ~= room.port or
+				(previous.session or previous.address) ~= (room.session or room.address)) then return end
 			if room and not room.open then
 				self.err = L().lan.in_game
 			elseif room then
@@ -2080,23 +2084,24 @@ function lan_draw()
 		r:print(2, 5, self.err ~= "" and self.err or lanT.enter, self.err ~= "" and C.red or C.gray)
 		r:print(2, 8, lanT.disband, C.dark_gray)
 	elseif self.phase == "overview" then
-		local r = panel(lanT.overview_title, 16)
+		local r, w = panel(self.filter_code and lanT.choose_room or lanT.overview_title, 16)
 		if #self.rooms == 0 then
 			r:print(2, 3, lanT.no_room, C.gray)
 		else
-			for i, room in ipairs(self.rooms) do
-				if i <= 11 then
-					local sel = (i == self.room_sel)
-					-- 开局后的房间标"游戏中"（暗一档、一眼可分）：看得到，但加入会被拒
-					local open = room.open
-					local tag = open and (tostring(room.players) .. lanT.players) or lanT.busy
-					local col = sel and C.yellow or (open and C.white or C.dark_gray)
-					r:print(2, 2 + i, string.format("%s %s  #%d  %s", sel and ">" or " ",
-						room.name, room.port, tag), col)
-				end
+			local first = math.max(1, self.room_sel - 10)
+			for i = first, math.min(#self.rooms, first + 10) do
+				local room = self.rooms[i]
+				local sel = (i == self.room_sel)
+				-- 开局后的房间标"游戏中"（暗一档、一眼可分）：看得到，但加入会被拒
+				local open = room.open
+				local tag = open and (tostring(room.players) .. lanT.players) or lanT.busy
+				local col = sel and C.yellow or (open and C.white or C.dark_gray)
+				local row = string.format("%s #%d  %-15s %s  %s", sel and ">" or " ",
+					room.port, room.address, phos.text.fit(room.name, 14), tag)
+				r:print(2, 3 + i - first, phos.text.fit(row, w - 4), col)
 			end
 		end
-		r:print(2, 14, lanT.refresh, C.dark_gray)
+		r:print(2, 14, self.err ~= "" and self.err or lanT.refresh, self.err ~= "" and C.red or C.dark_gray)
 		r:print(2, 15, lanT.disband, C.dark_gray)
 	elseif self.phase == "room" then
 		local r, w = panel(lanT.room_title .. " #" .. self.code, 18)

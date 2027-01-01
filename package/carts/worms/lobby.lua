@@ -146,7 +146,7 @@ end
 
 function Lobby.try_join(self, room)
   -- 异步连接：不阻塞主线程；成功/失败都通过 phos.net.events() 通知（见 Lobby.recv）
-  if not phos.net.join_async(room.address, { port = room.port, name = self.nick }) then
+  if not phos.net.join_async(room.address, { port = room.port, name = self.nick, session = room.session }) then
     self.err = "join failed"
     return false
   end
@@ -173,25 +173,40 @@ function Lobby.poll_discover(self, text)
   if not rooms then return false end
   local mode = self.discover_for
   self.discover_for = nil
+  -- 发现应答顺序不稳定。先按房间码过滤，再按会话恢复选择。
+  local code = mode == "search" and self.search_code or self.filter_code
+  local candidates = {}
+  for _, room in ipairs(rooms) do
+    if not code or room.port == code then candidates[#candidates + 1] = room end
+  end
+  table.sort(candidates, function(a, b)
+    if a.port ~= b.port then return a.port < b.port end
+    return (a.session or a.address) < (b.session or b.address)
+  end)
   if mode == "search" then
-    local found
-    for _, room in ipairs(rooms) do
-      if room.port == self.search_code then
-        found = room
-        break
-      end
-    end
     self.search_code = nil
-    if found and not found.open then
-      self.err = text.in_game
-    elseif found then
-      Lobby.try_join(self, found)
-    else
+    if #candidates == 0 then
       self.err = text.no_room
+    elseif #candidates > 1 then
+      self.filter_code, self.phase = code, "overview"
+      self.rooms, self.room_sel, self.refresh_t = candidates, 1, 1.5
+      self.err, self.discover_next = "", nil
+    elseif not candidates[1].open then
+      self.err = text.in_game
+    else
+      Lobby.try_join(self, candidates[1])
     end
   else
-    self.rooms = rooms
-    if self.room_sel > #self.rooms then self.room_sel = math.max(1, #self.rooms) end
+    local old = self.rooms[self.room_sel]
+    self.rooms, self.room_sel = candidates, 1
+    if old then
+      for i, room in ipairs(candidates) do
+        if room.port == old.port and (room.session or room.address) == (old.session or old.address) then
+          self.room_sel = i
+          break
+        end
+      end
+    end
   end
   local queued = self.discover_next
   self.discover_next = nil

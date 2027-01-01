@@ -119,7 +119,10 @@ TCP 帧使用 4 字节大端长度，随后是最多 16 KiB 的载荷。控制�
 | `to` | 目标对端 id（`0` = 广播）—— 只在"客人→主机"的上行帧里出现 |
 | `from` | 发送者对端 id —— 由主机在转发时**统一填写**，客人不能伪造 |
 
-- **握手**：客人连接后发 `hello{name}`；主机回 `welcome{id}`，并广播 `peer_add{id,name}` 给其他人、
+- **握手**：客人通过 TCP 发送一次 `hello{name,protocol,cart,version,session}`。
+  主机和客人都检查协议号、卡带 id 和卡带版本。直连可以省略目标会话，从发现列表加入时应传回 `session`。
+  只有完成握手的连接会出现在玩家列表中或参与消息转发。握手等待约 5 秒后由心跳检查清退。
+  主机回 `welcome{id,protocol,cart,version,session}`，并广播 `peer_add{id,name}` 给其他人、
   把已有成员逐个 `peer_add` 给新客人；有人离开时广播 `peer_remove{id}`。客人据此维护对端列表。
 - **`msg` 路由**（主机侧）：收到客人上行 `msg{to,k}` 及数据段 → 填 `from` →
   `to == 0` 广播给其他所有人、`to == 自己` 本地投递、否则转发给那个客人。主机自身
@@ -136,11 +139,11 @@ TCP 帧使用 4 字节大端长度，随后是最多 16 KiB 的载荷。控制�
 一个约定的发现端口（默认 `45454`，可配），叫 **DISCO**。
 
 - **主机**：绑 DISCO（`SO_REUSEADDR` + `SO_BROADCAST`），监听查询；收到
-  `{"magic":"PHOSPT","q":1}` 就**单播**回 `{"magic":"PHOSPT","name":…,"port":游戏端口,"players":n}`。
-  另可选：主机每 ~1.5 秒主动广播一次同样的 beacon（丢包也能被看到）。
+  `{"magic":"PHOSPT","q":1}` 后单播应答，包含 `magic,name,port,players,open,protocol,cart,version,session`。
+  每次开房产生新的 `session`，用于区分同名同端口房间和识别过期列表，不能用作身份认证。
 - **查询方**：`phos.net.discover(seconds)` 先把查询**广播**到 `255.255.255.255:DISCO`
   （并附发一份到 `127.0.0.1:DISCO`，同机自测也能用），然后在 `seconds`（默认 0.5s）内
-  收集应答，返回房间列表。
+  收集应答，按会话去重。Lua 侧只返回协议和卡带 id、版本均匹配的房间，`cart` 对应 `cart_id`。
 - `discover` 是**有界阻塞**（默认半秒），只在卡带主动调用时发生；不是后台常驻。
 - `join(address)` 的 TCP 连接同样在主线程同步完成（连接超时 3 s），连上后才起网络线程；
   超时即失败，原因见 `phos.net.error()`。
@@ -247,7 +250,7 @@ phos.net.discover(seconds?)           -- 广播查询并收集应答：
 | P3 观测 | RTT 心跳、保活剔除、`events()` | 杀掉客人，主机 `peers()` 掉线、客人侧 `events` 收到 disconnected |
 | P4 API 打磨 | `phos.net` 全套 + 参数校验 + 文档 | `tools/fixtures/net` 夹具卡带 + `tools/net_smoke.py` 全绿 |
 
-**验收门禁**　`tools/net_smoke.py` 同机启动两个、三个 Shell 进程，验证自动发现、房间开关、双向消息、对端身份、断开与重新加入。
+**验收门禁**　`tools/net_smoke.py` 同机启动两个、三个 Shell 进程，验证自动发现、房间开关、双向消息、对端身份、断开与重新加入。另验证旧会话、跨卡带和跨版本连接被拒绝，使用模拟房间列表测试重码选房。
 发现与连接由后台线程执行，脚本按单调时钟设定等待上限，持续推进逻辑帧并核对本次发现结果与新消息。
 三节点用例另保留 5.5 秒的实际等待，检查跨过心跳超时窗口后对端仍然在线。
 

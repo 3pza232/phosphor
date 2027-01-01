@@ -13,6 +13,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <random>
 #include <sstream>
 #include <system_error>
 #include <thread>
@@ -129,7 +130,7 @@ struct Net::Impl {
         std::lock_guard<std::mutex> lock(state_mtx);
         peer_snapshot.clear();
         for (const auto& [id, peer] : conns) {
-            if (id == self_id) continue;
+            if (id == self_id || !peer.hello) continue;
             PeerInfo info;
             info.id = id;
             info.name = peer.name;
@@ -220,6 +221,21 @@ struct Net::Impl {
         }
     }
 
+    std::string identity() const {
+        return ",\"protocol\":" + std::to_string(Net::kProtocol) +
+               ",\"cart\":" + json::quote(opts.cart_id) +
+               ",\"version\":" + json::quote(opts.cart_version) +
+               ",\"session\":" + json::quote(opts.session);
+    }
+
+    bool compatible(const json::Object& env) const {
+        const auto session = env.str("session");
+        return env.integer("protocol", 0) == Net::kProtocol &&
+               env.str("cart") == opts.cart_id && env.str("version") == opts.cart_version &&
+               (role == Role::hosting ? session.empty() || session == opts.session
+                                      : !session.empty() && (opts.session.empty() || session == opts.session));
+    }
+
     void handle_envelope(int peer_id, const std::string& payload) {
         const size_t split = payload.find('\n');
         const std::string envelope = split == std::string::npos ? payload : payload.substr(0, split);
@@ -236,11 +252,15 @@ struct Net::Impl {
         if (type == "hello" && role == Role::hosting) {
             auto it = conns.find(peer_id);
             if (it == conns.end()) return;
-            // 对端在收到 welcome 前会反复发 hello（丢包兜底）。这里只补发 welcome，
+            if (!compatible(env)) {
+                drop_peer(peer_id, true);
+                return;
+            }
+            // 重复 hello 只补发 welcome，
             // 不再广播 peer_add、不再重报 connected——否则每重发一次就多一条重复事件
             if (it->second.hello) {
                 std::ostringstream again;
-                again << "{\"t\":\"welcome\",\"id\":" << peer_id << "}";
+                again << "{\"t\":\"welcome\",\"id\":" << peer_id << identity() << "}";
                 queue_to(it->second, make_payload(again.str(), ""));
                 return;
             }
@@ -249,7 +269,7 @@ struct Net::Impl {
             // 告知对方它的 id
             {
                 std::ostringstream welcome;
-                welcome << "{\"t\":\"welcome\",\"id\":" << peer_id << "}";
+                welcome << "{\"t\":\"welcome\",\"id\":" << peer_id << identity() << "}";
                 queue_to(it->second, make_payload(welcome.str(), ""));
             }
             // 向全体广播新客人，并把已有客人告诉新客人
@@ -271,6 +291,10 @@ struct Net::Impl {
             return;
         }
         if (type == "welcome" && role == Role::connecting) {
+            if (!compatible(env) || env.integer("id", 0) <= kHostId) {
+                drop_peer(peer_id, false);
+                return;
+            }
             self_id = env.integer("id", 0);
             role = Role::connected;
             if (auto it = conns.find(kHostId); it != conns.end()) it->second.hello = true;
@@ -278,6 +302,9 @@ struct Net::Impl {
             refresh_snapshot();
             return;
         }
+        // Only established peers participate in routing and heartbeat traffic.
+        const auto sender = conns.find(peer_id);
+        if (sender == conns.end() || !sender->second.hello) return;
         if (type == "peer_add" && role == Role::connected) {
             const int id = env.integer("id", 0);
             if (id <= kHostId || id == self_id) return;
@@ -332,11 +359,13 @@ struct Net::Impl {
     void drop_peer(int id, bool notify) {
         const auto it = conns.find(id);
         if (it == conns.end()) return;
+        const bool announced = it->second.hello;
         const std::string name = it->second.name;
         net::shutdown_socket(it->second.sock);
         it->second.sock.close();
         conns.erase(it);
         if (role == Role::hosting) {
+            if (!announced) return;
             std::ostringstream rem;
             rem << "{\"t\":\"peer_remove\",\"id\":" << id << "}";
             broadcast_raw(id, make_payload(rem.str(), ""));
@@ -369,7 +398,7 @@ struct Net::Impl {
             drop_peer(peer.id, role != Role::connecting);
             return;
         }
-        peer.last_seen = std::chrono::steady_clock::now();
+        if (peer.hello) peer.last_seen = std::chrono::steady_clock::now();
         peer.inbuf.append(reinterpret_cast<char*>(buffer), static_cast<size_t>(n));
 
         // 分帧
@@ -423,7 +452,13 @@ struct Net::Impl {
             // 其他客人，那些"已知对端"没有自己的 socket（消息经主机转发）；对它们发心跳
             // 永远收不到 pong，只会被误判掉线。读写循环同理，都按有没有 socket 区分。
             if (!peer.sock.valid()) continue;
-            if (!peer.hello) continue;
+            if (!peer.hello) {
+                if (now - peer.last_seen > std::chrono::milliseconds(kPeerTimeoutMs)) {
+                    drop_peer(id, false);
+                    return;
+                }
+                continue;
+            }
             if (peer.ping_pending) {
                 if (now - peer.ping_sent > std::chrono::milliseconds(kPeerTimeoutMs)) {
                     log::warn("net: peer " + std::to_string(id) + " timed out");
@@ -465,7 +500,7 @@ struct Net::Impl {
             room_open = this->room_open;
         }
         std::ostringstream beacon;
-        beacon << "{\"magic\":" << json::quote(net::kDiscoveryMagic) << ",\"name\":" << json::quote(room_name)
+        beacon << "{\"magic\":" << json::quote(net::kDiscoveryMagic) << identity() << ",\"name\":" << json::quote(room_name)
                << ",\"port\":" << opts.port << ",\"players\":" << players
                << ",\"open\":" << (room_open ? "true" : "false") << "}";
         const std::string payload = beacon.str();
@@ -476,6 +511,12 @@ struct Net::Impl {
     void worker_loop() {
         using clock = std::chrono::steady_clock;
         auto next_ping = clock::now();
+        // TCP guarantees ordered delivery. Queue one hello before entering select.
+        if (role == Role::connecting) {
+            auto& host = conns.at(kHostId);
+            queue_to(host, make_payload("{\"t\":\"hello\",\"name\":" + json::quote(opts.name)
+                                        + identity() + "}", ""));
+        }
 
         std::vector<net::socket_t> reads, writes;
         std::vector<int> readable_ids, writable_ids;
@@ -503,16 +544,6 @@ struct Net::Impl {
                 std::string from_ip;
                 int from_port = 0;
                 while (net::udp_recv_from(wake, from_ip, from_port, drain, sizeof(drain)) > 0) {}
-            }
-
-            // 客人：连上后第一件事是发 hello
-            if (role == Role::connecting) {
-                if (auto it = conns.find(kHostId); it != conns.end() && !it->second.hello) {
-                    std::ostringstream hello;
-                    hello << "{\"t\":\"hello\",\"name\":" << json::quote(opts.name) << "}";
-                    queue_to(it->second, make_payload(hello.str(), ""));
-                    it->second.last_seen = clock::now();
-                }
             }
 
             // 新连接
@@ -672,6 +703,11 @@ Net::~Net() { stop(); }
 bool Net::host(const Options& opts, std::string& err) {
     stop();
     impl_->opts = opts;
+    // Independent of the deterministic game RNG, including when two hosts use the same seed.
+    std::ostringstream session;
+    session << std::hex << std::chrono::steady_clock::now().time_since_epoch().count()
+            << '-' << std::random_device{}();
+    impl_->opts.session = session.str();
     impl_->listener = net::tcp_listen("0.0.0.0", opts.port, opts.max_peers, err);
     if (!impl_->listener.valid()) {
         impl_->role = Impl::Role::off;
