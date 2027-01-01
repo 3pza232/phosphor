@@ -26,6 +26,7 @@ inline constexpr const char* kProductName = "PHOSPHOR";
 ///  14 = 画布鼠标坐标与存档值大小查询
 ///  15 = RGBA 精灵变换、像素文字、共享只读图像和资源生命周期
 ///  16 = 后台贴图组、动画状态机、连续碰撞与粒子发射器
-inline constexpr int kPhosApiVersion = 16;
+///  17 = 声明式界面主题、面板线型、标题对齐与配色
+inline constexpr int kPhosApiVersion = 17;
 
 } // namespace phos

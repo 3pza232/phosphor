@@ -128,6 +128,10 @@ ui::Overflow overflow_from_name(const std::string& name) {
 ui::Border border_from_name(const std::string& name) {
     if (name == "single") return ui::Border::single;
     if (name == "double") return ui::Border::double_line;
+    if (name == "line") return ui::Border::line;
+    if (name == "rounded") return ui::Border::rounded;
+    if (name == "heavy") return ui::Border::heavy;
+    if (name == "corners") return ui::Border::corners;
     return ui::Border::none;
 }
 
@@ -355,6 +359,29 @@ void synthesize_activation(ui::Node& root, ui::State& state, const std::string& 
     events.push_back(std::move(event));
 }
 
+// 每次 render 独立派生一份主题，卡带色板和同帧其他界面不受影响。
+ui::Theme screen_theme(const sol::table& spec, const Palette* palette) {
+    auto theme = palette ? ui::theme_from_palette(*palette) : ui::Theme{};
+    sol::object value = spec["theme"];
+    if (!value.is<sol::table>()) return theme;
+    const auto t = value.as<sol::table>();
+    const auto read = [&](const char* key, Color& color) {
+        if (has_field(t, key)) color = api::parse_color(t[key], color, palette);
+    };
+    read("surface", theme.surface);
+    read("text", theme.text);
+    read("text_dim", theme.text_dim);
+    read("accent", theme.accent);
+    read("border", theme.border);
+    read("border_focus", theme.border_focus);
+    read("selection_bg", theme.selection_bg);
+    read("selection_fg", theme.selection_fg);
+    read("danger", theme.danger);
+    read("disabled", theme.disabled);
+    theme.highlight_row = bool_field(t, "highlight_row", theme.highlight_row);
+    return theme;
+}
+
 struct Builder {
     HostContext& host;
 
@@ -385,6 +412,11 @@ struct Builder {
             out.fg = api::parse_color(t["fg"], out.fg, host.colors());
         }
         out.border = border_from_name(str_field(t, "border"));
+        if (has_field(t, "border_color"))
+            out.border_color = api::parse_color(t["border_color"], out.fg, host.colors());
+        if (has_field(t, "title_color"))
+            out.title_color = api::parse_color(t["title_color"], out.fg, host.colors());
+        out.title_align = align_field(t, "title_align", ui::Align::start);
         out.title = str_field(t, "title");
         out.dim = bool_field(t, "dim", out.dim);
         out.accent = bool_field(t, "accent", out.accent);
@@ -526,7 +558,7 @@ void register_cart_ui_api(sol::state& lua, HostContext& host) {
             }
         }
 
-        const ui::Theme theme = host.colors() ? ui::theme_from_palette(*host.colors()) : ui::Theme{};
+        const auto theme = screen_theme(spec, host.colors());
         // 一帧只让"负责输入"的那次 render 消费按键：同一帧多次 render（世界 UI + 侧栏 +
         // 浮窗）时，后面的用 input=false 只画，否则同一次按键会被多个界面各处理一遍
         const bool consume_input = bool_field(spec, "input", true);

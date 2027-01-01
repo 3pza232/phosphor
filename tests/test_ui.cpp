@@ -26,6 +26,30 @@ ui::Node* find_node(ui::Node& root, const std::string& id) {
     return nullptr;
 }
 
+TEST(ui_panel_styles_keep_layout_and_wide_titles) {
+    ui::Theme theme;
+    ui::State state;
+    for (const auto& [style, corner] : std::vector<std::pair<ui::Border, char32_t>>{
+             {ui::Border::single, U'+'}, {ui::Border::line, U'┌'}, {ui::Border::rounded, U'╭'},
+             {ui::Border::heavy, U'┏'}, {ui::Border::double_line, U'╔'}, {ui::Border::corners, U'┌'}}) {
+        ui::Frame frame("panel", state, theme, {0, 0, 16, 5}, nullptr);
+        auto& p = frame.root().props;
+        p.border = style;
+        p.title = "装备";
+        p.title_align = ui::Align::center;
+        p.border_color = Color{12, 34, 56};
+        p.title_color = Color{98, 76, 54};
+        frame.run();
+        Screen screen(16, 5);
+        frame.paint(screen);
+        CHECK(screen.at(0, 0).ch == corner);
+        CHECK(screen.at(0, 0).fg.r == 12);
+        CHECK(screen.at(6, 0).ch == U'装' && screen.at(6, 0).fg.r == 98);
+        CHECK(frame.root().inner.w == 14 && frame.root().inner.h == 3);
+        if (style == ui::Border::corners) CHECK(screen.at(1, 0).ch == U' ');
+    }
+}
+
 TEST(ui_scroll_horizontal_clip_and_follow) {
     ui::Theme theme;
     ui::State state;

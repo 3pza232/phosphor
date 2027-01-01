@@ -67,15 +67,25 @@ void shift_subtree(Node& node, int dx, int dy) {
 void paint_border(Screen& screen, const Node& node, const Theme& theme, bool focused) {
     const Rect rect = node.rect;
     if (rect.w < 2 || rect.h < 2) return;
-    const Glyphs& g = theme.glyphs;
-    const Color color = focused ? theme.border_focus : theme.border;
+    Glyphs g = theme.glyphs;
+    // 每种线型只占一格，切换外观不会改变布局或焦点范围。
+    switch (node.props.border) {
+        case Border::line:
+        case Border::corners: g = {U'─', U'│', U'┌', U'┐', U'└', U'┘'}; break;
+        case Border::double_line: g = {U'═', U'║', U'╔', U'╗', U'╚', U'╝'}; break;
+        case Border::rounded: g = {U'─', U'│', U'╭', U'╮', U'╰', U'╯'}; break;
+        case Border::heavy: g = {U'━', U'┃', U'┏', U'┓', U'┗', U'┛'}; break;
+        default: break;
+    }
+    const bool corners = node.props.border == Border::corners;
+    const Color color = node.props.border_color.value_or(focused ? theme.border_focus : theme.border);
     const Color bg = node.props.opaque ? resolve_bg(node, theme) : kKeepBg;
     Surface surface(screen, rect.x, rect.y, rect.w, rect.h);
-    for (int x = 1; x < rect.w - 1; ++x) {
+    for (int x = 1; !corners && x < rect.w - 1; ++x) {
         surface.put(x, 0, g.h, color, bg);
         surface.put(x, rect.h - 1, g.h, color, bg);
     }
-    for (int y = 1; y < rect.h - 1; ++y) {
+    for (int y = 1; !corners && y < rect.h - 1; ++y) {
         surface.put(0, y, g.v, color, bg);
         surface.put(rect.w - 1, y, g.v, color, bg);
     }
@@ -85,7 +95,10 @@ void paint_border(Screen& screen, const Node& node, const Theme& theme, bool foc
     surface.put(rect.w - 1, rect.h - 1, g.br, color, bg);
     if (!node.props.title.empty() && rect.w >= 6) {
         const std::string title = " " + text::truncate(node.props.title, rect.w - 5) + " ";
-        surface.print(2, 0, title, color, bg);
+        const int spare = rect.w - text::display_width(title);
+        const int x = node.props.title_align == Align::center ? spare / 2 :
+                      node.props.title_align == Align::end ? spare - 2 : 2;
+        surface.print(x, 0, title, node.props.title_color.value_or(color), bg);
     }
 }
 
@@ -136,14 +149,16 @@ void paint_list(Screen& screen, const Node& node, const Theme& theme, const Stat
                               node.props.disabled[static_cast<size_t>(index)];
         const Color fg = disabled ? theme.disabled
                                   : (selected && focused ? theme.selection_fg : resolve_fg(node, theme));
-        if (selected && focused && theme.highlight_row)
+        const bool highlight = selected && focused && theme.highlight_row;
+        const Color row_bg = highlight ? theme.selection_bg : bg;
+        if (highlight)
             screen.fill(node.inner.x, node.inner.y + row, node.inner.w, 1, U' ', fg, theme.selection_bg);
         surface.put(node.props.indent, row,
-                    selected ? theme.glyphs.cursor : U' ', focused ? theme.accent : fg, bg);
+                    selected ? theme.glyphs.cursor : U' ', focused ? theme.accent : fg, row_bg);
         const std::string& item = node.props.items[static_cast<size_t>(index)];
         const int text_x = node.props.indent + node.props.text_gap;
         const int width = std::max(0, node.inner.w - text_x);
-        surface.print(text_x, row, fit_line(item, width, Overflow::ellipsis), fg, bg);
+        surface.print(text_x, row, fit_line(item, width, Overflow::ellipsis), fg, row_bg);
     }
 }
 
@@ -249,7 +264,8 @@ void paint_node(Screen& screen, Node& node, const Theme& theme, const State& sta
             Surface surface(screen, node.inner.x, node.inner.y, node.inner.w, node.inner.h);
             const Color fg = node.props.enabled ? (focused ? theme.selection_fg : resolve_fg(node, theme))
                                                 : theme.disabled;
-            const Color bg = node.props.opaque ? resolve_bg(node, theme) : kKeepBg;
+            const Color bg = focused && theme.highlight_row ? theme.selection_bg :
+                             node.props.opaque ? resolve_bg(node, theme) : kKeepBg;
             if (focused && theme.highlight_row)
                 screen.fill(node.inner.x, node.inner.y, node.inner.w, 1, U' ', fg, theme.selection_bg);
             if (focused)
@@ -329,7 +345,8 @@ void paint_node(Screen& screen, Node& node, const Theme& theme, const State& sta
             }
             const Color fg = node.props.enabled ? (focused ? theme.selection_fg : resolve_fg(node, theme))
                                                 : theme.disabled;
-            const Color bg = node.props.opaque ? resolve_bg(node, theme) : kKeepBg;
+            const Color bg = focused && theme.highlight_row ? theme.selection_bg :
+                             node.props.opaque ? resolve_bg(node, theme) : kKeepBg;
             if (focused && theme.highlight_row)
                 screen.fill(node.inner.x, node.inner.y, node.inner.w, 1, U' ', fg, theme.selection_bg);
             if (focused)

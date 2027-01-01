@@ -737,7 +737,9 @@ pending = phos.ui.render{
 | `align_v` | string | `"start"` | `start` / `center`；目前用于 text 的垂直居中（其它值按 start） |
 | `opaque` | boolean | false | 是否铺实底；**只有 true 时 `bg` 才生效**（默认透明，透出世界/下层） |
 | `bg` / `fg` | 色板名或 `{r,g,b}` | 主题角色 | 底色 / 前景色；API 10 也可用语义色名，如 `"accent"`、`"warning"` |
-| `border` | string | `"none"` | `none` / `single` / `double` |
+| `border` | string | `"none"` | `none` 无框、`single` 传统 ASCII、`double` 双线。API 17 另有 `line` 单线、`rounded` 圆角、`heavy` 粗线、`corners` 仅四角 |
+| `border_color` / `title_color` | 颜色 | 主题边框 / 实际边框色 | API 17，节点边框色优先于主题焦点边框色 |
+| `title_align` | string | `"start"` | API 17，`start` / `center` / `end` |
 | `title` | string | — | 边框标题（嵌在上边框，需有 border） |
 | `dim` / `accent` / `danger` | boolean | false | 用主题的次要 / 强调 / 危险色作前景（`fg` 优先） |
 | `scale` | integer | 1 | 文字字号倍率（>=2 成块放大） |
@@ -763,6 +765,27 @@ pending = phos.ui.render{
 | `indent` / `text_gap` | integer | 0 / 1 | 选中标记的缩进、正文相对标记的间距 |
 | `label_w` | integer | 0 | stat 的标签列宽；0 = 主题默认（16） |
 | `absolute` / `x` / `y` | boolean / integer | false / 0 | true = 相对父内容区定位，不参与流式布局（column/row/box/scroll；grid 不支持绝对定位） |
+
+### 面板主题（API 17）
+
+`theme` 放在传给 `phos.ui.render` 的根表。它只影响这一次绘制，可以在多次调用之间复用。未指定的角色沿用卡带色板。可覆盖 `surface`、`text`、`text_dim`、`accent`、`border`、`border_focus`、`selection_bg`、`selection_fg`、`danger`、`disabled`。颜色接受色板名、颜色值或 RGB 数组。`highlight_row=true` 为聚焦列表行、按钮、选项和勾选项铺满选中底色。节点的 `fg` 和 `bg` 仍可单独指定。
+
+```lua
+local jade = {
+  surface = {24, 39, 47}, border = "green", text = "white",
+  highlight_row = true, selection_bg = {34, 77, 68}, selection_fg = "white",
+}
+function draw()
+  phos.ui.render{
+    screen = "inventory", theme = jade, rect = {x=18, y=10, w=44, h=12},
+    kind = "box", title = "行囊", title_align = "center", title_color = "yellow",
+    border = "rounded", opaque = true, padding = {x=2, y=1},
+    children = {{kind="list", id="items", items={"地图", "灯笼"}, height=2}},
+  }
+end
+```
+
+所有非空边框占一格，标题按显示宽度裁剪。自定义字体需要覆盖所选制表符。完整示例见 `devkit/examples/panels`，使用方向键选择配色，按 A 应用。
 
 表格示例（表头 + 右对齐数值列）：
 
@@ -1361,7 +1384,7 @@ API 14 可在提交前查询容量。
 
 - `local bytes, limit = phos.save.measure(value)` 返回单值字节数和上限。字符串按原始字节计，其他值按序列化结果计。共享子表每次出现都按展开后的长度计费。无法序列化或计数超过有符号 64 位范围时返回 -1。此操作不写盘，不检查最外层的存档键或磁盘可写性。
 - 存档键、文本值及表内字符串键都须为有效 UTF-8。
-- `phos.save.status()` 返回当前槽的 `available`、`writable`、已用键数 `entries`、键数上限 `limit` 和单值字节上限 `value_limit`。可新增键数为 `limit - entries`，覆盖已有键不增加键数。实际写入仍需检查返回值。
+- `phos.save.status()` 返回当前槽的 `available`、`writable`、已用键数 `entries`、键数上限 `limit` 和单值字节上限 `value_limit`。可新增键数为 `limit - entries`，覆盖已有键不增加键数。实际写入仍需检查返回值。若其他实例改写同一槽，提交会失败。确认要放弃本地进度后，用 `phos.save.slot(phos.save.slot_index())` 重读当前槽，再同步游戏内状态。
 
 表的映射规则（`write` 时判定，`read` 时按同构还原）：
 
@@ -1456,7 +1479,7 @@ phos.score.top(5, "scores")   -- 只读地取前 N 名（不写盘）
 - `max` 钳到 **1..20**（缺省 5）；`key` 缺省 `"scores"`，过长/含 `=` 或换行时回退默认键
 - 只接受非负整数；同分保持插入顺序（先到的排前面）
 - 存档是逗号分隔的整数串，坏项跳过而不是整榜作废；写入失败只记日志，卡带照常运行
-- 换卡/重载不串榜：每个实例绑定当前卡带的存档句柄
+- 切换存档槽或导入后，榜单读取、加分和清空会核对当前槽和持久值。只读存档仍能加载成绩，新增成绩只留在本局内存中。名次不代表落盘成功
 
 ## phos.cart
 

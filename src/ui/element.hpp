@@ -3,6 +3,7 @@
 #include "core/color.hpp"
 #include "core/ui.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -32,7 +33,7 @@ enum class Kind {
 
 enum class Align { start, center, end, stretch };
 enum class Overflow { clip, ellipsis, wrap };
-enum class Border { none, single, double_line };
+enum class Border { none, single, double_line, line, rounded, heavy, corners };
 /// field 的输入过滤预设（与 core/text_input 的 accept_* 一一对应）
 enum class FieldFilter { printable, ascii, digits, hex, letters, any };
 
@@ -67,6 +68,9 @@ struct Props {
     bool has_fg = false;        ///< 显式前景色
     Color fg{0, 0, 0};
     Border border = Border::none;
+    std::optional<Color> border_color;
+    std::optional<Color> title_color;
+    Align title_align = Align::start;
     std::string title;          ///< 边框标题（嵌在上边框）
     bool dim = false;           ///< 用 text_dim
     bool accent = false;        ///< 用 accent

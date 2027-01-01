@@ -112,6 +112,17 @@ function debug_state() return { focus = st.focus, last = st.last } end
 
 def main() -> int:
     checks = Checks()
+    with Host(cart="devkit/examples/panels", extra=("--seed", "1")) as host:
+        host.step(24)
+        screen = host.screen_text()
+        checks.check(all(ch in screen for ch in "╔═╗╭╮┏━┓┌┐"), "面板字形随线型切换")
+        checks.check("06" in screen and "ROUNDED" in screen and "界面配色" in screen, "面板与中文标题")
+        host.key("down")
+        host.step(2)
+        host.key("a")
+        host.step(3)
+        checks.check(host.state()["debug"]["theme"] == 2, "切换主题保留焦点和输入")
+
     with Host(cart="devkit/examples/ui", extra=("--seed", "1")) as host:
         host.step(24)  # 越过 Shell 插卡闪烁，首次读屏与控制通道接入时机无关。
         text = host.screen_text()

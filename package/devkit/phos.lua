@@ -779,7 +779,10 @@ function phos.ui.nav(count, current) end
 ---@field widths? integer[]
 ---@field col_align? phos.Align[]
 ---@field disabled? integer[]|boolean[]
----@field border? "none"|"single"|"double"
+---@field border? "none"|"single"|"double"|"line"|"rounded"|"heavy"|"corners"
+---@field border_color? phos.Color|string|integer[] API 17，覆盖边框颜色
+---@field title_color? phos.Color|string|integer[] API 17，标题缺省沿用边框色
+---@field title_align? "start"|"center"|"end" API 17
 ---@field overflow? "ellipsis"|"clip"|"wrap"
 ---@field filter? "printable"|"ascii"|"digits"|"hex"|"letters"|"any"
 ---@field ratio? number
@@ -821,7 +824,21 @@ function phos.ui.nav(count, current) end
 ---@field bg? phos.Color|string|integer[]
 ---@field fg? phos.Color|string|integer[]
 
+---@class phos.UITheme
+---@field surface? phos.Color|string|integer[]
+---@field text? phos.Color|string|integer[]
+---@field text_dim? phos.Color|string|integer[]
+---@field accent? phos.Color|string|integer[]
+---@field border? phos.Color|string|integer[]
+---@field border_focus? phos.Color|string|integer[]
+---@field selection_bg? phos.Color|string|integer[]
+---@field selection_fg? phos.Color|string|integer[]
+---@field highlight_row? boolean
+---@field danger? phos.Color|string|integer[]
+---@field disabled? phos.Color|string|integer[]
+
 ---@class phos.UIScreen: phos.Element
+---@field theme? phos.UITheme API 17，仅影响本次 render
 ---@field surface? "content"|"panel"|"playfield"
 ---@field rect? {x:integer,y:integer,w:integer,h:integer}
 ---@field screen? string 状态命名空间
@@ -1382,14 +1399,13 @@ function phos.sys.language() end
 ---@return boolean 生效后的值
 function phos.sys.capture_escape(on) end
 
----卡带自己的身份（取自 manifest.lua）
 ---排行榜：TOP N 分数，写进当前卡带的存档（键可自定义；存档不可用时只在内存里工作）
 ---@class phos.Score
----@field available fun(self: phos.Score): boolean
+---@field available fun(self: phos.Score): boolean 当前存档是否可写，不能保证实际写入成功
 ---@field capacity fun(self: phos.Score): integer
 ---@field best fun(self: phos.Score): integer
 ---@field list fun(self: phos.Score): integer[]
----@field add fun(self: phos.Score, value: integer): integer 插入并返回名次（1 基）；没进榜返回 0
+---@field add fun(self: phos.Score, value: integer): integer 同分先到优先。名次从 1 开始，未入榜返回 0
 ---@field clear fun(self: phos.Score)
 ---@field key fun(self: phos.Score): string
 
