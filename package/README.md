@@ -1,4 +1,4 @@
-# PHOSPHOR 2.1.1
+# PHOSPHOR 2.1.2
 
 从开始菜单打开 **PHOSPHOR Shell**，用方向键选卡，Enter 启动，Esc 暂停或返回。个人卡带、存档和设置在 `%LOCALAPPDATA%\PHOSPHOR\shell`。安装目录中的文件可能在升级和修复时被替换。
 

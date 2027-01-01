@@ -4,7 +4,7 @@ PHOSPHOR 用 Lua 制作和分发游戏。**Shell** 提供换卡、机壳和系�
 
 ## 玩游戏
 
-运行 `PHOSPHOR-Setup-2.1.1-x64.exe`，从开始菜单打开 PHOSPHOR Shell。从源码构建后运行 `build/phosphor-shell.exe`。用方向键选卡，Enter 启动，Esc 暂停或返回。安装版的个人卡带和存档分别在 `%LOCALAPPDATA%\PHOSPHOR\shell` 下的 `carts/` 与 `saves/`。[操作与存档](docs/playing.md) · [更换机壳和主题](docs/content-packs.md)
+运行 `PHOSPHOR-Setup-2.1.2-x64.exe`，从开始菜单打开 PHOSPHOR Shell。从源码构建后运行 `build/phosphor-shell.exe`。用方向键选卡，Enter 启动，Esc 暂停或返回。安装版的个人卡带和存档分别在 `%LOCALAPPDATA%\PHOSPHOR\shell` 下的 `carts/` 与 `saves/`。[操作与存档](docs/playing.md) · [更换机壳和主题](docs/content-packs.md)
 
 ## 开发游戏
 

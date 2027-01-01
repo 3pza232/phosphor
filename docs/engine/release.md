@@ -14,7 +14,9 @@
 | 后台验证 Editor 与地图导出 | `venv/Scripts/python.exe ../tools/run_checks.py --background --only editor editor_map` |
 | 全部无头与窗口检查，保存结果及各项日志 | `venv/Scripts/python.exe ../tools/run_checks.py --background --json tests-out/local/gates.json` |
 
-加 `--list` 查看本次选中的检查。默认同时运行至多 4 项无头检查。并行阶段结束后单独运行所选的 `flagship`，避免多模块冷启动与全量遍历争用磁盘，随后逐项运行窗口检查。用 `--jobs 1` 按登记顺序串行复查。不要在同一构建目录同时启动多轮，部分专项会复用自己的测试文件。性能对照单独跑。快速检查和选测均只报告所选范围。
+加 `--list` 查看本次选中的检查。默认使用一半逻辑处理器，至少 1 个、至多 6 个工作线程。卡带和主题在同一个线程池内分片，合并日志并保留每片的退出码。其余无头任务结束后单独运行选中的 `flagship`，避免多模块冷启动争用磁盘。后台窗口阶段最多同时运行 3 个独立桌面。`--jobs 1` 按登记顺序串行复查。不同轮次请勿共用构建目录并发运行。性能对照单独跑。
+
+后台模式对子进程设置 `PHOS_TEST_AUDIO=null`，音频设备使用空输出后端，继续运行混音与回调。Editor 的 WAV 预览保留计时，跳过系统播放。正式打包的完整回归也走后台模式。检查实机音质和可见窗口时另用 `--gui`。
 
 默认写入 `tests-out/logs/checks/<项目名>.log`。指定 JSON 时日志放在报告旁边，例如 `tests-out/local/gates.logs/`。失败时打印末尾和重跑参数，任一项失败均返回非零。需要完整终端输出时加 `--verbose`。
 
@@ -40,7 +42,7 @@ $py = (Resolve-Path build/venv/Scripts/python.exe).Path
 
 1. 版本取自 `src/core/version.hpp`。Lua API 世代、主机版本和单卡版本分别维护。更新 CHANGELOG 后提交，确认工作树干净。
 2. 执行 `& $py tools/package_release.py`。它重新构建并运行含 GUI 的发布门禁，从白名单组装安装树并核对内容副本、`version.json`、离线链接、逐文件大小和 SHA-256。共享工具只从新冻结目录收集，Android 只收 Java 入口和两个去符号的运行库。
-3. 有上一版实装包时，正式打包命令追加 `--upgrade-from dist/PHOSPHOR-Setup-2.1.0-x64.exe`（版本按实际替换）。只指定已信任、支持隔离测试的本地 PHOSPHOR Setup。需要同名 `.exe.sha256`，发行工具复制并校验后才运行。不指定时使用小型升级样本。
+3. 有上一版实装包时，正式打包命令追加 `--upgrade-from dist/PHOSPHOR-Setup-2.1.1-x64.exe`（版本按实际替换）。只指定已信任、支持隔离测试的本地 PHOSPHOR Setup。需要同名 `.exe.sha256`，发行工具复制并校验后才运行。不指定时使用小型升级样本。
 4. 通过安装树验收后编译 Setup。使用同一 EXE 做[隔离实装](installation.md#隔离验证)，安装文件与原清单逐项对照。日志保存在 `build/tests-out/setup/logs-*/`。验收期间提交变化、工作树变脏、安装树或 EXE 变化均中断交付。
 5. 同卷暂存并验证 SHA-256 后写入 `dist/`。正式同名文件拒绝覆盖。核对 `Get-FileHash` 后才将旧包及校验文件归档到 `.cache/releases/<版本>/`。在打包提交创建 `v<版本>`，不移动旧标签。打包不会推送或上传文件。
 
