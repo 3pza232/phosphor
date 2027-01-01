@@ -107,9 +107,10 @@ def check(view, project):
         body.mark_set("insert", "end-1c")
         root.update()
         wait(lambda: "已连接" in code.client.status)
+        started = time.perf_counter()
         code.request()
         wait(lambda: "strength" in code.names)
-        print("LuaLS 成员补全通过")
+        print(f"LuaLS 成员补全通过 {(time.perf_counter()-started)*1000:.1f} ms")
         code.dismiss()
     old = body["selectbackground"]
     view.apply_settings(dict(view.options, theme="light", size=18, save="Ctrl+D", lsp=False))
@@ -158,6 +159,32 @@ def check(view, project):
         assert not code.save() and code.dirty
     assert path.read_bytes() == b"return 420"
     assert [p.read_bytes() for p in (project / ".phosphor/recovery").iterdir()] == [b"return 43"]
+    # 长文件末尾必须既能高亮，也能命中文档词汇。保持真实 Tk 输入和滚动。
+    code.stop_service()
+    code.configure_editor(dict(view.options, lsp=False))
+    large = b"-- padding\n" * 44000 + b"local lastDocumentSymbol = 3\nlastDoc"
+    assert code.open_file(project, path, large, reload=True)
+    body.mark_set("insert", "end-1c")
+    body.see("insert")
+    wait(lambda: "key" in body.tag_names("44001.1"))
+    started = time.perf_counter()
+    code.request()
+    assert "lastDocumentSymbol" in code.names
+    print(f"Document completion ({len(large)} bytes): {(time.perf_counter()-started)*1000:.1f} ms")
+    code.dismiss()
+    body.insert("insert", "u")
+    # 超长单行的末尾连续输入期间，旧的索引、着色计时器不能切回前一份文档。
+    assert code.open_file(project, path, b" " * 120000 + b"phos.screen.", reload=True)
+    body.mark_set("insert", "end-1c")
+    body.see("insert")
+    body.focus_force()
+    root.update()
+    for letter in "pri":
+        body.event_generate(f"<KeyPress-{letter}>")
+        body.event_generate(f"<KeyRelease-{letter}>")
+    wait(lambda: "print" in code.names)
+    body.event_generate("<Tab>")
+    assert body.get("end-6c", "end-1c") == "print"
     with patch("tkinter.messagebox.askyesnocancel", return_value=False):
         view.home()
     root.update()

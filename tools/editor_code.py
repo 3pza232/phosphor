@@ -14,6 +14,7 @@ from editor_ui import Action, SourceView, label, MONO
 from editor_watch import shared_read
 
 LIMIT = 512 * 1024
+LONG_LINE = 4096
 TEXT = {".lua", ".json", ".txt", ".md", ".csv", ".tsv", ".ini", ".cfg", ".toml",
         ".xml", ".yaml", ".yml", ".js", ".css", ".html", ".py", ".glsl", ".vert", ".frag", ".gitignore"}
 
@@ -26,6 +27,10 @@ class CodeView(SourceView):
         self.shortcut = shortcut
         self.indexed = api_index(stub)
         self.words = {}
+        self.body.tag_configure("segment", underline=False)
+        self.segmented = False
+        self.segment_limit = LONG_LINE
+        self.index_job = self.viewport = None
         self.path = self.project = self.client = None
         self.version = 0
         self.highlight_job = self.input_job = self.trigger = self.poll = None
@@ -117,11 +122,12 @@ class CodeView(SourceView):
     def dirty(self):
         return bool(self.path and self.body.get("1.0", "end-1c") != self.baseline)
 
-    def describe(self):
+    def describe(self, dirty=None):
         if not self.path:
             return
         name = self.path.relative_to(self.project).as_posix()
-        dirty = self.dirty
+        if dirty is None:
+            dirty = self.dirty
         self.caption.configure(text=("●  " if dirty else "") + name, fg=c.WARN if dirty else c.INK)
         mode = self.client.status if self.client else "本地补全" if self.lua else "文本"
         newline = "CRLF" if self.newline == "\r\n" else "LF"
@@ -137,9 +143,7 @@ class CodeView(SourceView):
 
     def reset(self):
         self.stop_service()
-        if self.highlight_job:
-            self.after_cancel(self.highlight_job)
-            self.highlight_job = None
+        self.clear_jobs()
         self.path = None
         self.body.configure(state="normal")
         self.body.delete("1.0", "end")
@@ -164,6 +168,8 @@ class CodeView(SourceView):
         if not reuse:
             self.stop_service()
         self.dismiss()
+        self.clear_jobs()
+        self.words = document_words(text) if path.suffix.lower() == ".lua" else {}
         self.project, self.path = project, path
         self.mixed = mixed
         self.newline, self.original, self.baseline = newline, data, text
@@ -171,6 +177,7 @@ class CodeView(SourceView):
         body.configure(state="normal")
         body.delete("1.0", "end")
         body.insert("1.0", text)
+        self.segment_text(text)
         body.mark_set("insert", "1.0")
         body.edit_reset()
         body.edit_modified(False)
@@ -228,26 +235,70 @@ class CodeView(SourceView):
             # 普通输入已在按下时清理旧请求，保留即将为本次编辑启动的计时器。
             if not self.input_job:
                 self.dismiss()
-            self.describe()
-            if self.highlight_job:
-                self.after_cancel(self.highlight_job)
-            self.highlight_job = self.after(85, self.syntax)
+            # 贴入超长行时要赶在第一次重绘前分段。
+            if int(self.body.index("insert lineend").split(".")[1]) > self.segment_limit:
+                self.segment_text(self.body.get("1.0", "end-1c"))
+            self.clear_jobs()
+            self.index_job = self.after(100, self.index_text)
+            self.highlight_job = self.after(45, self.syntax)
+
+    def clear_jobs(self):
+        for job in (self.index_job, self.highlight_job):
+            if job:
+                self.after_cancel(job)
+        self.index_job = self.highlight_job = self.viewport = None
+
+    def segment_text(self, text):
+        # Win32 Tk 测量超长连续字形可能阻塞重绘。用无可见变化的标签切分绘制，
+        # 保留原始文本、横向滚动、撤销记录和 LuaLS 的行列坐标。
+        if self.segmented:
+            self.body.tag_remove("segment", "1.0", "end")
+        self.segmented = False
+        self.segment_limit = LONG_LINE
+        if len(text) <= LONG_LINE:
+            return
+        for n, line in enumerate(text.split("\n"), 1):
+            if len(line) <= LONG_LINE:
+                continue
+            spans = [f"{n}.{x}" for x in range(0, len(line), 1024)]
+            if len(spans) % 2:
+                spans.append(f"{n}.end")
+            self.body.tag_add("segment", *spans)
+            self.segmented = True
+            self.segment_limit = max(self.segment_limit, len(line) + 1024)
+
+    def index_text(self):
+        self.index_job = None
+        text = self.body.get("1.0", "end-1c")
+        self.segment_text(text)
+        if self.lua:
+            self.words = document_words(text)
+        self.describe(text != self.baseline)
+
+    def scrolled(self, first, last):
+        super().scrolled(first, last)
+        if self.lua and not self.highlight_job:
+            self.highlight_job = self.after_idle(self.syntax)
 
     def syntax(self):
         self.highlight_job = None
+        if not self.lua:
+            return
         body = self.body
+        start = max(1, int(body.index("@0,0").split(".")[0]) - 10)
+        stop = int(body.index(f"@0,{body.winfo_height()}").split(".")[0]) + 11
+        if self.viewport == (start, stop):
+            return
+        self.viewport = start, stop
+        first, last = f"{start}.0", f"{stop}.0"
         for tag in self.tokens.groupindex:
-            body.tag_remove(tag, "1.0", "end")
-        if self.lua:
-            ranges = {}
-            source = body.get("1.0", "1.0 + 65536 chars")
-            self.words = document_words(source)
-            for n, line in enumerate(source.split("\n"), 1):
-                for match in self.tokens.finditer(line):
-                    ranges.setdefault(match.lastgroup, []).extend((f"{n}.{match.start()}", f"{n}.{match.end()}"))
-            for key, spans in ranges.items():
-                body.tag_add(key, *spans)
-        self.draw_numbers()
+            body.tag_remove(tag, first, last)
+        ranges = {}
+        for n, line in enumerate(body.get(first, last).split("\n"), start):
+            for match in self.tokens.finditer(line):
+                ranges.setdefault(match.lastgroup, []).extend((f"{n}.{match.start()}", f"{n}.{match.end()}"))
+        for key, spans in ranges.items():
+            body.tag_add(key, *spans)
 
     def dismiss(self):
         self.version += 1
@@ -299,7 +350,7 @@ class CodeView(SourceView):
         if not self.lua:
             return
         body = self.body
-        before = body.get("insert linestart", "insert")
+        before = body.get("insert linestart" if self.client else "insert -512 chars", "insert").split("\n")[-1]
         # 限定光标前的表达式长度，避免在很长的行上反复回溯。
         expr = re.search(r"[a-zA-Z_]\w*(?:[.:]\w*)*$", before[-512:])
         token = expr[0] if expr else ""
