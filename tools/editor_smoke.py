@@ -405,9 +405,9 @@ def observe(carts, examples, base, project):
         settle()
         assert view.project == project
         assert "M" in view.tree.item("main.lua", "values")[0]
-        content = view.source_view.body.get("1.0", "end")
+        content = view.code_view.body.get("1.0", "end")
         assert "function init()" in content and "uncommitted" in content, view.status.get()
-        assert view.source_view.body.tag_ranges("key")
+        assert view.code_view.body.tag_ranges("key")
         assert not view.right.winfo_ismapped()
         view.source.set("Git 已提交")
         view.expand()

@@ -11,7 +11,8 @@ import winsound
 
 from PIL import ImageTk, Image
 
-from editor_ui import PANEL, DIM, MINT, UI
+from editor_colors import colors as palette
+from editor_ui import UI
 from editor_watch import load_image
 
 
@@ -83,7 +84,7 @@ class Media(ttk.Frame):
         self.play_button.pack(side="left")
         ttk.Button(self.controls, text="停止", command=self.stop).pack(side="left", padx=8)
         ttk.Label(self.controls, textvariable=self.position).pack(side="right")
-        self.canvas = tk.Canvas(self, bg=PANEL, highlightthickness=0, width=1, height=1)
+        self.canvas = tk.Canvas(self, bg=palette.PANEL, highlightthickness=0, width=1, height=1)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda e: self.draw())
         self.bind("<Unmap>", lambda e: self.stop())
@@ -179,7 +180,7 @@ class Media(ttk.Frame):
             for i, peak in enumerate(self.bars):
                 x = 18 + i * (w - 36) / len(self.bars)
                 a = max(1, (h * 0.34) * peak)
-                col = MINT if i / len(self.bars) < self.elapsed / self.duration else "#587791"
+                col = palette.MINT if i / len(self.bars) < self.elapsed / self.duration else "#587791"
                 c.create_rectangle(
                     x,
                     h / 2 - a,
@@ -225,6 +226,6 @@ class Media(ttk.Frame):
                 h / 2,
                 text="精灵帧动画    /    音频预览",
                 font=(UI, -16),
-                fill=DIM,
+                fill=palette.DIM,
             )
         return False

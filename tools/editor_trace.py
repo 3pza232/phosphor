@@ -6,11 +6,11 @@ from tkinter import ttk
 
 from PIL import Image, ImageTk
 
-from editor_ui import BG, DEEP, DIM, INK, MINT, MONO, PANEL, UI, label
+from editor_colors import colors as palette
+from editor_ui import MONO, UI, label
 from editor_watch import load_image, shared_read
 from project_scenario import checks_for
 
-FAIL = "#ff9789"
 
 
 def read_local(path):
@@ -64,9 +64,9 @@ class TraceView(ttk.Frame):
 
         self.back = ttk.Button(top, text="←  开发记录", command=back)
         self.back.pack(side="left")
-        self.summary = label(top, size=14, bold=True, bg=BG)
+        self.summary = label(top, size=14, bold=True, bg=palette.BG)
         self.summary.pack(side="left", padx=16)
-        self.meta = label(top, bg=BG, fg=DIM)
+        self.meta = label(top, bg=palette.BG, fg=palette.DIM)
         self.meta.pack(side="right")
         left = ttk.Frame(self)
         left.pack(side="left", fill="y", padx=(0, 14))
@@ -76,7 +76,7 @@ class TraceView(ttk.Frame):
         for key, text, width in (("frame", "帧", 62), ("keys", "持续按键", 144), ("result", "断言", 94)):
             self.rows.column(key, width=width, anchor="center")
             self.rows.heading(key, text=text)
-        self.rows.tag_configure("fail", foreground=FAIL)
+        self.rows.tag_configure("fail", foreground=palette.FAIL)
         scroll = ttk.Scrollbar(left, command=self.rows.yview)
         scroll.pack(side="right", fill="y")
         self.rows.configure(yscrollcommand=scroll.set)
@@ -86,14 +86,14 @@ class TraceView(ttk.Frame):
         self.rows.bind("<KeyPress>", self.stop_replay)
         bar = ttk.Frame(self)
         bar.pack(fill="x", pady=(0, 8))
-        self.caption = label(bar, bg=BG, fg=INK, bold=True)
+        self.caption = label(bar, bg=palette.BG, fg=palette.INK, bold=True)
         self.caption.pack(side="left")
         self.layer = ttk.Combobox(
             bar, values=("实际画面", "参考画面", "差异高亮"), width=10, state="readonly"
         )
         self.layer.bind("<<ComboboxSelected>>", self.select)
         self.layer.bind("<ButtonPress>", self.stop_replay)
-        self.canvas = tk.Canvas(self, bg=DEEP, width=1, height=1, highlightthickness=0)
+        self.canvas = tk.Canvas(self, bg=palette.DEEP, width=1, height=1, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda _: self.draw())
         bottom = ttk.Frame(self)
@@ -102,8 +102,8 @@ class TraceView(ttk.Frame):
             bottom,
             height=5,
             width=1,
-            bg=PANEL,
-            fg=INK,
+            bg=palette.PANEL,
+            fg=palette.INK,
             font=(MONO, -13),
             padx=12,
             pady=8,
@@ -116,9 +116,9 @@ class TraceView(ttk.Frame):
         bar.pack(side="right", fill="y")
         self.text.configure(yscrollcommand=bar.set)
         self.text.pack(fill="x", expand=True)
-        self.text.tag_configure("fail", foreground=FAIL)
-        self.text.tag_configure("pass", foreground=MINT)
-        self.text.tag_configure("debug", foreground=DIM)
+        self.text.tag_configure("fail", foreground=palette.FAIL)
+        self.text.tag_configure("pass", foreground=palette.MINT)
+        self.text.tag_configure("debug", foreground=palette.DIM)
 
     def close(self):
         self.stop_replay()
@@ -152,7 +152,7 @@ class TraceView(ttk.Frame):
             )
         self.summary.configure(
             text=f"验收回看    {checks - failures} / {checks} 通过" if checks else "输入回看",
-            fg=FAIL if failures else MINT,
+            fg=palette.FAIL if failures else palette.MINT,
         )
         self.meta.configure(
             text=f"{stamp}    ·    种子 {data['seed']}    ·    {self.steps[-1]['frame']} 帧"
@@ -248,7 +248,7 @@ class TraceView(ttk.Frame):
             return
         w, h = c.winfo_width(), c.winfo_height()
         if self.image is None:
-            c.create_text(w / 2, h / 2, text=getattr(self, "message", ""), fill=DIM, font=(UI, -14))
+            c.create_text(w / 2, h / 2, text=getattr(self, "message", ""), fill=palette.DIM, font=(UI, -14))
             return
         scale = min(w / self.image.width, h / self.image.height)
         size = tuple(max(1, round(n * scale)) for n in self.image.size)

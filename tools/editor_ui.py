@@ -4,58 +4,63 @@ import re
 import tkinter as tk
 from tkinter import font, ttk
 
-from editor_art import LED, SIGNAL, VOID, box, pixel_icon, rounded
+from editor_art import box, pixel_icon, rounded
+from editor_colors import colors as palette
 
-BG, PANEL, SURFACE = "#10131c", "#191e2a", "#262e40"
-INK, DIM, MINT = "#f0f4ff", "#a1acc3", LED
-EDGE, SOFT, DEEP = "#2b3345", "#d0d9ec", VOID
 UI, MONO = "Microsoft YaHei UI", "Cascadia Mono"
 
 
 def theme(root):
-    root.configure(bg=BG)
-    root.option_add("*TCombobox*Listbox.background", SURFACE)
-    root.option_add("*TCombobox*Listbox.foreground", INK)
+    root.configure(bg=palette.BG)
+    root.option_add("*TCombobox*Listbox.background", palette.SURFACE)
+    root.option_add("*TCombobox*Listbox.foreground", palette.INK)
+    for option, value in (("selectBackground", palette.SELECT), ("selectForeground", palette.INK),
+                          ("inactiveSelectBackground", palette.ACTIVE), ("insertBackground", palette.MINT)):
+        root.option_add("*" + option, value)
     style = ttk.Style(root)
-    style.theme_use("clam")
+    if style.theme_use() != 'clam':
+        style.theme_use('clam')
     style.configure(
         ".",
-        background=BG,
-        foreground=INK,
-        fieldbackground=SURFACE,
+        background=palette.BG,
+        foreground=palette.INK,
+        fieldbackground=palette.SURFACE,
         borderwidth=0,
         font=(UI, -14),
-        bordercolor=EDGE,
-        lightcolor=EDGE,
-        darkcolor=EDGE,
+        bordercolor=palette.EDGE,
+        lightcolor=palette.EDGE,
+        darkcolor=palette.EDGE,
     )
     style.configure("Title.TLabel", font=(UI, -22, "bold"))
-    style.configure("Logo.TLabel", foreground=MINT, font=("Segoe UI", -19, "bold"))
-    style.configure("Dim.TLabel", foreground=DIM, font=(UI, -13))
+    style.configure("Logo.TLabel", foreground=palette.MINT, font=("Segoe UI", -19, "bold"))
+    style.configure("Dim.TLabel", foreground=palette.DIM, font=(UI, -13))
     style.configure(
-        "TButton", background=SURFACE, padding=(13, 9), relief="flat", focuscolor=SURFACE, anchor="center"
+        "TButton", background=palette.SURFACE, padding=(13, 9), relief="flat", focuscolor=palette.SURFACE, anchor="center"
     )
-    style.map("TButton", background=[("pressed", "#1e3439"), ("active", "#32394c")])
+    style.map("TButton", background=[("pressed", palette.SELECT), ("active", palette.HOVER)])
     style.configure(
-        "Go.TButton", background=SIGNAL, foreground=DEEP, focuscolor=SIGNAL, font=(UI, -14, "bold")
+        "Go.TButton", background=palette.SIGNAL, foreground=palette.PRIMARY, focuscolor=palette.SIGNAL, font=(UI, -14, "bold")
     )
-    style.map("Go.TButton", background=[("pressed", "#54af9c"), ("active", "#a2ead4")])
+    style.map("Go.TButton", background=[("pressed", palette.HOT), ("active", palette.HOT)])
     style.layout("TNotebook", [("Notebook.client", {"sticky": "nswe"})])
-    style.configure("TNotebook", borderwidth=0, background=BG, lightcolor=BG, darkcolor=BG)
+    style.configure("TNotebook", borderwidth=0, background=palette.BG, lightcolor=palette.BG, darkcolor=palette.BG)
     style.layout("TNotebook.Tab", [])
     style.configure(
         "TEntry",
         padding=9,
-        insertcolor=INK,
-        bordercolor=SURFACE,
-        lightcolor=SURFACE,
-        darkcolor=SURFACE,
-        foreground=INK,
-        selectbackground="#285456",
+        insertcolor=palette.INK,
+        bordercolor=palette.SURFACE,
+        lightcolor=palette.SURFACE,
+        darkcolor=palette.SURFACE,
+        foreground=palette.INK,
+        selectbackground=palette.SELECT,
     )
-    style.map("TEntry", bordercolor=[("focus", MINT)])
-    style.configure("TCombobox", padding=7, arrowcolor=INK, background=SURFACE)
-    style.map("TCombobox", fieldbackground=[("readonly", SURFACE)])
+    style.map("TEntry", bordercolor=[("focus", palette.MINT)])
+    style.configure("TCombobox", padding=7, arrowcolor=palette.INK, background=palette.SURFACE)
+    style.map("TCombobox", fieldbackground=[("readonly", palette.SURFACE)], foreground=[("readonly", palette.INK)],
+              selectbackground=[("readonly", palette.SELECT)], selectforeground=[("readonly", palette.INK)])
+    style.configure("TSpinbox", padding=7, arrowcolor=palette.INK)
+    style.configure("TEntry", selectforeground=palette.INK)
     for axis in ("Vertical", "Horizontal"):
         style.layout(
             axis + ".TScrollbar",
@@ -73,44 +78,44 @@ def theme(root):
             axis + ".TScrollbar",
             gripcount=0,
             arrowsize=7,
-            background="#394256",
-            troughcolor=PANEL,
-            bordercolor=PANEL,
-            lightcolor=PANEL,
-            darkcolor=PANEL,
+            background=palette.SCROLL,
+            troughcolor=palette.PANEL,
+            bordercolor=palette.PANEL,
+            lightcolor=palette.PANEL,
+            darkcolor=palette.PANEL,
         )
-        style.map(axis + ".TScrollbar", background=[("active", DIM)])
-    style.map("TCheckbutton", background=[("active", BG)], indicatorbackground=[("selected", MINT)])
+        style.map(axis + ".TScrollbar", background=[("active", palette.DIM)])
+    style.map("TCheckbutton", background=[("active", palette.BG)], indicatorbackground=[("selected", palette.MINT)])
     style.configure(
         "Treeview",
-        background=PANEL,
-        fieldbackground=PANEL,
-        foreground=SOFT,
+        background=palette.PANEL,
+        fieldbackground=palette.PANEL,
+        foreground=palette.SOFT,
         rowheight=34,
         borderwidth=0,
         font=(UI, -13),
     )
     style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
-    style.map("Treeview", background=[("selected", "#1c3c40")], foreground=[("selected", MINT)])
+    style.map("Treeview", background=[("selected", palette.SELECT)], foreground=[("selected", palette.MINT)])
     style.configure(
         "Treeview.Heading",
-        background="#212838",
-        foreground=DIM,
+        background=palette.ALT,
+        foreground=palette.DIM,
         padding=(2, 9),
         borderwidth=0,
         font=(UI, -12, "bold"),
     )
-    style.map("Treeview.Heading", background=[("active", SURFACE)])
+    style.map("Treeview.Heading", background=[("active", palette.SURFACE)])
     style.configure("Projects.Treeview", rowheight=48, font=(UI, -14))
     style.configure("Projects.Treeview.Heading", anchor="w", padding=(9, 11))
 
 
-def label(parent, text="", *, size=13, fg=SOFT, bg=PANEL, bold=False, face=UI, **options):
+def label(parent, text="", *, size=13, fg=None, bg=None, bold=False, face=UI, **options):
     return tk.Label(
         parent,
         text=text,
-        bg=bg,
-        fg=fg,
+        bg=bg or palette.PANEL,
+        fg=fg or palette.SOFT,
         font=(face, -size, "bold" if bold else "normal"),
         bd=0,
         padx=0,
@@ -153,14 +158,14 @@ def project_title(parent, name, *, bold=True, **options):
 
 
 class Action(tk.Canvas):
-    def __init__(self, parent, title, command, width, symbol="", primary=False, bg=BG, height=38):
+    def __init__(self, parent, title, command, width, symbol="", primary=False, bg=None, height=38):
         super().__init__(
             parent,
             width=width,
             height=height,
             highlightthickness=0,
             bd=0,
-            bg=bg,
+            bg=bg or palette.BG,
             cursor="hand2",
             takefocus=1,
         )
@@ -193,12 +198,12 @@ class Action(tk.Canvas):
         self.delete("all")
         w, h = int(self["width"]), int(self["height"])
         fill = (
-            ("#9de5d1" if self.hover else SIGNAL)
+            (palette.HOT if self.hover else palette.SIGNAL)
             if self.primary
-            else ("#333e54" if self.hover else SURFACE)
+            else (palette.HOVER if self.hover else palette.SURFACE)
         )
-        fg = VOID if self.primary else INK
-        edge = INK if self.focus_get() == self else fill if self.primary else "#374156"
+        fg = palette.PRIMARY if self.primary else palette.INK
+        edge = palette.INK if self.focus_get() == self else fill if self.primary else palette.BORDER
         if (fill, edge) not in self.skins:
             self.skins[fill, edge] = rounded(self, w, h, fill, edge)
         self.create_image(0, 0, anchor="nw", image=self.skins[fill, edge])
@@ -214,7 +219,7 @@ class ScrollRows(tk.Canvas):
 
     def __init__(self, parent, callback):
         super().__init__(
-            parent, width=1, height=1, highlightthickness=0, bd=0, bg=PANEL, cursor="hand2", takefocus=1
+            parent, width=1, height=1, highlightthickness=0, bd=0, bg=palette.PANEL, cursor="hand2", takefocus=1
         )
         self.callback = callback
         self.rows, self.selected, self.hover = [], -1, -1
@@ -287,37 +292,37 @@ class Rows(ScrollRows):
             return
         if not self.rows:
             y = max(36, h // 3)
-            self.create_text(w / 2, y, text="\ue81c", fill="#657599", font=("Segoe MDL2 Assets", -32))
-            self.create_text(w / 2, y + 41, text="暂无文件变更", fill=SOFT, font=(UI, -14, "bold"))
-            self.create_text(w / 2, y + 68, text="保存文件后，变更会显示在这里", fill=DIM, font=(UI, -12))
+            self.create_text(w / 2, y, text="\ue81c", fill=palette.DIM, font=("Segoe MDL2 Assets", -32))
+            self.create_text(w / 2, y + 41, text="暂无文件变更", fill=palette.SOFT, font=(UI, -14, "bold"))
+            self.create_text(w / 2, y + 68, text="保存文件后，变更会显示在这里", fill=palette.DIM, font=(UI, -12))
             return
         for idx in range(self.top, min(len(self.rows), self.top + self.count)):
             y = (idx - self.top) * self.pitch
             active = idx == self.selected
             if active or idx == self.hover:
-                box(self, 7, y + 1, w - 14, self.pitch - 3, "#1c3c40" if active else SURFACE)
+                box(self, 7, y + 1, w - 14, self.pitch - 3, palette.SELECT if active else palette.SURFACE)
             stamp, event = self.rows[idx]
             kind = event.action
-            color = {"新增": MINT, "修改": "#83bcff", "删除": "#ff8a95"}.get(kind, DIM)
+            color = {"新增": palette.MINT, "修改": palette.INFO, "删除": palette.FAIL}.get(kind, palette.DIM)
             suffix = event.name.suffix.lower()
             tag, ink = {
-                ".lua": ("λ", "#a59aff"),
-                ".png": ("▧", "#62d4d8"),
-                ".map": ("▦", "#ffc57e"),
-                ".wav": ("♪", "#ef94b1"),
-            }.get(suffix, ("≡", SOFT))
+                ".lua": ("λ", palette.KEY),
+                ".png": ("▧", palette.MINT),
+                ".map": ("▦", palette.WARN),
+                ".wav": ("♪", palette.FAIL),
+            }.get(suffix, ("≡", palette.SOFT))
             self.create_text(32, y + 31, text=tag, font=("Segoe UI", -18, "bold"), fill=ink)
             title = fit_tail(self.title_face, event.name.name, w - 114, middle=True)
             project = fit_tail(self.subtitle_face, event.project.name, w - 140, middle=True)
-            self.create_text(55, y + 21, anchor="w", text=title, fill=INK, font=self.title_face)
+            self.create_text(55, y + 21, anchor="w", text=title, fill=palette.INK, font=self.title_face)
             self.create_text(w - 18, y + 21, anchor="e", text=kind, fill=color, font=(UI, -12))
-            self.create_text(55, y + 43, anchor="w", text=project, fill=DIM, font=self.subtitle_face)
-            self.create_text(w - 18, y + 43, anchor="e", text=stamp, fill=DIM, font=("Consolas", -12))
-            self.create_line(59, y + 64, w - 18, y + 64, fill=EDGE)
+            self.create_text(55, y + 43, anchor="w", text=project, fill=palette.DIM, font=self.subtitle_face)
+            self.create_text(w - 18, y + 43, anchor="e", text=stamp, fill=palette.DIM, font=("Consolas", -12))
+            self.create_line(59, y + 64, w - 18, y + 64, fill=palette.EDGE)
         if len(self.rows) > self.count:
             size = h * self.count / len(self.rows)
             pos = h * self.top / len(self.rows)
-            self.create_rectangle(w - 4, pos, w - 1, pos + size, fill="#42495e", width=0)
+            self.create_rectangle(w - 4, pos, w - 1, pos + size, fill=palette.SCROLL, width=0)
 
 
 class ProjectTree(ttk.Treeview):
@@ -327,7 +332,7 @@ class ProjectTree(ttk.Treeview):
         super().__init__(parent, show="tree", columns=("git",), selectmode="browse")
         self.column("#0", width=191, minwidth=80)
         self.column("git", width=36, anchor="center", stretch=False)
-        for key, color in (("new", MINT), ("change", "#f0bc7a"), ("deleted", "#fa888f")):
+        for key, color in (("new", palette.MINT), ("change", palette.WARN), ("deleted", palette.FAIL)):
             self.tag_configure(key, foreground=color)
         self.icons = {kind: pixel_icon(self, kind) for kind in ("folder", ".lua", ".map", "file")}
         self.visible = {}
@@ -389,29 +394,21 @@ class SourceView(tk.Frame):
         r"(?P<api>\bphos(?:\.\w+)*)"
     )
 
-    def __init__(self, parent, pin):
-        super().__init__(parent, bg=PANEL)
+    def __init__(self, parent, pin, *, editable=False):
+        super().__init__(parent, bg=palette.PANEL)
         self.pin = pin
         self.hunks = []
         self.index = 0
-        bar = self.bar = tk.Frame(self, bg=BG)
-        self.count = label(bar, bg=BG, fg=INK, bold=True)
-        self.count.pack(side="left", padx=(15, 14))
-        self.added = label(bar, bg=BG, fg=MINT, face=MONO)
-        self.removed = label(bar, bg=BG, fg="#ffaca9", face=MONO)
-        self.added.pack(side="left")
-        self.removed.pack(side="left", padx=12)
-        self.next_btn = Action(bar, "下一处", lambda: self.jump(1), 96, "\ue70d", height=30)
-        self.prev_btn = Action(bar, "上一处", lambda: self.jump(-1), 96, "\ue70e", height=30)
-        self.next_btn.pack(side="right", padx=(0, 10), pady=6)
-        self.prev_btn.pack(side="right", padx=6)
+        self.editable = editable
+        if not editable:
+            self.make_diff_bar()
 
-        self.content = tk.Frame(self, bg=PANEL)
+        self.content = tk.Frame(self, bg=palette.PANEL)
         self.content.pack(fill="both", expand=True)
         self.numbers = {}
-        self.gutter = tk.Canvas(self.content, bg=DEEP, bd=0, highlightthickness=0)
+        self.gutter = tk.Canvas(self.content, bg=palette.DEEP, bd=0, highlightthickness=0)
         self.body = body = tk.Text(
-            self.content, bg=PANEL, fg=INK, font=("Consolas", -15), relief="flat", padx=15, pady=12,
+            self.content, bg=palette.PANEL, fg=palette.INK, font=("Consolas", -15), relief="flat", padx=15, pady=12,
             height=6, width=30, state="disabled", wrap="none", spacing1=3,
         )
         horizontal = ttk.Scrollbar(self.content, orient="horizontal", command=body.xview)
@@ -426,16 +423,30 @@ class SourceView(tk.Frame):
         body.pack(fill="both", expand=True)
         for gesture in ("<ButtonPress-1>", "<KeyPress>", "<MouseWheel>"):
             body.bind(gesture, pin, add="+")
-        body.bind("<F7>", lambda _: self.jump(1))
-        body.bind("<Shift-F7>", lambda _: self.jump(-1))
-        for tag, color in (("comment", "#8095ab"), ("literal", "#f8c788"), ("key", "#b098f6"), ("api", MINT)):
+        if not editable:
+            body.bind("<F7>", lambda _: self.jump(1))
+            body.bind("<Shift-F7>", lambda _: self.jump(-1))
+        for tag, color in (("comment", palette.COMMENT), ("literal", palette.LITERAL), ("key", palette.KEY), ("api", palette.MINT)):
             body.tag_configure(tag, foreground=color)
-        for tag, fg, bg in (("+", "#99e5c3", "#183732"), ("-", "#ffaca9", "#40272f"),
-                            ("@", "#98c9ff", "#213347")):
+        for tag, fg, bg in (("+", palette.MINT, palette.PLUS), ("-", palette.FAIL, palette.MINUS),
+                            ("@", palette.INFO, palette.HUNK)):
             body.tag_configure(tag, foreground=fg, background=bg)
-        body.tag_configure("current", foreground="#e1efff", background="#30537a")
-        body.tag_configure("file", foreground=SOFT, font=(UI, -13, "bold"))
+        body.tag_configure("current", foreground=palette.INK, background=palette.SELECT)
+        body.tag_configure("file", foreground=palette.SOFT, font=(UI, -13, "bold"))
         body.tag_raise("sel")
+
+    def make_diff_bar(self):
+        bar = self.bar = tk.Frame(self, bg=palette.BG)
+        self.count = label(bar, bg=palette.BG, fg=palette.INK, bold=True)
+        self.count.pack(side="left", padx=(15, 14))
+        self.added = label(bar, bg=palette.BG, fg=palette.MINT, face=MONO)
+        self.removed = label(bar, bg=palette.BG, fg=palette.FAIL, face=MONO)
+        self.added.pack(side="left")
+        self.removed.pack(side="left", padx=12)
+        self.next_btn = Action(bar, "下一处", lambda: self.jump(1), 96, "\ue70d", height=30)
+        self.prev_btn = Action(bar, "上一处", lambda: self.jump(-1), 96, "\ue70e", height=30)
+        self.next_btn.pack(side="right", padx=(0, 10), pady=6)
+        self.prev_btn.pack(side="right", padx=6)
 
     def scrolled(self, first, last):
         self.vertical.set(first, last)
@@ -451,16 +462,16 @@ class SourceView(tk.Frame):
             if self.hunks and n == 1:
                 for x, caption in ((43, "原版"), (94, "新版")):
                     self.gutter.create_text(x, info[1] + info[3] // 2 + 1, text=caption,
-                                            anchor="e", font=(UI, -12), fill=DIM)
+                                            anchor="e", font=(UI, -12), fill=palette.DIM)
                 n += 1
                 continue
             if self.hunks:
                 value = self.numbers.get(n)
             else:
-                value = str(n - 2) if n > 2 else ""
+                value = str(n) if self.editable else str(n - 2) if n > 2 else ""
             if value:
                 self.gutter.create_text(self.gutter.winfo_width() - 10, info[1] + info[3] // 2 + 1,
-                                        text=value, anchor="e", font=("Consolas", -13), fill=DIM)
+                                        text=value, anchor="e", font=("Consolas", -13), fill=palette.DIM)
             n += 1
 
     def jump(self, offset):
@@ -544,11 +555,11 @@ class Tabs(ttk.Notebook):
     """自绘导航与原生页面共用选择状态。"""
 
     def __init__(self, parent, symbols, on_browse):
-        self.nav = tk.Frame(parent, bg=BG)
+        self.nav = tk.Frame(parent, bg=palette.BG)
         self.nav.pack(fill="x", pady=(0, 12))
-        self.observation = tk.Frame(self.nav, bg=BG)
+        self.observation = tk.Frame(self.nav, bg=palette.BG)
         self.observation.pack(side="left")
-        self.tools = tk.Frame(self.nav, bg=BG)
+        self.tools = tk.Frame(self.nav, bg=palette.BG)
         self.tools.pack(side="right")
         self.symbols = symbols
         self.buttons = []
@@ -561,14 +572,14 @@ class Tabs(ttk.Notebook):
     def add(self, child, text, *, tool=False):
         idx = len(self.buttons)
         super().add(child, text=text)
-        tab = tk.Frame(self.tools if tool else self.observation, bg=BG, cursor="hand2", takefocus=1)
+        tab = tk.Frame(self.tools if tool else self.observation, bg=palette.BG, cursor="hand2", takefocus=1)
         tab.pack(side="left", padx=(3, 0) if tool else (0, 5))
-        marker = tk.Frame(tab, bg=BG, height=2)
+        marker = tk.Frame(tab, bg=palette.BG, height=2)
         marker.pack(side="bottom", fill="x")
-        icon = label(tab, self.symbols[idx], fg=DIM, bg=BG, size=15, face="Segoe MDL2 Assets")
+        icon = label(tab, self.symbols[idx], fg=palette.DIM, bg=palette.BG, size=15, face="Segoe MDL2 Assets")
         if not tool:
             icon.pack(side="left", padx=(11, 7))
-        caption = label(tab, text, fg=DIM, bg=BG, size=13 if tool else 14, bold=not tool)
+        caption = label(tab, text, fg=palette.DIM, bg=palette.BG, size=13 if tool else 14, bold=not tool)
         caption.pack(side="left", padx=(8, 8) if tool else (0, 11), pady=8)
         self.buttons.append((icon, caption, marker))
 
@@ -588,12 +599,12 @@ class Tabs(ttk.Notebook):
     def update_nav(self, hover=None):
         current = self.index("current")
         for idx, (icon, caption, marker) in enumerate(self.buttons):
-            color = MINT if idx == current else INK if idx == hover else DIM
-            bg = "#1c343c" if idx == current else PANEL if idx == hover else BG
+            color = palette.MINT if idx == current else palette.INK if idx == hover else palette.DIM
+            bg = palette.ACTIVE if idx == current else palette.PANEL if idx == hover else palette.BG
             caption.master.configure(bg=bg)
             icon.configure(fg=color, bg=bg)
             caption.configure(fg=color, bg=bg)
-            marker.configure(bg=MINT if idx == current else bg)
+            marker.configure(bg=palette.MINT if idx == current else bg)
 
 
 def plot_timings(c, rows):
@@ -603,17 +614,17 @@ def plot_timings(c, rows):
         return
     items = sorted(rows, key=lambda row: row[1], reverse=True)[:4]
     limit = max(1, items[0][1])
-    c.create_text(16, 18, text="P95 耗时排名", anchor="w", font=(UI, -13, "bold"), fill=INK)
-    c.create_text(w - 16, 18, text="毫秒", anchor="e", font=(UI, -12), fill=DIM)
+    c.create_text(16, 18, text="P95 耗时排名", anchor="w", font=(UI, -13, "bold"), fill=palette.INK)
+    c.create_text(w - 16, 18, text="毫秒", anchor="e", font=(UI, -12), fill=palette.DIM)
     for i, (name, value, *_) in enumerate(items):
         y = 45 + i * 22
-        c.create_text(16, y, text=name[:17], anchor="w", font=("Segoe UI", -13), fill=SOFT)
+        c.create_text(16, y, text=name[:17], anchor="w", font=("Segoe UI", -13), fill=palette.SOFT)
         span = w - 225
-        box(c, 151, y - 4, span, 8, SURFACE)
-        box(c, 151, y - 4, max(7, span * value / limit), 8, (SIGNAL, MINT, "#6cbadd", "#9499e4")[i])
+        box(c, 151, y - 4, span, 8, palette.SURFACE)
+        box(c, 151, y - 4, max(7, span * value / limit), 8, (palette.SIGNAL, palette.MINT, "#6cbadd", "#9499e4")[i])
         for x in range(161, 151 + span, 12):
-            box(c, x, y - 4, 2, 8, PANEL)
-        c.create_text(w - 16, y, text=f"{value:.2f}", anchor="e", font=("Consolas", -13), fill=INK)
+            box(c, x, y - 4, 2, 8, palette.PANEL)
+        c.create_text(w - 16, y, text=f"{value:.2f}", anchor="e", font=("Consolas", -13), fill=palette.INK)
 
 
 def file_size(n):
@@ -627,16 +638,18 @@ def file_size(n):
 class AssetView(ttk.Frame):
     """按观察器已有的文件元数据统计体积，不在界面线程打开文件。"""
 
-    groups = (
-        ("脚本", (".lua",), LED),
-        ("图片", (".png", ".jpg", ".jpeg"), SIGNAL),
-        ("音频", (".wav", ".ogg"), "#9db1fa"),
-        ("数据", (), "#dabae7"),
-    )
+    @property
+    def groups(self):
+        return (
+            ("脚本", (".lua",), palette.MINT),
+            ("图片", (".png", ".jpg", ".jpeg"), palette.WARN),
+            ("音频", (".wav", ".ogg"), palette.INFO),
+            ("数据", (), palette.KEY),
+        )
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.graph = tk.Canvas(self, width=1, height=105, bg=PANEL, highlightthickness=0)
+        self.graph = tk.Canvas(self, width=1, height=105, bg=palette.PANEL, highlightthickness=0)
         self.graph.pack(fill="x", pady=(0, 10))
         self.graph.bind("<Configure>", lambda _: self.draw())
         self.rows = ttk.Treeview(self, columns=("path", "type", "size", "share"), show="headings")
@@ -701,11 +714,11 @@ class AssetView(ttk.Frame):
             21,
             text=f"{file_size(self.total)}    /    {self.count} 个文件",
             anchor="w",
-            fill=INK,
+            fill=palette.INK,
             font=(UI, -15, "bold"),
         )
-        c.create_text(w + 16, 21, text="监测范围内的原始文件", anchor="e", fill=DIM, font=(UI, -12))
-        box(c, 16, 42, w, 14, DEEP)
+        c.create_text(w + 16, 21, text="监测范围内的原始文件", anchor="e", fill=palette.DIM, font=(UI, -12))
+        box(c, 16, 42, w, 14, palette.DEEP)
         pos = 0
         for i, ((name, _, ink), n) in enumerate(zip(self.groups, self.sizes)):
             x = 16 + i * w // 4
@@ -714,5 +727,5 @@ class AssetView(ttk.Frame):
                 box(c, 16 + round(pos), 42, round(pos + span) - round(pos), 14, ink)
             pos += span
             box(c, x, 69, 7, 7, ink)
-            c.create_text(x + 12, 72, text=name, anchor="w", fill=SOFT, font=(UI, -12))
+            c.create_text(x + 12, 72, text=name, anchor="w", fill=palette.SOFT, font=(UI, -12))
             c.create_text(x + 12, 89, text=file_size(n), anchor="w", fill=ink, font=("Consolas", -13))

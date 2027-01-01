@@ -5,7 +5,8 @@ import tkinter as tk
 from tkinter import font, ttk
 
 from editor_follow import ARTIFACT, HISTORY_LIMIT, TEXT_BUDGET, ScriptChange
-from editor_ui import Action, DIM, EDGE, INK, MINT, PANEL, SURFACE, UI, ScrollRows, fit_tail, label
+from editor_colors import colors as palette
+from editor_ui import Action, UI, ScrollRows, fit_tail, label
 
 
 class ActivityList(ttk.Treeview):
@@ -20,8 +21,8 @@ class ActivityList(ttk.Treeview):
         ):
             self.heading(key, text=name)
             self.column(key, width=width, anchor="w")
-        self.tag_configure("frame", foreground=MINT)
-        self.tag_configure("failed", foreground="#ff9789")
+        self.tag_configure("frame", foreground=palette.MINT)
+        self.tag_configure("failed", foreground=palette.FAIL)
         self.git_rows = {}
         self.log_rows = []
         self.artifacts = {}
@@ -77,18 +78,18 @@ class ActivityList(ttk.Treeview):
 
 class Timeline(ScrollRows):
     def __init__(self, parent, header, browse, toggle):
-        self.panel = tk.Frame(parent, bg=PANEL)
-        bar = tk.Frame(self.panel, bg=PANEL)
+        self.panel = tk.Frame(parent, bg=palette.PANEL)
+        bar = tk.Frame(self.panel, bg=palette.PANEL)
         bar.pack(fill="x", padx=15, pady=(15, 9))
-        label(bar, "本次跟随", size=15, bold=True, fg=INK).pack(side="left")
+        label(bar, "本次跟随", size=15, bold=True, fg=palette.INK).pack(side="left")
         self.indicator = label(bar, size=12)
         self.indicator.pack(side="right")
         super().__init__(self.panel, browse)
         self.pitch = 54
         self.configure(height=self.pitch)
         self.pack(fill="x")
-        tk.Frame(self.panel, bg=EDGE, height=1).pack(fill="x")
-        self.button = Action(header, "固定视图", toggle, 132, bg=PANEL, height=34)
+        tk.Frame(self.panel, bg=palette.EDGE, height=1).pack(fill="x")
+        self.button = Action(header, "固定视图", toggle, 132, bg=palette.PANEL, height=34)
         self.face = font.Font(self, family=UI, size=-13)
         self.pinned = False
         self.unread = 0
@@ -116,7 +117,7 @@ class Timeline(ScrollRows):
             self.unread = 0
             if self.rows:
                 self.selection_set(0)
-        self.indicator.configure(text="固定视图" if pinned else "自动切换", fg=DIM if pinned else MINT)
+        self.indicator.configure(text="固定视图" if pinned else "自动切换", fg=palette.DIM if pinned else palette.MINT)
         self.button.primary = pinned
         suffix = f"  +{self.unread}" if self.unread else ""
         self.button.rename("回到最新" + suffix if pinned else "固定视图", "")
@@ -151,28 +152,28 @@ class Timeline(ScrollRows):
         if w < 40:
             return
         if not self.rows:
-            self.create_text(16, 25, anchor="w", text="等待脚本变更或 SDK 活动", fill=DIM, font=self.face)
+            self.create_text(16, 25, anchor="w", text="等待脚本变更或 SDK 活动", fill=palette.DIM, font=self.face)
             return
         for i in range(self.top, min(len(self.rows), self.top + self.count)):
             stamp, event = self.rows[i]
             y = (i - self.top) * self.pitch
             if isinstance(event, ScriptChange):
-                name, title, color = "脚本变更", event.path.as_posix(), "#9bc3ff"
+                name, title, color = "脚本变更", event.path.as_posix(), palette.INFO
             else:
                 name = {"play": "SDK 试玩", "scenario": "验收回看", "preview": "预览截图"}[event.kind]
-                title, color = event.description, MINT
+                title, color = event.description, palette.MINT
             if i == self.selected or i == self.hover:
-                self.create_rectangle(0, y, w, y + self.pitch, fill="#233945" if i == self.selected else SURFACE, width=0)
+                self.create_rectangle(0, y, w, y + self.pitch, fill=palette.ACTIVE if i == self.selected else palette.SURFACE, width=0)
             if i:
-                self.create_line(19, y, 19, y + 12, fill="#435567")
+                self.create_line(19, y, 19, y + 12, fill=palette.BORDER)
             if i + 1 < len(self.rows):
-                self.create_line(19, y + 20, 19, y + self.pitch, fill="#435567")
+                self.create_line(19, y + 20, 19, y + self.pitch, fill=palette.BORDER)
             self.create_oval(16, y + 13, 22, y + 19, fill=color, width=0)
             self.create_text(34, y + 16, anchor="w", text=name, fill=color, font=(UI, -12))
-            self.create_text(w - 16, y + 16, anchor="e", text=stamp, fill=DIM, font=("Consolas", -12))
+            self.create_text(w - 16, y + 16, anchor="e", text=stamp, fill=palette.DIM, font=("Consolas", -12))
             title = fit_tail(self.face, " ".join(title.split()), w - 48)
-            self.create_text(34, y + 36, anchor="w", text=title, fill=INK, font=self.face)
+            self.create_text(34, y + 36, anchor="w", text=title, fill=palette.INK, font=self.face)
         if len(self.rows) > self.count:
             y = self.winfo_height() * self.top / len(self.rows)
             h = self.winfo_height() * self.count / len(self.rows)
-            self.create_rectangle(w - 4, y, w, y + h, fill="#485669", width=0)
+            self.create_rectangle(w - 4, y, w, y + h, fill=palette.BORDER, width=0)

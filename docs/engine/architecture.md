@@ -11,11 +11,11 @@
 | Shell · `phosphor-shell.exe` | 机壳、卡带架、输入设备、玩家存档、系统菜单和调试台 | 装配共享引擎模块，保留发行包的建卡、检查和打包命令。运行不依赖 Editor |
 | Engine · `phos::engine` | 卡带加载、Lua API、模拟、绘制和资源生命周期 | 由宿主注入服务。独立 Player、Web、Android 可直接使用 `Runtime`，无需链接 Shell |
 | 卡带 · 项目目录或 `.phos` | 清单、脚本、资源、规则和观察状态 | 以 `phos_api` 声明最低能力。只通过 Lua 接口使用宿主能力，游戏运行不依赖 Git、Python 或项目路径 |
-| Editor · `phosphor-editor.exe` | 项目库、只读跟随、文件树、媒体预览、地图编辑与导出 | 按需调用共享 CLI 和 Player。观察已运行的 Shell 只是可选功能，不参与游戏主循环 |
+| Editor · `phosphor-editor.exe` | 项目库、只读跟随、文件树、媒体预览、文本与地图编辑、导出 | 按需调用共享 CLI 和 Player。观察已运行的 Shell 只是可选功能，不参与游戏主循环 |
 
 `phos_commands` 承载 Shell 和 `phosphor-cli` 共用的卡带命令。`phosphor-sdk` 构建目标组合 CLI、Player 和内容同步，不依赖 Shell。Python SDK 与每项目一个的 stdio MCP 服务复用这些命令，见[项目说明](../devkit.md#独立项目与-mcp)。项目只跟踪轻量启动器，SDK 路径、运行结果和 Editor 项目列表均属于本机状态。
 
-自动观察只读。预览、试玩和导出固定工作区或提交的临时副本。地图编辑只在明确保存时写回并检查外部变化。开发脚本写入 `.phosphor/`，不得进入可分发的游戏。控制通道仍用于需要逐帧操控 Shell 的验收，与独立项目 MCP 分开。
+自动观察只读。预览、试玩和导出固定工作区或提交的临时副本。文本与地图编辑共用 `tools/editor_files.py`，只在明确保存时写回并核对原文件。LuaLS 在独立进程运行，`editor_lsp.py` 通过 stdio 收发补全请求，界面只接收当前版本的候选。跟随差异与工作区文本各自持有独立视图。开发脚本写入 `.phosphor/`，不得进入可分发的游戏。控制通道仍用于需要逐帧操控 Shell 的验收，与独立项目 MCP 分开。
 
 ## 一、分层与依赖铁律
 
@@ -215,12 +215,9 @@ Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 plat
 用；`ui/` 是它们之上的一层，控件自己用 `Surface` 写屏，不经过那些函数。`phos.ui` 的旧函数
 （`frame` / `menu` / …）仍是原语的薄绑定，新卡带用 `phos.ui.render`。
 
-**迁移状态**：外壳的**设置屏与错误屏**已完成迁移（`shell/settings_view.cpp` 只把数据填进
-`ui::Node`，不再写坐标；错误屏同理）；其余屏（暂停 / Mod / 磁带码 / 卡带架 / 开机自检）正陆续
-接到组件树，整合后由 `shell_golden.py` 重生成基线。卡带侧 `phos.ui.render` 已随 API 世代 7
-发布，出厂卡带尚未迁移（旧路径逐字节不变）。
+**界面实现**　外壳与卡带共享 `ui::Node`。出厂卡带的用法可参考 [snake 的侧栏](../../package/carts/snake/panel.lua)。API 17 允许每次 `phos.ui.render` 覆盖界面颜色，节点还可单独指定边框线型、边框色、标题色与标题对齐。布局仍按一格边框计算。
 
-**`ui/` 的改动要过外壳文本基线**：`tools/shell_golden.py` 对 7 个外壳屏做逐字节快照，
+**`ui/` 的改动要过外壳文本基线**：`tools/shell_golden.py` 对 8 个外壳屏做逐字节快照，
 迁移或改布局前后都拿它对照（见 `tests/golden/shell/`）。
 
 ### api —— Lua 桥

@@ -1,8 +1,7 @@
 """与 phos.assets.rows 和 phos.collision.grid 共用的 ASCII 地图。"""
 
-import os
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from editor_files import save_file
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
@@ -78,9 +77,13 @@ class MapEditor(ttk.Frame):
             c.bind(f"<Button-{button}>", lambda e, b=button: self.paint(e, b, True))
             c.bind(f"<B{button}-Motion>", lambda e, b=button: self.paint(e, b, False))
         c.bind("<MouseWheel>", lambda e: c.yview_scroll(-1 if e.delta > 0 else 1, "units"))
-        ttk.Label(self, text="左键连续绘制    右键擦除    自定义画笔可输入单个 ASCII 字符    Ctrl+S 保存",
-                  style="Dim.TLabel").pack(anchor="w", pady=(10, 0))
+        self.help = ttk.Label(self, style="Dim.TLabel")
+        self.help.pack(anchor="w", pady=(10, 0))
+        self.shortcut_hint("Ctrl+S")
         self.reset()
+
+    def shortcut_hint(self, save):
+        self.help.configure(text=f"左键连续绘制    右键擦除    自定义画笔可输入单个 ASCII 字符    {save} 保存")
 
     def reset(self, cols=28, rows=16, path=None):
         data = shared_read(path, MAX_MAP_BYTES) if path else None
@@ -128,18 +131,15 @@ class MapEditor(ttk.Frame):
                     defaultextension=".map", filetypes=[("字符地图", "*.map *.txt")])
         if not name:
             return False
-        tmp = None
         try:
             path = map_path(self.project, name)
-            if self.path:
-                with path.open("rb") as stream:
-                    if path != self.path or stream.read(len(self.original) + 1) != self.original:
-                        raise ValueError("地图在外部已改变。请保留自己的修改后再重新打开。")
+            if self.path and path != self.path:
+                raise ValueError("文件在外部已改变，请重新打开")
+            original = self.original
+            if not self.path and path.exists():
+                original = shared_read(path, MAX_MAP_BYTES)
             data = ("\n".join(self.rows) + "\n").encode("ascii")
-            with NamedTemporaryFile(dir=path.parent, delete=False) as file:
-                tmp = Path(file.name)
-                file.write(data)
-            os.replace(tmp, path)
+            save_file(self.project, path, original, data)
             self.original, self.path, self.saved = data, path, self.rows.copy()
             self.caption()
             self.refresh()
@@ -148,9 +148,6 @@ class MapEditor(ttk.Frame):
         except (OSError, ValueError) as err:
             messagebox.showerror("保存失败", str(err))
             return False
-        finally:
-            if tmp:
-                tmp.unlink(missing_ok=True)
 
     def caption(self):
         file = self.path.name if self.path else "新地图"

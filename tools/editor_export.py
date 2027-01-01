@@ -5,7 +5,8 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from editor_art import format_icon
-from editor_ui import Action, BG, EDGE, PANEL, INK, DIM, MINT, UI, label
+from editor_colors import colors as palette
+from editor_ui import Action, UI, label
 from export_game import ROOT, BUILD, OUT, check_destination, export_folder, export_game
 from export_mini import export_mini
 from export_web import FONT_FALLBACK, export_web, font_tools
@@ -31,7 +32,7 @@ class ExportPanel:
         self.appid = tk.StringVar()
         self.full, self.full_font = tk.BooleanVar(), tk.BooleanVar()
         self.target = tk.StringVar(value="exe")
-        formats = tk.Frame(parent, bg=BG)
+        formats = tk.Frame(parent, bg=palette.BG)
         formats.pack(fill="x")
         cards = {}
         for i, (target, name, desc) in enumerate(
@@ -48,20 +49,20 @@ class ExportPanel:
             tile.grid(row=0, column=i, sticky="ew", padx=(0, 6 if i < 4 else 0))
             icon = format_icon(tile, target)
             icon.pack(side="left", padx=(0, 6))
-            heading = label(tile, name, bold=True, size=15, fg=INK)
+            heading = label(tile, name, bold=True, size=15, fg=palette.INK)
             heading.pack(anchor="w")
-            label(tile, desc, size=12, fg=DIM).pack(anchor="w", pady=(3, 0))
+            label(tile, desc, size=12, fg=palette.DIM).pack(anchor="w", pady=(3, 0))
             cards[target] = tile, heading
             for widget in (tile, *tile.winfo_children()):
                 widget.configure(cursor="hand2")
                 for event in ("<Button-1>", "<Return>", "<space>"):
                     widget.bind(event, lambda e, key=target: self.target.set(key))
-        actions = tk.Frame(parent, bg=BG)
+        actions = tk.Frame(parent, bg=palette.BG)
         actions.pack(side="bottom", fill="x", pady=(8, 0))
-        tk.Frame(actions, height=1, bg=EDGE).pack(fill="x", pady=(0, 13))
+        tk.Frame(actions, height=1, bg=palette.EDGE).pack(fill="x", pady=(0, 13))
         confirm = Action(actions, "选择位置并导出", self.export, 166, "\ue898", True)
         confirm.pack(side="right")
-        output = label(actions, bg=BG, fg=DIM)
+        output = label(actions, bg=palette.BG, fg=palette.DIM)
         output.pack(side="left")
         form = ttk.Frame(parent)
         form.pack(fill="x", pady=(12, 0))
@@ -175,12 +176,12 @@ class ExportPanel:
                 last_target = target
             for key, (tile, heading) in cards.items():
                 selected = key == target
-                color = "#19373a" if selected else PANEL
-                edge = MINT if selected else EDGE
-                tile.configure(bg=color, highlightbackground=edge, highlightcolor=INK)
+                color = palette.ACTIVE if selected else palette.PANEL
+                edge = palette.MINT if selected else palette.EDGE
+                tile.configure(bg=color, highlightbackground=edge, highlightcolor=palette.INK)
                 for child in tile.winfo_children():
                     child.configure(bg=color)
-                heading.configure(fg=MINT if selected else INK)
+                heading.configure(fg=palette.MINT if selected else palette.INK)
             portable = target in ("html", "apk")
             if portable and not font_tools():
                 self.full_font.set(True)

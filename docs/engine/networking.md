@@ -224,7 +224,7 @@ phos.net.discover(seconds?)           -- 广播查询并收集应答：
   一律用 `phos.sys.random`，要么自行同步种子（将来可考虑在沙箱里把 `math.random`
   接到主机 RNG 上——那时再改设计）。
 - 浮点在**同机同构建**下可复现；跨平台/跨编译器不保证逐位一致。局域网内同版本二进制可保证逐位一致。
-- **挂钟时间**（`phos.sys.time`）不能进逻辑；用逻辑帧号 `phos.sys.frame`。
+- `phos.sys.time()` 按卡带帧的 dt 累计，世界冻结期间仍可能推进。`phos.sys.frame()` 在 Shell 重载后不归零。锁步计时请在 `update` 中维护局内计数器，只在收到双方输入后推进。
 
 ---
 

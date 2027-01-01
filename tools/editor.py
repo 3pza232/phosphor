@@ -20,20 +20,16 @@ from editor_watch import Change, Watch, Library, catalog, shared_read, play, pre
 from editor_mirror import Mirror
 from editor_export import BUILD, ROOT, ExportPanel
 from editor_map import MapEditor
+from editor_code import CodeView, TEXT, LIMIT
+from editor_colors import switch
+import editor_settings as preferences
 from editor_media import Media
 from editor_trace import TraceView
 from editor_timeline import ActivityList, Timeline
 from editor_art import landscape, pixel_icon
 from editor_follow import Follow, ScriptChange
+from editor_colors import colors as palette
 from editor_ui import (
-    BG,
-    DEEP,
-    DIM,
-    EDGE,
-    INK,
-    MINT,
-    PANEL,
-    SOFT,
     UI,
     Action,
     AssetView,
@@ -81,22 +77,22 @@ class SnapshotExport(ExportPanel):
         win.protocol("WM_DELETE_WINDOW", self.close)
         # 预留 Web 试玩广告的商店链接、字体选项和格式提示。
         win.minsize(750, 580)
-        win.configure(bg=BG)
+        win.configure(bg=palette.BG)
         win.geometry(
             f"820x590+{max(0, parent.winfo_rootx() + (parent.winfo_width() - 820) // 2)}"
             f"+{max(0, parent.winfo_rooty() + (parent.winfo_height() - 590) // 2)}"
         )
-        header = tk.Frame(win, bg=PANEL, padx=22, pady=16)
+        header = tk.Frame(win, bg=palette.PANEL, padx=22, pady=16)
         header.pack(fill="x")
-        label(header, "\ue74e", face="Segoe MDL2 Assets", size=18, fg=MINT).pack(side="left", padx=(0, 10))
-        label(header, "导出游戏", size=18, fg=INK, bold=True).pack(side="left")
+        label(header, "\ue74e", face="Segoe MDL2 Assets", size=18, fg=palette.MINT).pack(side="left", padx=(0, 10))
+        label(header, "导出游戏", size=18, fg=palette.INK, bold=True).pack(side="left")
         label(header, revision, size=13).pack(side="right")
         self.caption = tk.StringVar(value=project.name)
-        project_title(header, self.caption, size=14, fg=DIM).pack(side="left", padx=15, fill="x", expand=True)
+        project_title(header, self.caption, size=14, fg=palette.DIM).pack(side="left", padx=15, fill="x", expand=True)
         self.message = tk.StringVar(value="使用打开此窗口时的项目副本，导出期间可以继续开发")
-        footer = tk.Frame(win, bg=PANEL, padx=22, pady=10)
+        footer = tk.Frame(win, bg=palette.PANEL, padx=22, pady=10)
         footer.pack(side="bottom", fill="x")
-        label(footer, textvariable=self.message, fg=SOFT, width=1).pack(fill="x")
+        label(footer, textvariable=self.message, fg=palette.SOFT, width=1).pack(fill="x")
         form = ttk.Frame(win, padding=(22, 13))
         form.pack(fill="both", expand=True)
         self.make_export(form)
@@ -118,6 +114,9 @@ class SnapshotExport(ExportPanel):
 class Editor:
     def __init__(self, root, initial=None, database=DATABASE, runtime=RUNTIME):
         self.root, self.runtime = root, runtime
+        self.preference_path = Path(database).with_name("editor-settings.json")
+        self.options = preferences.load(self.preference_path)
+        palette.apply(self.options["theme"])
         self.library = Library(database)
         self.paths = self.library.paths()
         self.project = None
@@ -139,7 +138,7 @@ class Editor:
         self.caption = tk.StringVar()
         self.subtitle = tk.StringVar()
         self.origin = tk.StringVar()
-        self.live = tk.StringVar(value="●  只读观察")
+        self.live = tk.StringVar(value="●  正在观察")
         self.large = False
         root.title("PHOSPHOR Editor")
         root.iconbitmap(default=str(ICON))
@@ -149,51 +148,42 @@ class Editor:
         root.minsize(1040, 620)
         theme(root)
         root.protocol("WM_DELETE_WINDOW", self.close)
-        root.bind("<F6>", lambda event: self.play_game())
-        root.bind("<Control-e>", lambda event: self.open_export())
-        root.bind("<F5>", lambda event: self.capture())
-        root.bind("<F11>", lambda event: self.expand())
-        root.bind("<Escape>", lambda event: self.expand() if self.large else None)
-        root.bind(
-            "<Control-s>",
-            lambda _: self.editor.save()
-            if self.map_active()
-            else None,
-        )
+        root.bind("<KeyPress>", self.shortcut)
         for key, command in (("<Control-z>", self.undo), ("<Control-y>", self.redo)):
             root.bind(key, command)
-        header = tk.Frame(root, bg=PANEL, padx=20, pady=12)
+        header = tk.Frame(root, bg=palette.PANEL, padx=20, pady=12)
         header.pack(fill="x")
         self.logo = pixel_icon(header, "brand", 4)
         self.standby = landscape(root, 3)
         label(header, image=self.logo).pack(side="left", padx=(0, 3))
-        label(header, "PHOSPHOR", face="Segoe UI", fg=INK, size=17, bold=True).pack(side="left")
-        label(header, "EDITOR", face="Segoe UI", fg=DIM, size=12, bold=True).pack(side="left", padx=(6, 20))
-        self.back = Action(header, "项目总览", self.home, 113, "\ue72b", bg=PANEL, height=34)
-        self.follow_btn = Action(header, "跟随 Agent", self.toggle_follow, 128, "\ue7f4", bg=PANEL, height=34)
-        self.pause_btn = Action(header, "暂停观察", self.toggle, 110, "\ue769", bg=PANEL, height=34)
+        label(header, "PHOSPHOR", face="Segoe UI", fg=palette.INK, size=17, bold=True).pack(side="left")
+        label(header, "EDITOR", face="Segoe UI", fg=palette.DIM, size=12, bold=True).pack(side="left", padx=(6, 20))
+        self.back = Action(header, "项目总览", self.home, 113, "\ue72b", bg=palette.PANEL, height=34)
+        self.follow_btn = Action(header, "跟随 Agent", self.toggle_follow, 128, "\ue7f4", bg=palette.PANEL, height=34)
+        self.pause_btn = Action(header, "暂停观察", self.toggle, 110, "\ue769", bg=palette.PANEL, height=34)
+        Action(header, "设置", self.settings, 84, "\ue713", bg=palette.PANEL, height=34).pack(side="right", padx=(8, 0))
         self.pause_btn.pack(side="right")
-        self.light = label(header, textvariable=self.live, fg=MINT)
+        self.light = label(header, textvariable=self.live, fg=palette.MINT)
         self.light.pack(side="right", padx=18)
-        tk.Frame(root, bg=EDGE, height=1).pack(fill="x")
-        footer = tk.Frame(root, bg=PANEL, padx=18, pady=8)
+        tk.Frame(root, bg=palette.EDGE, height=1).pack(fill="x")
+        footer = tk.Frame(root, bg=palette.PANEL, padx=18, pady=8)
         footer.pack(side="bottom", fill="x")
-        self.shortcuts = label(footer, size=12, fg=DIM)
+        self.shortcuts = label(footer, size=12, fg=palette.DIM)
         self.shortcuts.pack(side="right")
-        project_title(footer, self.status, fg=SOFT, size=12, bold=False).pack(
+        project_title(footer, self.status, fg=palette.SOFT, size=12, bold=False).pack(
             side="left", fill="x", expand=True, padx=(0, 20)
         )
         self.home_page = ttk.Frame(root)
         self.build_home()
         self.detail = ttk.Frame(root)
-        self.left = left = tk.Frame(self.detail, bg=PANEL, width=256)
+        self.left = left = tk.Frame(self.detail, bg=palette.PANEL, width=256)
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
-        self.tree_title = title = tk.Frame(left, bg=PANEL)
+        self.tree_title = title = tk.Frame(left, bg=palette.PANEL)
         self.timeline = Timeline(left, header, self.browse_event, self.toggle_pin)
         title.pack(fill="x", padx=15, pady=15)
-        label(title, "项目文件", size=15, bold=True, fg=INK).pack(side="left")
-        label(title, "打开目录 ↗", fg=MINT, cursor="hand2").pack(side="right")
+        label(title, "项目文件", size=15, bold=True, fg=palette.INK).pack(side="left")
+        label(title, "打开目录 ↗", fg=palette.MINT, cursor="hand2").pack(side="right")
         title.winfo_children()[-1].bind("<Button-1>", lambda _: os.startfile(self.project))
         self.tree = ProjectTree(left)
         scroll = ttk.Scrollbar(left, command=self.tree.yview)
@@ -202,9 +192,12 @@ class Editor:
         self.tree.pack(fill="both", expand=True, padx=(6, 0))
         self.tree.bind("<<TreeviewSelect>>", self.inspect)
         self.tree.bind("<Return>", self.inspect)
-        self.main = main = tk.Frame(self.detail, bg=BG, padx=20, pady=16)
+        self.tree.bind("<Double-1>", self.open_external)
+        self.tree.bind("<Button-3>", self.file_menu)
+        self.tree.bind("<Button-1>", self.reselect, add="+")
+        self.main = main = tk.Frame(self.detail, bg=palette.BG, padx=20, pady=16)
         main.pack(fill="both", expand=True)
-        bar = tk.Frame(main, bg=BG)
+        bar = tk.Frame(main, bg=palette.BG)
         bar.pack(fill="x", pady=(0, 10))
         self.export_btn = Action(bar, "导出游戏", self.open_export, 113, "\ue898", True)
         self.export_btn.pack(side="right")
@@ -214,14 +207,18 @@ class Editor:
         ttk.Combobox(
             bar, values=("当前工作区", "Git 已提交"), state="readonly", width=12, textvariable=self.source
         ).pack(side="right", padx=10)
-        project_title(bar, self.caption, fg=INK, face="Segoe UI", size=23, bg=BG).pack(fill="x")
-        label(bar, textvariable=self.subtitle, fg=DIM, size=12, bg=BG).pack(anchor="w", pady=(3, 0))
+        project_title(bar, self.caption, fg=palette.INK, face="Segoe UI", size=23, bg=palette.BG).pack(fill="x")
+        label(bar, textvariable=self.subtitle, fg=palette.DIM, size=12, bg=palette.BG).pack(anchor="w", pady=(3, 0))
         self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9\ue8b7\ue91b\ue9f9", self.pin_view)
         self.tabs.pack(fill="both", expand=True)
-        stage = tk.Frame(self.tabs, bg=EDGE, padx=1, pady=1)
-        self.files_page = tk.Frame(self.tabs, bg=BG)
+        stage = tk.Frame(self.tabs, bg=palette.EDGE, padx=1, pady=1)
+        self.files_page = tk.Frame(self.tabs, bg=palette.BG)
         self.source_view = SourceView(self.files_page, self.pin_view)
         self.source_view.pack(fill="both", expand=True)
+        stub = self.runtime / "devkit/phos.lua"
+        self.code_view = CodeView(self.files_page, self.pin_view, self.status.set, lambda: self.schedule(1),
+                                  self.options, stub if stub.is_file() else DEVKIT / "phos.lua", self.shortcut)
+        self.code_draft = Action(self.files_page, "返回未保存的文本", self.show_code, 172, "\ue72b")
         self.draft = Action(self.files_page, "返回未保存的地图", self.show_draft, 172, "\ue72b")
         perf = ttk.Frame(self.tabs)
         self.tabs.add(stage, text="游戏预览")
@@ -235,7 +232,7 @@ class Editor:
         actions = ttk.Frame(activity)
         actions.pack(fill="x", pady=(0, 12))
         Action(actions, "复制 MCP 配置", self.copy_mcp, 144, "\ue8c8").pack(side="right")
-        label(actions, "双击高亮记录查看预览截图或逐步验收结果", bg=BG, fg=DIM).pack(side="left")
+        label(actions, "双击高亮记录查看预览截图或逐步验收结果", bg=palette.BG, fg=palette.DIM).pack(side="left")
         self.activity = ActivityList(activity)
         self.tabs.add(self.media, text="媒体", tool=True)
         scroller = ttk.Scrollbar(activity, command=self.activity.yview)
@@ -246,16 +243,16 @@ class Editor:
         self.activity.bind("<Double-1>", lambda e: self.show_artifact(self.activity.identify_row(e.y)))
         self.activity.bind("<Return>", lambda e: self.show_artifact(self.activity.focus()))
         self.tabs.add(activity, text="开发记录")
-        info = tk.Frame(stage, bg=PANEL, padx=12, pady=9)
+        info = tk.Frame(stage, bg=palette.PANEL, padx=12, pady=9)
         info.pack(side="bottom", fill="x")
-        self.expand_btn = label(info, "\ue740", size=16, fg=SOFT, face="Segoe MDL2 Assets", cursor="hand2")
+        self.expand_btn = label(info, "\ue740", size=16, fg=palette.SOFT, face="Segoe MDL2 Assets", cursor="hand2")
         self.expand_btn.pack(side="right")
         self.expand_btn.bind("<Button-1>", lambda e: self.expand())
-        Action(info, "预览画面", self.capture, 100, "\ue91b", bg=PANEL, height=29).pack(side="left")
-        self.mirror_btn = Action(info, "旁观窗口", self.toggle_mirror, 100, "\ue7f4", bg=PANEL, height=29)
+        Action(info, "预览画面", self.capture, 100, "\ue91b", bg=palette.PANEL, height=29).pack(side="left")
+        self.mirror_btn = Action(info, "旁观窗口", self.toggle_mirror, 100, "\ue7f4", bg=palette.PANEL, height=29)
         self.mirror_btn.pack(side="left", padx=8)
-        label(info, textvariable=self.origin, fg=DIM, size=12).pack(side="left", fill="x", expand=True)
-        self.screen = tk.Canvas(stage, width=1, height=1, bg=DEEP, highlightthickness=0)
+        label(info, textvariable=self.origin, fg=palette.DIM, size=12).pack(side="left", fill="x", expand=True)
+        self.screen = tk.Canvas(stage, width=1, height=1, bg=palette.DEEP, highlightthickness=0)
         self.screen.pack(fill="both", expand=True)
         self.screen.bind("<Configure>", lambda e: self.draw())
         self.screen.bind("<Unmap>", lambda e: self.mirror.close())
@@ -270,6 +267,47 @@ class Editor:
         if initial:
             self.register(initial)
         self.schedule(1)
+
+    def settings(self):
+        return preferences.settings(self.root, self.options, self.apply_settings)
+
+    def apply_settings(self, data):
+        preferences.store(self.preference_path, data)
+        self.options = data
+        switch(self.root, data["theme"])
+        theme(self.root)
+        self.code_view.configure_editor(data)
+        if self.editor:
+            self.editor.shortcut_hint(data["save"])
+        self.update_shortcuts()
+        self.draw()
+        self.status.set("编辑器设置已保存")
+
+    def update_shortcuts(self):
+        o = self.options
+        self.shortcuts.configure(text=(
+            f"{o['save']} 保存    ·    {o['preview']} 预览    ·    {o['play']} 试玩    ·    "
+            f"{o['export']} 导出    ·    {o['expand']} 展开" if self.project else
+            "Ctrl+F 搜索    ·    Enter 进入    ·    右键管理"))
+
+    def shortcut(self, event):
+        key = preferences.keystroke(event)
+        if key == "Escape" and self.large:
+            self.expand()
+            return "break"
+        if not self.project:
+            return
+        if key == self.options["save"]:
+            if self.map_active():
+                self.editor.save()
+            elif self.tabs.select() == str(self.files_page) and self.code_view.winfo_manager():
+                self.code_view.save()
+            return "break"
+        for action, callback in (("preview", self.capture), ("play", self.play_game),
+                                 ("export", self.open_export), ("expand", self.expand)):
+            if key == self.options[action]:
+                callback()
+                return "break"
 
     def undo(self, event):
         if self.map_active():
@@ -309,11 +347,11 @@ class Editor:
         self.status.set("已复制本项目的 stdio MCP 配置")
 
     def build_home(self):
-        self.right = right = tk.Frame(self.home_page, bg=PANEL, width=288)
+        self.right = right = tk.Frame(self.home_page, bg=palette.PANEL, width=288)
         right.pack(side="right", fill="y")
         right.pack_propagate(False)
-        label(right, "文件动态", size=16, fg=INK, bold=True).pack(anchor="w", padx=18, pady=(20, 6))
-        label(right, "全部项目   /   双击定位文件", size=12, fg=DIM).pack(
+        label(right, "文件动态", size=16, fg=palette.INK, bold=True).pack(anchor="w", padx=18, pady=(20, 6))
+        label(right, "全部项目   /   双击定位文件", size=12, fg=palette.DIM).pack(
             anchor="w", padx=18, pady=(0, 12)
         )
         self.history = Rows(right, self.jump)
@@ -321,25 +359,25 @@ class Editor:
         home = ttk.Frame(self.home_page, padding=(28, 24))
         home.pack(fill="both", expand=True)
         self.home_title = title = ttk.Frame(home)
-        label(title, "项目总览", size=23, bg=BG, fg=INK, bold=True).pack(side="left", padx=(0, 12))
-        self.count = label(title, size=13, bg=BG, fg=DIM)
+        label(title, "项目总览", size=23, bg=palette.BG, fg=palette.INK, bold=True).pack(side="left", padx=(0, 12))
+        self.count = label(title, size=13, bg=palette.BG, fg=palette.DIM)
         self.count.pack(side="left")
         Action(title, "新建项目", self.create, 116, "\ue710", True).pack(side="right")
         Action(title, "导入项目", self.import_project, 116, "\ue8e5").pack(side="right", padx=8)
         self.query = tk.StringVar()
-        search = tk.Frame(title, bg=PANEL, highlightbackground=EDGE, highlightthickness=1)
+        search = tk.Frame(title, bg=palette.PANEL, highlightbackground=palette.EDGE, highlightthickness=1)
         search.pack(side="right", padx=(8, 12), fill="y")
-        label(search, "\ue721", face="Segoe MDL2 Assets", fg=DIM).pack(side="left", padx=9)
+        label(search, "\ue721", face="Segoe MDL2 Assets", fg=palette.DIM).pack(side="left", padx=9)
         self.search = tk.Entry(search, textvariable=self.query, width=14, font=(UI, -13),
-                               bg=PANEL, fg=INK, insertbackground=MINT, relief="flat", highlightthickness=0)
+                               bg=palette.PANEL, fg=palette.INK, insertbackground=palette.MINT, relief="flat", highlightthickness=0)
         self.search.pack(side="left")
-        self.placeholder = label(self.search, "搜索名称或路径", fg=DIM, size=13, cursor="xterm")
+        self.placeholder = label(self.search, "搜索名称或路径", fg=palette.DIM, size=13, cursor="xterm")
         self.placeholder.bind("<Button-1>", lambda _: self.search.focus_set())
         self.search.bind("<FocusIn>", lambda _: self.placeholder.place_forget())
         self.search.bind("<FocusOut>", lambda _: self.search_hint())
         self.search.bind("<Escape>", lambda _: self.query.set(""))
         self.search.bind("<Return>", lambda _: self.open_selected())
-        self.clear_query = label(search, "\ue711", face="Segoe MDL2 Assets", fg=DIM, cursor="hand2", size=11)
+        self.clear_query = label(search, "\ue711", face="Segoe MDL2 Assets", fg=palette.DIM, cursor="hand2", size=11)
         self.clear_query.bind("<Button-1>", lambda _: self.query.set(""))
         self.clear_query.pack(side="right", padx=8)
         self.root.bind("<Control-f>", self.focus_search)
@@ -359,8 +397,8 @@ class Editor:
         ):
             self.listing.heading(key, text=text, anchor="w")
             self.listing.column(key, width=width, minwidth=60, stretch=key == "path", anchor="w")
-        self.listing.tag_configure("odd", background="#1c2230")
-        self.listing.tag_configure("missing", foreground="#e6a68c")
+        self.listing.tag_configure("odd", background=palette.ALT)
+        self.listing.tag_configure("missing", foreground=palette.FAIL)
         self.listing.bind("<<TreeviewSelect>>", self.describe_selection)
         self.listing.bind("<Double-1>", self.open_row)
         self.listing.bind("<Return>", lambda _: self.open_selected())
@@ -368,34 +406,34 @@ class Editor:
         self.path_face = font.Font(self.root, family=UI, size=-14)
         self.listing.bind("<Configure>", lambda _: self.root.after_idle(self.fit_paths))
         self.listing.bind("<ButtonRelease-1>", lambda _: self.root.after_idle(self.fit_paths))
-        self.empty = tk.Frame(home, bg=PANEL)
-        center = tk.Frame(self.empty, bg=PANEL)
+        self.empty = tk.Frame(home, bg=palette.PANEL)
+        center = tk.Frame(self.empty, bg=palette.PANEL)
         center.place(relx=0.5, rely=0.47, anchor="center")
         self.home_icon = self.standby
         label(center, image=self.home_icon).pack()
-        label(center, "开始一个游戏项目", fg=INK, bold=True, size=20).pack(pady=(10, 6))
-        label(center, "选择任意目录创建项目，或导入已有的 Lua 卡带", size=14, fg=DIM).pack()
-        group = tk.Frame(center, bg=PANEL)
+        label(center, "开始一个游戏项目", fg=palette.INK, bold=True, size=20).pack(pady=(10, 6))
+        label(center, "选择任意目录创建项目，或导入已有的 Lua 卡带", size=14, fg=palette.DIM).pack()
+        group = tk.Frame(center, bg=palette.PANEL)
         group.pack(pady=24)
-        Action(group, "新建项目", self.create, 124, "\ue710", True, bg=PANEL).pack(side="left")
-        Action(group, "导入项目", self.import_project, 124, "\ue8e5", bg=PANEL).pack(side="left", padx=9)
-        Action(group, "打开示例", lambda: self.import_project(True), 124, "\ue8b7", bg=PANEL).pack(
+        Action(group, "新建项目", self.create, 124, "\ue710", True, bg=palette.PANEL).pack(side="left")
+        Action(group, "导入项目", self.import_project, 124, "\ue8e5", bg=palette.PANEL).pack(side="left", padx=9)
+        Action(group, "打开示例", lambda: self.import_project(True), 124, "\ue8b7", bg=palette.PANEL).pack(
             side="left"
         )
         self.home_scroll = ttk.Scrollbar(home, command=self.listing.yview)
         self.listing.configure(yscrollcommand=self.home_scroll.set)
-        self.home_actions = bottom = tk.Frame(home, bg=PANEL, padx=16, pady=15)
-        Action(bottom, "进入并跟随", lambda: self.open_selected(follow=True), 138, "\ue7f4", True, bg=PANEL).pack(side="right")
-        Action(bottom, "进入项目", self.open_selected, 110, "\ue72a", bg=PANEL).pack(side="right", padx=8)
+        self.home_actions = bottom = tk.Frame(home, bg=palette.PANEL, padx=16, pady=15)
+        Action(bottom, "进入并跟随", lambda: self.open_selected(follow=True), 138, "\ue7f4", True, bg=palette.PANEL).pack(side="right")
+        Action(bottom, "进入项目", self.open_selected, 110, "\ue72a", bg=palette.PANEL).pack(side="right", padx=8)
         self.thumb = landscape(bottom, 1)
         label(bottom, image=self.thumb).pack(side="left", padx=(0, 14))
         self.selected_name = tk.StringVar()
-        project_title(bottom, self.selected_name, size=16, fg=INK).pack(fill="x")
-        self.home_summary = label(bottom, size=12, fg=DIM)
+        project_title(bottom, self.selected_name, size=16, fg=palette.INK).pack(fill="x")
+        self.home_summary = label(bottom, size=12, fg=palette.DIM)
         self.home_summary.pack(fill="x", pady=(4, 0))
         self.file_counts = {}
         self.latest = {}
-        self.no_results = label(self.listing, "没有匹配的项目，按 Esc 清空搜索", fg=DIM)
+        self.no_results = label(self.listing, "没有匹配的项目，按 Esc 清空搜索", fg=palette.DIM)
 
     def focus_search(self, event):
         if not self.project and self.paths:
@@ -403,7 +441,7 @@ class Editor:
             self.search.selection_range(0, "end")
 
     def search_hint(self):
-        self.clear_query.configure(fg=DIM if self.query.get() else PANEL)
+        self.clear_query.configure(fg=palette.DIM if self.query.get() else palette.PANEL)
         if not self.query.get() and self.root.focus_get() != self.search:
             self.placeholder.place(x=0, rely=0.5, anchor="w")
         else:
@@ -488,17 +526,12 @@ class Editor:
             return
         path = Path(row)
         self.listing.selection_set(row)
-        menu = tk.Menu(self.root, tearoff=False)
-        menu.add_command(label="进入项目", command=self.open_selected)
-        menu.add_command(
-            label="打开目录",
-            command=lambda: os.startfile(path),
-            state="normal" if path.exists() else "disabled",
-        )
-        menu.add_separator()
-        menu.add_command(label="从总览移除", command=lambda: self.remove(path, False))
-        menu.add_command(label="删除项目…", command=lambda: self.remove(path, True))
-        menu.tk_popup(event.x_root, event.y_root)
+        items = [("进入项目", self.open_selected, palette.INK)]
+        if path.is_dir():
+            items.append(("打开目录", lambda: os.startfile(path), palette.SOFT))
+        items.extend([None, ("从总览移除", lambda: self.remove(path, False), palette.SOFT),
+                      ("删除项目…", lambda: self.remove(path, True), palette.FAIL)])
+        return preferences.popup(self.root, event.x_root, event.y_root, items)
 
     def remove(self, path, delete):
         try:
@@ -579,8 +612,9 @@ class Editor:
         if self.launching or self.trial:
             self.status.set("请等待当前操作完成或先关闭试玩窗口")
             return
-        if self.editor and not self.editor.confirm():
+        if not self.code_view.confirm() or (self.editor and not self.editor.confirm()):
             return
+        self.code_view.reset()
         self.stop_follow()
         if self.mirroring:
             self.toggle_mirror()
@@ -598,7 +632,7 @@ class Editor:
         self.detail.pack_forget()
         self.back.pack_forget()
         self.follow_btn.pack_forget()
-        self.shortcuts.configure(text="Ctrl+F 搜索    ·    Enter 进入    ·    右键管理")
+        self.update_shortcuts()
         self.home_page.pack(fill="both", expand=True)
         self.paths = self.library.paths()
         self.refresh_home()
@@ -616,8 +650,8 @@ class Editor:
         self.detail.pack(fill="both", expand=True)
         self.back.pack(side="left")
         self.follow_btn.pack(side="left", padx=8)
-        self.shortcuts.configure(text="F5 预览    ·    F6 试玩    ·    Ctrl+E 导出    ·    F11 展开")
         self.project = project
+        self.update_shortcuts()
         self.source.set("当前工作区")
         self.caption.set(project.name)
         self.root.title(f"{project.name}    /    PHOSPHOR Editor")
@@ -641,7 +675,7 @@ class Editor:
         bar.pack(fill="x", pady=(0, 8))
         Action(bar, "打开报告", self.report, 113, "\ue8e5", height=34).pack(side="right")
         self.timings = []
-        self.graph = tk.Canvas(parent, height=130, width=1, bg=PANEL, highlightthickness=0)
+        self.graph = tk.Canvas(parent, height=130, width=1, bg=palette.PANEL, highlightthickness=0)
         self.graph.bind("<Configure>", lambda e: plot_timings(self.graph, self.timings))
         self.summary = tk.StringVar(value="打开本地性能报告，查看耗时与内存")
         ttk.Label(bar, textvariable=self.summary, style="Dim.TLabel").pack(side="left")
@@ -652,8 +686,8 @@ class Editor:
             self.table.column(
                 name, width=126 if not idx else 70, minwidth=50, anchor="w" if not idx else "center"
             )
-        self.table.tag_configure("warn", foreground="#ffbe75")
-        self.table.tag_configure("alt", background="#191e2a")
+        self.table.tag_configure("warn", foreground=palette.WARN)
+        self.table.tag_configure("alt", background=palette.PANEL)
         scroll = ttk.Scrollbar(parent, command=self.table.yview)
         self.table_scroll = scroll
         self.table.configure(yscrollcommand=scroll.set)
@@ -817,7 +851,7 @@ class Editor:
                 self.update_detail()
             elif operations.get(project) != old_operations.get(project):
                 self.update_activity(states.get(project, ("", {}))[1])
-        self.live.set("●  只读观察")
+        self.live.set("●  正在观察")
         if self.mirroring:
             self.draw()
 
@@ -902,6 +936,8 @@ class Editor:
                 label, mismatch = str(error), True
             if mismatch and not messagebox.askyesno("SDK 不一致", label + "\n仍使用本机安装版继续？"):
                 return
+        if not creating and self.source.get() == "当前工作区" and not self.code_view.confirm(snapshot=True):
+            return
         if not creating and self.source.get() == "当前工作区" and self.map_dirty():
             if not self.editor.confirm():
                 return
@@ -1021,7 +1057,7 @@ class Editor:
         if not self.timeline.pinned:
             self.pin_view()
         elif not self.can_follow():
-            self.status.set("请先完成当前操作并保存地图")
+            self.status.set("请先完成当前操作并保存草稿")
         else:
             self.timeline.set_pin(False)
             if self.timeline.rows:
@@ -1058,7 +1094,7 @@ class Editor:
 
     def can_follow(self):
         return not (
-            self.launching or self.trial or self.map_dirty()
+            self.launching or self.trial or self.map_dirty() or self.code_view.dirty
             or (self.export_dialog and self.export_dialog.root.winfo_exists())
         )
 
@@ -1113,27 +1149,73 @@ class Editor:
     def map_dirty(self):
         return bool(self.editor and self.editor.rows != self.editor.saved)
 
+    def file_panel(self, panel):
+        for widget in (self.source_view, self.code_view, self.editor, self.draft, self.code_draft):
+            if widget is not None:
+                widget.pack_forget()
+        if panel != self.editor and self.map_dirty():
+            self.draft.pack(anchor="w", pady=(0, 6))
+        if panel != self.code_view and self.code_view.dirty:
+            self.code_draft.pack(anchor="w", pady=(0, 6))
+        panel.pack(fill="both", expand=True)
+
     def show_source(self, text, *, diff=False):
-        if self.editor:
-            self.editor.pack_forget()
-        self.draft.pack_forget()
-        self.source_view.pack(fill="both", expand=True)
-        if self.map_dirty():
-            self.draft.pack(before=self.source_view, anchor="w", pady=(0, 6))
+        self.file_panel(self.source_view)
         self.source_view.show(text, diff=diff)
 
     def show_draft(self):
         self.pin_view()
-        self.source_view.pack_forget()
-        self.draft.pack_forget()
-        self.editor.pack(fill="both", expand=True)
+        self.file_panel(self.editor)
         self.tabs.select(self.files_page)
+
+    def show_code(self):
+        self.pin_view()
+        self.file_panel(self.code_view)
+        self.tabs.select(self.files_page)
+        self.code_view.body.focus_set()
+
+    def reselect(self, event):
+        row = self.tree.identify_row(event.y)
+        if row and self.tree.selection() == (row,) and not self.tree.get_children(row):
+            self.inspect(event)
+
+    def tree_file(self, row):
+        if not row or not self.project:
+            return None
+        path = self.project / row
+        if self.project in path.parents and path.resolve() == path and path.is_file():
+            return path
+        return None
+
+    def open_external(self, event=None):
+        row = self.tree.identify_row(event.y) if event else self.tree.focus()
+        path = self.tree_file(row)
+        if path:
+            try:
+                os.startfile(path)
+                self.status.set("已交给系统默认应用    ·    " + row)
+            except OSError as error:
+                self.status.set(f"无法用默认应用打开 {row}    ·    {error}")
+            return "break"
+
+    def file_menu(self, event):
+        row = self.tree.identify_row(event.y)
+        path = self.tree_file(row)
+        if not path:
+            return
+        self.tree.selection_set(row)
+        self.tree.focus(row)
+        return preferences.popup(self.root, event.x_root, event.y_root, [
+            ("用默认应用打开", self.open_external, palette.INK),
+            ("打开所在目录", lambda: os.startfile(path.parent), palette.SOFT),
+        ])
 
     def show_map(self, path):
         # 地图只在首次打开对应文件时创建，切回同一份草稿不重读磁盘。
         if self.editor is None:
             self.editor = MapEditor(self.files_page, self.status.set, lambda: self.schedule(1))
             self.editor.project = self.project
+            self.editor.shortcut_hint(self.options["save"])
         if not (self.map_dirty() and self.editor.path == path) and not self.editor.open(path):
             return False
         self.show_draft()
@@ -1145,8 +1227,8 @@ class Editor:
             return
         self.pin_view()
         name = Path(selection[0])
-        path = self.project / name
-        if path.resolve() != path or not path.is_file():
+        path = self.tree_file(selection[0])
+        if not path:
             return
         try:
             suffix = path.suffix.lower()
@@ -1157,12 +1239,15 @@ class Editor:
                 if not self.show_map(path):
                     return
             else:
-                data = shared_read(path, 512 * 1024)
-                self.show_source(
-                    f"{name.as_posix()}    /    工作区文件    ·    只读预览\n\n"
-                    + data.decode("utf-8-sig", "replace")
-                )
-                self.tabs.select(1)
+                data = shared_read(path, LIMIT)
+                if suffix in TEXT or path.name == ".gitignore":
+                    if not self.code_view.open_file(self.project, path, data):
+                        return
+                    self.show_code()
+                else:
+                    self.show_source(f"{name.as_posix()}    /    只读预览    ·    双击使用系统应用\n\n"
+                                     + data.decode("utf-8-sig", "replace"))
+                    self.tabs.select(1)
             self.status.set(str(path))
         except (OSError, ValueError, EOFError, wave.Error, Image.DecompressionBombError) as error:
             self.status.set(str(error)[:110])
@@ -1193,10 +1278,10 @@ class Editor:
                     self.show(None, "SDK 试玩已结束或无法确认原进程")
                     return
                 self.origin.set("当前项目    /    SDK 试玩窗口尚未就绪或已退出")
-                c.create_text(w / 2, h / 2, fill=DIM, text="等待当前项目的试玩画面", font=(UI, -15))
+                c.create_text(w / 2, h / 2, fill=palette.DIM, text="等待当前项目的试玩画面", font=(UI, -15))
                 return
             self.origin.set("等待本仓库中已打开的游戏窗口，不会自动启动游戏")
-            c.create_text(w / 2, h / 2, fill=INK, text="正在等待游戏窗口", font=("Microsoft YaHei UI", 14))
+            c.create_text(w / 2, h / 2, fill=palette.INK, text="正在等待游戏窗口", font=("Microsoft YaHei UI", 14))
             return
         self.origin.set(getattr(self, "label", ""))
         if self.image is None:
@@ -1206,9 +1291,9 @@ class Editor:
                     c.create_image(w / 2, y - 42, image=self.standby)
                     y += 34
                 title = "正在跟随当前项目" if self.follow else "预览游戏"
-                hint = "等待 Lua 修改、SDK 预览或试玩" if self.follow else "F5 生成预览    ·    F6 独立试玩"
-                c.create_text(w / 2, y, text=title, font=(UI, -18, "bold"), fill=INK)
-                c.create_text(w / 2, y + 32, text=hint, font=(UI, -13), fill=DIM)
+                hint = "等待 Lua 修改、SDK 预览或试玩" if self.follow else f"{self.options['preview']} 生成预览    ·    {self.options['play']} 独立试玩"
+                c.create_text(w / 2, y, text=title, font=(UI, -18, "bold"), fill=palette.INK)
+                c.create_text(w / 2, y + 32, text=hint, font=(UI, -13), fill=palette.DIM)
                 if not self.follow:
                     c.addtag_all("preview")
             return
@@ -1224,8 +1309,8 @@ class Editor:
         self.pause_btn.rename(
             "继续观察" if self.paused else "暂停观察", "\ue768" if self.paused else "\ue769"
         )
-        self.light.configure(fg=DIM if self.paused else MINT)
-        self.live.set("已暂停" if self.paused else "●  只读观察")
+        self.light.configure(fg=palette.DIM if self.paused else palette.MINT)
+        self.live.set("已暂停" if self.paused else "●  正在观察")
         self.mirror.close()
         self.draw()
         self.schedule(1)
@@ -1237,8 +1322,9 @@ class Editor:
         if self.export_dialog and self.export_dialog.root.winfo_exists():
             self.export_dialog.root.lift()
             return
-        if self.editor and not self.editor.confirm():
+        if not self.code_view.confirm() or (self.editor and not self.editor.confirm()):
             return
+        self.code_view.reset()
         self.media.clear()
         self.library.db.close()
         self.closed = True

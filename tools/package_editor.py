@@ -24,6 +24,7 @@ def package():
     # 逐个嵌入运行文件，避免增量打包把旧名播放器等残留文件带进 Editor。
     extra = []
     for rel in (
+        "devkit/phos.lua",
         "phosphor-cli.exe",
         "phosphor-player.exe",
         "phosphor-player-debug.exe",

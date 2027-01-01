@@ -73,12 +73,11 @@ bool load(const std::string& cart_path, std::string& err);
 - **不新增全局可变状态**；跨模块共享的上下文集中在 `App` 并以引用注入。现存（已知债务，
   改动时同步本节）：
   - `core/log.cpp`：日志文件句柄、互斥量、当前帧号（`log::` 命名空间级，全工程都在写日志）
-  - `platform/window.cpp`：`g_handlers`（GLFW 回调的输入出口；单窗口假设）
   - `core/mods.cpp`：`registry()` 里的覆盖表与 mod 启停列表（启动期一次性喂入，之后只读）
   两个"不承载应用状态"的受控例外：`agent/control_channel.cpp` 的 `WinsockGuard`
   （进程级一次 `WSAStartup`，之后不变）与 `api/lua_guard.cpp` 的 `thread_local` 脚本预算
   （脚本只在主线程跑，随 `BudgetScope` 成对进出）。迁移目标：日志与 mod 表收进 `App` 持有的
-  对象、按引用注入；窗口回调出口随 `Window` 实例（GLFW user pointer）走。
+  对象、按引用注入。窗口回调已经通过 GLFW 用户指针随 `Window` 实例管理。
 - 不用 `using namespace std;`（头文件中禁止一切 `using namespace`）
 - 第三方头文件只允许出现在对应封装模块内（见 architecture.md 铁律 5）
 
