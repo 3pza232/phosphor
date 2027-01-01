@@ -650,7 +650,9 @@ end
 
 **主题与动画**　创建时提供主题或替换 `ui.theme`。通用颜色有 surface、raised、track、edge、ink、muted、accent、onAccent、focus、shade。默认字号 14，圆角 6。`theme.styles` 按节点 `class`（缺省取 kind）配置 bg、gradient、fg、accent、hover、pressed、focus、border、stroke、radius、shadow、inset、thickness，节点同名属性优先。`gradient` 指定从背景色过渡到的底部颜色。`opacity` 作用于本节点背景、文字和图像。`ui:animate("card","x",96,0.3)` 将已有数值字段平滑过渡到目标值，时长单位为秒，同一字段再次调用会替换动画。
 
-自定义输入时传入 `update(dt, input)`，可提供 x、y、inside、wheel、press、held、release、left、right、up、down、accept、cancel。空表仅推进布局与动画，注入模式不读取宿主文本流。像素 UI 不接入字符界面的 `ui.list`，可用 `phos.observe` 暴露关心的状态。
+自定义输入时传入 `update(dt, input)`，可提供 x、y、inside、wheel、press、held、release、left、right、up、down、accept、cancel。空表仅推进布局与动画，注入模式不读取宿主文本流。Select 或输入表中的 `next=true` 按布局顺序循环焦点，跳过禁用控件。滑块到达端点后再按方向键可移到同行控件。选项在边界优先移到同行控件，无目标时循环。用节点的 `nav={right="ok",down="volume"}` 指定移动焦点的目标。
+
+启用控制通道后，`view:update` 消费 `ui.focus` 和 `ui.activate`，`view:draw` 发布 `ui.list`。快照含画布尺寸、像素坐标和控件状态。模态框打开时只列出模态范围内的控件。界面名 `view.screen` 默认为 `"pixel"`。默认接入使用原生输入的视图。多视图场景只让主交互视图接入，其他视图设 `view.agent=false`。注入自定义输入时可用 `view.agent=true` 显式接入。
 
 ### 声明式界面：`phos.ui.render(spec)`
 
@@ -1234,6 +1236,10 @@ end
 - 收发与连接维护在后台线程：`send` 只入队、`poll` 只取队（与音频同一套"主线程不阻塞"的心智）。
 - **例外**：`join` 的 TCP 连接（最多等 3 秒）与 `discover` 的收集窗口（默认 0.5 秒）在调用它的
   那一帧同步完成——它们是有界阻塞，不要每帧调用。
+- 发现与握手均核对联机协议、卡带 id 和卡带版本。联机双方都需更新到本次构建或兼容版本。
+  发现结果还包含 `cart_id`、`version`、`protocol` 和 `session`。从列表加入时传入
+  `phos.net.join_async(room.address, {port=room.port, session=room.session})`，避免旧列表误连重开的房间。
+  `join` 同样接受 `session`。TCP 建立后还要等待 `connected` 事件，握手失败会收到 `connect_failed`。
 - **房间可广播"是否还接受加入"**：主机开局前 `open = true`，开局后 `phos.net.set_room({ open = false })`；
   搜索方在 `discover()` 结果里读到 `open`，据此提示"游戏中、无法加入"。
 - 设计细节（拓扑、协议、线程、确定性注意）属引擎内部设计，不随发行包发布。
@@ -1264,8 +1270,8 @@ for _, m in ipairs(phos.net.poll()) do   -- 本帧收到的：{ from, kind, data
 end
 
 -- 连接变化事件（与消息分开，便于大厅 UI）
-for _, e in ipairs(phos.net.events()
--- 事件类型：connected / disconnected / connect_failed（带 reason）) do -- { type="connected"|"disconnected", peer, name }
+-- 事件类型为 connected / disconnected / connect_failed（带 reason）
+for _, e in ipairs(phos.net.events()) do
   print(e.type, e.peer)
 end
 

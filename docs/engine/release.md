@@ -35,7 +35,7 @@ $py = (Resolve-Path build/venv/Scripts/python.exe).Path
 ```
 
 - `release_check.py` 查版本、CHANGELOG、CLI、工作树、源码清单、离线链接、CTest、便携 SDK 迁移与 MCP、完整门禁、API、内容包、文本和像素基线。性能只报告。`--allow-dirty` 仅用于开发排查。日志在 `build/tests-out/release/`。
-- `--rehearse` 允许未提交改动，完成交叉构建刷新、冻结、组装、真实安装和卸载，只更新 `build/tests-out/release/`。加 `--headless` 可跳过 GUI 试运行。普通 CI 验证 CTest、SDK、MCP 与无头门禁，手动触发的工作流增加无头 Setup 演练。
+- `--rehearse` 允许未提交改动，完成交叉构建刷新、冻结、组装、真实安装和卸载，只更新 `build/tests-out/release/`。加 `--headless` 可跳过 GUI 试运行。Windows CI 使用 MSYS2 UCRT64，验证 CTest、SDK、MCP 与无头门禁，手动触发的工作流增加无头 Setup 演练。
 - 开发期间可以单独运行 `tools/stage_product.py` 和 `tools/install_smoke.py <安装树> --android` 排查资源。`--runtime` 复用旧冻结目录只适合调试。演练和正式打包始终重新冻结。
 
 ## 正式交付

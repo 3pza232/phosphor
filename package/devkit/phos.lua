@@ -669,6 +669,7 @@ phos.ui = {}
 ---@field value? number|string|boolean
 
 ---@class phos.PixelNode
+---@field nav? table<string,string> 移动焦点时指定 left/right/up/down 对应的目标 id
 ---@field id? string 交互节点必须唯一
 ---@field kind? "stack"|"panel"|"column"|"row"|"grid"|"scroll"|"text"|"image"|"badge"|"button"|"slider"|"progress"|"switch"|"check"|"choice"|"field"|"rule"|"custom"
 ---@field children? phos.PixelNode[]
@@ -734,6 +735,8 @@ phos.ui = {}
 ---@field paint? fun(canvas:phos.Canvas,x:integer,y:integer,w:integer,h:integer,state:table)
 
 ---@class phos.PixelView
+---@field screen? string 控制通道中的界面名，默认 pixel
+---@field agent? boolean 默认接入原生输入视图。自定义输入可设 true 接入，设 false 退出
 ---@field canvas phos.Canvas
 ---@field theme table
 ---@field set fun(self:phos.PixelView,root:phos.PixelNode):phos.PixelView
@@ -1590,14 +1593,14 @@ phos.net = {}
 ---@return boolean
 function phos.net.host(opts) end
 
----加入主机。address 是主机 IP；opts 字段：port(默认 7770)、name。成功返回 true
+---加入主机。opts 支持 port(默认 7770)、name、session(可选，来自发现结果)。true 表示 TCP 已建立，握手结果见事件。
 ---@param address string
 ---@param opts? table
 ---@return boolean
 function phos.net.join(address, opts) end
 
 ---异步加入主机：只发起连接，**不阻塞主线程**（update() 里用这个）。
----成功 → 事件 "connected"；失败 → 事件 "connect_failed"（带 reason）并回到 off。
+---opts 同 join。握手成功收到 connected，失败收到 connect_failed（带 reason）。
 ---@param address string
 ---@param opts? table
 ---@return boolean 是否成功发起（"net is busy" 时为 false）
@@ -1664,10 +1667,20 @@ function phos.net.poll() end
 ---@return table
 function phos.net.events() end
 
----广播查询并收集应答（有界阻塞，默认 0.5 秒）：
----{ { name, address, port, players, open }, ... }（open = 房主是否还接受加入）
+---@class phos.NetRoom
+---@field name string
+---@field address string
+---@field port integer
+---@field players integer
+---@field open boolean 房主是否还接受加入
+---@field session string 每次开房生成的会话标识
+---@field cart_id string
+---@field version string 卡带版本
+---@field protocol integer 联机协议版本
+
+---广播查询同卡带、同版本及同协议的房间（有界阻塞，默认 0.5 秒）。
 ---@param seconds? number
----@return table
+---@return phos.NetRoom[]
 function phos.net.discover(seconds) end
 
 ---异步发现：后台广播查询，**不阻塞主线程**（update() 里用这个）。
@@ -1679,9 +1692,9 @@ function phos.net.discover_async(seconds) end
 ---取异步发现的结果：
 ---  * nil = 还没完成（继续等）
 ---  * 空表 = 找到 0 个房间
----  * 非空 = { { name, address, port, players, open }, ... }
+---  * 非空 = 与 discover 相同的房间列表
 ---取走即清空（每次扫描只交付一次）。
----@return table|nil
+---@return phos.NetRoom[]|nil
 function phos.net.discover_poll() end
 
 ---是否有异步发现在途
