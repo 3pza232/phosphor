@@ -38,7 +38,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="PHOSPHOR 发布前检查")
     parser.add_argument("--build", help="构建目录（默认使用仓库下的 build/）")
     parser.add_argument("--allow-dirty", action="store_true", help="允许工作树有未提交改动")
-    parser.add_argument("--gui", action="store_true", help="同时运行窗口、编辑器及图形回归")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--background", action="store_true", help="在隔离桌面完整验收窗口与编辑器")
+    mode.add_argument("--gui", action="store_true", help="同时运行窗口、编辑器及图形回归")
     args = parser.parse_args()
 
     build = find_build(args.build)
@@ -94,12 +96,12 @@ def main() -> int:
     out = build / "tests-out/release"
     out.mkdir(parents=True, exist_ok=True)
     gates = [sys.executable, str(HERE / "run_checks.py"), "--json", str(out / "gates.json")]
-    if args.gui:
-        gates.append("--gui")
+    if args.gui or args.background:
+        gates.append("--background" if args.background else "--gui")
     checks = [
         ("CTest", ["ctest", "--output-on-failure"]),
         ("便携 SDK 与 MCP", [sys.executable, str(HERE / "package_sdk.py"), "--mcp"]),
-        ("完整门禁" if args.gui else "无头门禁", gates),
+        ("完整门禁" if args.gui or args.background else "无头门禁", gates),
         ("API 一致性", [str(exe), "--check-api"]),
         ("内容包校验", [str(exe), "--check-packs", "--root", str(REPO / "package")]),
         ("文本基线", [sys.executable, str(HERE / "shell_golden.py")]),

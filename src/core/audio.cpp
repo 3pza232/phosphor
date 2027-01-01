@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cstdlib>
 
 namespace phos {
 
@@ -22,9 +23,6 @@ constexpr int kPreemptTails = 8;
 constexpr size_t kMaxSamples = 128;
 constexpr float kTwoPi = 6.2831853f;
 constexpr float kMusicNoteVolume = 0.22f;  // 音序器单音音量（多轨叠加后的基准）
-constexpr int kSemitoneA4 = 69;
-constexpr float kFreqA4 = 440.0f;
-
 /// 音量夹到 0..1；非有限值（NaN / ±inf）当 0 处理。
 /// `std::clamp` 遇到 NaN 会**原样返回**，一个坏音量会污染整条混音，所以统一走这里
 float clamp01(float v) { return std::isfinite(v) ? std::clamp(v, 0.0f, 1.0f) : 0.0f; }
@@ -46,87 +44,7 @@ float ramp_toward(float& value, float target, float step) {
     return value;
 }
 
-/// 半音相对 A4 的频率
-float semitone_freq(int midi_note) {
-    return kFreqA4 * std::pow(2.0f, static_cast<float>(midi_note - kSemitoneA4) / 12.0f);
-}
-
-int note_name_to_midi(const std::string& note) {
-    if (note.size() < 2) return -1;
-    static const int kBase[] = {9, 11, 0, 2, 4, 5, 7};  // A B C D E F G
-    char letter = note[0];
-    int index = -1;
-    switch (letter) {
-        case 'C': case 'c': index = 2; break;
-        case 'D': case 'd': index = 3; break;
-        case 'E': case 'e': index = 4; break;
-        case 'F': case 'f': index = 5; break;
-        case 'G': case 'g': index = 6; break;
-        case 'A': case 'a': index = 0; break;
-        case 'B': case 'b': index = 1; break;
-        default: return -1;
-    }
-    int semitone = kBase[index];
-    size_t pos = 1;
-    if (note[pos] == '#') {
-        ++semitone;
-        ++pos;
-    } else if (note[pos] == 'b') {
-        --semitone;
-        ++pos;
-    }
-    if (pos >= note.size()) return -1;
-    int octave = 0;
-    for (; pos < note.size(); ++pos) {
-        if (note[pos] < '0' || note[pos] > '9') return -1;
-        octave = octave * 10 + (note[pos] - '0');
-    }
-    // MIDI: C4 = 60 → 八度 4 的 C
-    return (octave + 1) * 12 + semitone;
-}
-
 } // namespace
-
-float note_to_freq(const std::string& note) {
-    const int midi = note_name_to_midi(note);
-    if (midi < 0 || midi > 127) return 0.0f;
-    return semitone_freq(midi);
-}
-
-Wave wave_from_name(const std::string& name) {
-    if (name == "sine") return Wave::sine;
-    if (name == "triangle") return Wave::triangle;
-    if (name == "saw") return Wave::saw;
-    if (name == "noise") return Wave::noise;
-    return Wave::square;
-}
-
-bool percussion_spec(char token, ToneSpec& out) {
-    switch (token) {
-        case 'K':  // 底鼓：低频下扫
-            out.wave = Wave::sine;
-            out.freq = 120.0f;
-            out.freq_end = 45.0f;
-            out.dur = 0.14f;
-            out.volume = 0.55f;
-            out.release = 0.10f;
-            return true;
-        case 'S':  // 军鼓：噪声短促
-            out.wave = Wave::noise;
-            out.dur = 0.12f;
-            out.volume = 0.35f;
-            out.release = 0.09f;
-            return true;
-        case 'H':  // 踩镲：极短噪声
-            out.wave = Wave::noise;
-            out.dur = 0.04f;
-            out.volume = 0.20f;
-            out.release = 0.03f;
-            return true;
-        default:
-            return false;
-    }
-}
 
 // ---------------------------------------------------------------- 内部结构
 
@@ -180,7 +98,11 @@ Audio::~Audio() { shutdown(); }
 bool Audio::init(std::string& err) {
     if (active_) return true;
     context_ = std::make_unique<ma_context>();
-    if (ma_context_init(nullptr, 0, nullptr, context_.get()) != MA_SUCCESS) {
+    // 后台验收只允许空设备，仍按真实时间驱动回调、声部和混音器。
+    const ma_backend silent = ma_backend_null;
+    const char* test_backend = std::getenv("PHOS_TEST_AUDIO");
+    const bool isolated = test_backend && std::strcmp(test_backend, "null") == 0;
+    if (ma_context_init(isolated ? &silent : nullptr, isolated ? 1 : 0, nullptr, context_.get()) != MA_SUCCESS) {
         context_.reset();
         err = "audio context init failed";
         return false;

@@ -2,7 +2,8 @@
 
 用法: python td_checks.py [base_seed]
 """
-import json, os, sys, time
+import os
+import sys
 from td_play import Host, SAVES, load_saved_values
 
 PORT_BASE = 8000

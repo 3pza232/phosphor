@@ -1,5 +1,9 @@
 """td_help_shot.py —— 截 K 键位表（zh / en 各一张），核对新键位与 key_name 渲染。"""
-import json, os, socket, subprocess, time
+import json
+import os
+import socket
+import subprocess
+import time
 
 from _paths import run_root
 DEV = os.path.dirname(os.path.abspath(__file__))
@@ -21,11 +25,13 @@ class H:
         self.s = None
         for _ in range(120):
             try:
-                self.s = socket.create_connection(("127.0.0.1", port), timeout=0.5); break
+                self.s = socket.create_connection(("127.0.0.1", port), timeout=0.5)
+                break
             except OSError:
                 time.sleep(0.1)
         self.s.settimeout(20)
-        self.rl(); self.cmd({"cmd": "time.step", "frames": 1})
+        self.rl()
+        self.cmd({"cmd": "time.step", "frames": 1})
 
     def rl(self):
         while b"\n" not in self.buf:
@@ -34,7 +40,9 @@ class H:
         return json.loads(line.decode("utf-8", "replace"))
 
     def cmd(self, o):
-        o = dict(o); o["id"] = self.nid; self.nid += 1
+        o = dict(o)
+        o["id"] = self.nid
+        self.nid += 1
         self.s.sendall((json.dumps(o) + "\n").encode())
         while True:
             m = self.rl()

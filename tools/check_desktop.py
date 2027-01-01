@@ -4,12 +4,16 @@ import msvcrt
 import os
 import subprocess
 from uuid import uuid4
+from threading import Lock
 
 import win32con
 import win32event
 import win32job
 import win32process
 import win32service
+
+
+_spawn_lock = Lock()
 
 
 def run(command, log, env, timeout=180):
@@ -25,7 +29,7 @@ def run(command, log, env, timeout=180):
 
 
 def _launch(name, command, log, env, timeout):
-    # 此处只在串行窗口阶段调用。子进程继承测试桌面，超时或中断时连同 Player 一起回收。
+    # 只在创建进程时开放可继承句柄，避免并行任务持有其他日志。子进程继承测试桌面，超时或中断时连同 Player 一起回收。
     job = win32job.CreateJobObject(None, "")
     try:
         info = win32job.QueryInformationJobObject(job, win32job.JobObjectExtendedLimitInformation)
@@ -34,14 +38,17 @@ def _launch(name, command, log, env, timeout):
         start = win32process.STARTUPINFO()
         start.lpDesktop = name
         start.dwFlags = win32con.STARTF_USESTDHANDLES
-        with open(os.devnull, "rb") as empty:
+        with _spawn_lock, open(os.devnull, "rb") as empty:
             start.hStdInput = msvcrt.get_osfhandle(empty.fileno())
             start.hStdError = start.hStdOutput = msvcrt.get_osfhandle(log.fileno())
             os.set_handle_inheritable(start.hStdInput, True)
             os.set_handle_inheritable(start.hStdOutput, True)
             flags = subprocess.CREATE_NO_WINDOW | win32con.CREATE_SUSPENDED
-            process, thread, _, _ = win32process.CreateProcess(
-                command[0], subprocess.list2cmdline(command), None, None, True, flags, env, None, start)
+            try:
+                process, thread, _, _ = win32process.CreateProcess(
+                    command[0], subprocess.list2cmdline(command), None, None, True, flags, env, None, start)
+            finally:
+                os.set_handle_inheritable(start.hStdOutput, False)
         try:
             try:
                 win32job.AssignProcessToJobObject(job, process)

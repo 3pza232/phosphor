@@ -188,7 +188,6 @@ def dump(lines, x0, y0, w, h):
 
 
 def region_dump(lines, title):
-    row = lines[0]
     print("\n== %s ==" % title)
     # 内容区在整屏网格里的偏移：机身 2 行 + 顶栏，这里只做粗定位（找 PACK 边框）
     keys = ("PACK", "TYPE", "OIL", "POTION", "RATIONS", "CONSUMED", "EQUIPPED",

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import subprocess
 import wave
 from pathlib import Path
@@ -187,6 +188,8 @@ def window_test(root):
         h.send("cart.load", path=a.as_posix())
         h.step(35)
         state = h.state()["debug"]
+        if os.getenv("PHOS_TEST_AUDIO") == "null":
+            assert state["audio"], "测试音频后端未启动"
         if state["audio"]:
             assert state["sample"] > 0
         else:
@@ -238,6 +241,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--gl", action="store_true")
     gl = parser.parse_args().gl
+    if gl:
+        OUT = OUT / "gl"
     OUT.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=OUT) as temp:
         if gl:

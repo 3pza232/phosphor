@@ -4,7 +4,9 @@
 每个用例起一局干净进程，走控制通道真玩，读 debug_state 断言。
 用法: python td_features.py [base_seed]
 """
-import json, os, sys, time
+import json
+import os
+import sys
 from td_play import Host, Bot, SAVES
 from td_checks import Game
 
@@ -112,8 +114,8 @@ def test_reactor_priority(seed):
             return
         check("D: 建出反应堆", True)
         g.h.step("space")
-        found, dumped = False, False
-        reactor = [t for t in g.debug()["towers"] if t["type"] == "REACTOR"][0]
+        found = False
+        assert any(t["type"] == "REACTOR" for t in g.debug()["towers"])
         for _ in range(200):
             for e in g.debug()["enemies"]:
                 if e.get("reason") == "reactor":

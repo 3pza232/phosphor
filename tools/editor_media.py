@@ -3,6 +3,7 @@
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import os
 import time
 import tkinter as tk
 from tkinter import ttk
@@ -127,7 +128,7 @@ class Media(ttk.Frame):
         if self.timer:
             self.after_cancel(self.timer)
             self.timer = None
-        if self.audio and self.running:
+        if self.audio and self.running and os.getenv("PHOS_TEST_AUDIO") != "null":
             winsound.PlaySound(None, 0)
         self.running = False
 
@@ -135,10 +136,11 @@ class Media(ttk.Frame):
         self.stop()
         if self.audio:
             try:
-                winsound.PlaySound(
-                    str(self.clip),
-                    winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
-                )
+                if os.getenv("PHOS_TEST_AUDIO") != "null":
+                    winsound.PlaySound(
+                        str(self.clip),
+                        winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
+                    )
             except RuntimeError as error:
                 self.status(str(error))
                 return

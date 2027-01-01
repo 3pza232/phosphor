@@ -1,5 +1,6 @@
 """td_repair_shot.py —— 造一处"反应堆被拆 + 维修塔治疗"的场面并截图，肉眼核对治疗特效。"""
-import os, sys
+import os
+import sys
 from td_checks import Game
 
 DEV = os.path.dirname(os.path.abspath(__file__))

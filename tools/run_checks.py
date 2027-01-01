@@ -127,7 +127,40 @@ def run_gate(gate, logs, desktop=None):
             log.write(f"\n{type(error).__name__}: {error}\n".encode())
             code = 1
     return dict(key=key, what=what, exit=code, seconds=round(time.perf_counter() - started, 2),
-                log=path.as_posix())
+                log=path.as_posix(), started=started, finished=time.perf_counter())
+
+
+def run_headless(queue, jobs, logs, record):
+    # 共享同一个线程池。卡带和主题按索引分片，每片有独立的目录、进程和日志。
+    groups = {}
+    pending = {}
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        for key, what, command in queue:
+            count = min(jobs, {"cart": 4, "theme": 3}.get(key, 1))
+            groups[key] = []
+            for index in range(count):
+                gate = (key, what, command)
+                if count > 1:
+                    gate = (f"{key}_{index}", what, [*command, "--shard", str(index), str(count)])
+                pending[pool.submit(run_gate, gate, logs)] = (key, count)
+        for task in as_completed(pending):
+            key, count = pending[task]
+            row = task.result()
+            if count == 1:
+                record(row)
+                continue
+            parts = groups[key]
+            parts.append(row)
+            if len(parts) == count:
+                parts.sort(key=lambda part: (bool(part["exit"]), part["key"]))
+                path = logs / f"{key}.log"
+                with path.open("wb") as output:
+                    for part in parts:
+                        output.write(Path(part["log"]).read_bytes() + b"\n")
+                record(dict(row, key=key, log=path.as_posix(), parts=parts,
+                            started=min(p["started"] for p in parts), finished=max(p["finished"] for p in parts),
+                            exit=next((item["exit"] for item in parts if item["exit"]), 0),
+                            seconds=round(max(p["finished"] for p in parts) - min(p["started"] for p in parts), 2)))
 
 
 def main() -> int:
@@ -137,8 +170,8 @@ def main() -> int:
     mode.add_argument("--background", action="store_true", help="包含隔离桌面上的窗口检查（Windows、pywin32）")
     mode.add_argument("--quick", action="store_true", help="仅跑常用无头检查，不代替完整回归")
     parser.add_argument("--only", nargs="+", metavar="KEY", help="只跑指定项，窗口项需显式选择窗口模式")
-    parser.add_argument("--jobs", type=int, default=min(4, max(1, (os.cpu_count() or 2) // 2)),
-                        help="无头并行上限，默认最多 4，设 1 串行排查")
+    parser.add_argument("--jobs", type=int, default=min(6, max(1, (os.cpu_count() or 2) // 2)),
+                        help="无头并行上限，默认最多 6，设 1 串行排查")
     parser.add_argument("--verbose", action="store_true", help="同时输出各项的完整日志")
     parser.add_argument("--list", action="store_true", help="只列出本次检查，不运行")
     parser.add_argument("--json", type=Path, metavar="PATH", help="写出各项耗时、日志和退出码")
@@ -163,12 +196,14 @@ def main() -> int:
         return 0
 
     desktop = None
+    if args.background:
+        os.environ["PHOS_TEST_AUDIO"] = "null"
     if args.background and gui:
         try:
             import check_desktop as desktop
         except ImportError:
             parser.error("隔离桌面需要 Windows 和 pywin32，未启动任何窗口")
-    mode_name = "background" if desktop else "gui" if gui else "headless"
+    mode_name = "background" if args.background else "gui" if gui else "headless"
     logs = args.json.with_suffix(".logs") if args.json else Path("tests-out/logs/checks")
     if logs == args.json:
         parser.error("--json 的输出文件名不能与日志目录相同")
@@ -187,19 +222,25 @@ def main() -> int:
         status = f"FAIL {row['exit']}  {row['log']}" if failed else "ok"
         print(f"  {key:15} {row['seconds']:7.2f}s  {status}", flush=True)
 
-    # 两项耗时最长的全量遍历优先。串行排查保留登记顺序，窗口阶段独占桌面和渲染器。
-    # 重点卡带冷启动会连续加载多个 Lua 模块，共用入口墙钟预算。避免和全量遍历抢磁盘。
+    # 先派耗时长的任务。单线程保留原顺序，窗口阶段使用独立目录与桌面。
     isolated = [g for g in cpu if g[0] == "flagship" and args.jobs > 1]
     queue = [g for g in cpu if g not in isolated]
     if args.jobs > 1:
-        queue.sort(key=lambda g: g[0] not in ("cart", "theme"))
-    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        for task in as_completed([pool.submit(run_gate, gate, logs) for gate in queue]):
-            record(task.result())
+        priority = ("cart", "theme", "leviathan", "player", "net", "project")
+        queue.sort(key=lambda g: priority.index(g[0]) if g[0] in priority else len(priority))
+    run_headless(queue, args.jobs, logs, record)
+    # 多模块冷启动共享入口墙钟预算，避免和其他门禁争用磁盘。
     for gate in isolated:
         record(run_gate(gate, logs))
-    for gate in gui:
-        record(run_gate(gate, logs, desktop))
+    # 不与无头阶段争抢磁盘。隔离桌面各有焦点，可见窗口与单线程排查保持串行。
+    if desktop and args.jobs > 1:
+        priority = ("editor", "player_gl", "editor_map", "window", "editor_code", "engine_gl", "gl")
+        gui_queue = sorted(gui, key=lambda g: priority.index(g[0]) if g[0] in priority else len(priority))
+    else:
+        gui_queue = gui
+    with ThreadPoolExecutor(max_workers=min(3, args.jobs) if desktop else 1) as pool:
+        for task in as_completed([pool.submit(run_gate, gate, logs, desktop) for gate in gui_queue]):
+            record(task.result())
 
     rows = [results[key] for key, _, _ in cpu + gui]
     failures = [row["key"] for row in rows if row["exit"]]

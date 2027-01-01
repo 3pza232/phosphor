@@ -3,7 +3,12 @@
 用控制通道真玩：读 debug_state 断言数据，读 screen.read 断言侧栏文案，
 另存两张 PNG（光标在塔上 / 在空地）供肉眼比对射程圈。
 """
-import json, os, socket, subprocess, sys, time
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
 
 from _paths import run_root
 DEV = os.path.dirname(os.path.abspath(__file__))
@@ -54,7 +59,9 @@ class Host:
         return json.loads(line.decode("utf-8", "replace"))
 
     def send(self, o):
-        o = dict(o); o["id"] = self.next_id; self.next_id += 1
+        o = dict(o)
+        o["id"] = self.next_id
+        self.next_id += 1
         self.sock.sendall((json.dumps(o) + "\n").encode())
         return o["id"]
 

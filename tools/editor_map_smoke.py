@@ -1,6 +1,7 @@
 """真实 Tk 窗口操作、模板项目与字符地图往返。仅使用隔离目录。"""
 
 from contextlib import ExitStack
+import os
 import subprocess
 import wave
 from pathlib import Path
@@ -77,7 +78,13 @@ def verify(tmp):
             output.writeframes(bytes(8000))
         m.open(clip, clip.read_bytes())
         assert m.duration == 0.5
-        with patch("winsound.PlaySound") as sound:
+        # 两条路径都替换物理输出，检查计时器与播放请求。
+        with patch("winsound.PlaySound") as sound, patch.dict(os.environ, PHOS_TEST_AUDIO="null"):
+            m.play()
+            assert m.timer
+            m.stop()
+            sound.assert_not_called()
+        with patch("winsound.PlaySound") as sound, patch.dict(os.environ, PHOS_TEST_AUDIO="device"):
             m.play()
             assert m.timer and sound.called
             m.stop()

@@ -25,7 +25,6 @@
 
 用法: python balance_model.py
 """
-import math
 
 # ── 敌人最小输入表（与 enemies.lua / waves.lua MODEL_ENEMY 三处同步）──
 ENEMY = {
@@ -93,21 +92,24 @@ HP_GROWTH_1 = 1.0   # 标定：第 1 波（NORMAL）血乘子 = 1.0（开局面�
 def dps(d):   return d["dps"] if "dps" in d else d["dmg"] / d["rate"]
 def firepower(d):
     f = dps(d) * d["range"]
-    if "splash" in d: f *= (1.0 + d["splash"])
-    if "chain" in d:  f *= d["chain"]
+    if "splash" in d:
+        f *= (1.0 + d["splash"])
+    if "chain" in d:
+        f *= d["chain"]
     return f
 def fpc():
     vals = sorted(firepower(d) / d["cost"] for d in TOWERS.values())
-    n = len(vals); m = n // 2
+    n = len(vals)
+    m = n // 2
     return vals[m] if n % 2 else 0.5 * (vals[m - 1] + vals[m])
 FPC = fpc()
 
 # 每金攻击塔带来的耗电（均值）；范围供电约束下：G·DRAW_RATIO ≤ BASE + (I−G)·SUPPLY_PER_GOLD
 DRAW_RATIO = (sum(d["draw"] for d in TOWERS.values()) / len(TOWERS)) \
              / (sum(d["cost"] for d in TOWERS.values()) / len(TOWERS))
-def attack_gold(I):
-    g = (I + BASE_SUPPLY * SUPPLY_PER_GOLD) / (1.0 + DRAW_RATIO / SUPPLY_PER_GOLD)
-    return min(g, I)
+def attack_gold(income):
+    g = (income + BASE_SUPPLY * SUPPLY_PER_GOLD) / (1.0 + DRAW_RATIO / SUPPLY_PER_GOLD)
+    return min(g, income)
 
 def base_hp(kind):
     e = ENEMY[kind]
@@ -199,7 +201,8 @@ def _nums(seg, *keys):
 def check_sync():
     """三处同步自检：enemies.lua / waves.lua 的 MODEL_ENEMY / 本文件的 ENEMY ——
     以及 towers.lua 推出的 FPC 与 waves.lua 里写死的 FPC。失败只告警，不阻断。"""
-    import os, re
+    import os
+    import re
     here = os.path.dirname(os.path.abspath(__file__))
     root = os.path.join(here, "../../..", "package", "carts", "towerdef")
     problems = []

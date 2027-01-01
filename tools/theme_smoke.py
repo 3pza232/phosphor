@@ -1,4 +1,5 @@
 """Exercise factory themes, startup animations and theme-independent cartridge surfaces."""
+import argparse
 import json
 import re
 import subprocess
@@ -83,22 +84,32 @@ def check_bezel():
 
 
 def main():
+    global OUT
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--shard", nargs=2, type=int, default=(0, 1), metavar=("INDEX", "COUNT"))
+    index, count = parser.parse_args().shard
+    if not 0 <= index < count:
+        parser.error("分片下标越界")
+    if count > 1:
+        OUT = OUT / f"part-{index}"
     OUT.mkdir(parents=True, exist_ok=True)
-    check_bezel()
+    if index == 0:
+        check_bezel()
     skins = sorted(p.name for p in Path("theme/skin").iterdir() if p.is_dir())
     boots = sorted(p.name for p in Path("theme/boot").iterdir() if p.is_dir())
-    for skin in skins:
+    for skin in skins[index::count]:
         capture(skin, "default", 264, skin)
-    for i, boot in enumerate(boots):
+    for i, boot in list(enumerate(boots))[index::count]:
         capture(skins[i % len(skins)], boot, 131, "boot-" + boot)
         capture("inkstone", boot, 451, None)
-    for game, keys in GAMES.items():
+    games = list(GAMES.items())[index::count]
+    for game, keys in games:
         reference = check_cart("default", game, keys)
         for skin in ("inkstone", "bare"):
             actual = check_cart(skin, game, keys)
             if reference.size != actual.size or ImageChops.difference(reference, actual).getbbox():
                 raise RuntimeError(f"{game} changed with {skin}")
-    print(f"passed {len(skins)} skins, {len(boots)} boots, {3 * len(GAMES)} game scenes")
+    print(f"passed {len(skins[index::count])} skins, {len(boots[index::count])} boots, {3 * len(games)} game scenes")
 
 
 if __name__ == "__main__":

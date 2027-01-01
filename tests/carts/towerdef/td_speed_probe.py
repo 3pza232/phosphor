@@ -4,7 +4,12 @@
 （dt*speed 有没有真的生效）。同时验证循环（到顶后 . 应该回到 1，而不是无效）。
 主机 cwd 必须是 build 根（字体/主题按运行目录找）。
 """
-import json, os, socket, subprocess, sys, time
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
 
 from _paths import run_root
 DEV = os.path.dirname(os.path.abspath(__file__))
@@ -47,7 +52,9 @@ class Host:
         return json.loads(line.decode("utf-8", "replace"))
 
     def send(self, obj):
-        obj = dict(obj); obj["id"] = self.next_id; self.next_id += 1
+        obj = dict(obj)
+        obj["id"] = self.next_id
+        self.next_id += 1
         self.sock.sendall((json.dumps(obj) + "\n").encode("utf-8"))
         return obj["id"]
 

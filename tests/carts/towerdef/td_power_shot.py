@@ -7,7 +7,9 @@
   power_4_base_panel.png    光标在磁基磁芯上 → 侧栏"发电 a/200"
 用法: python td_power_shot.py [seed]
 """
-import os, re, sys
+import os
+import re
+import sys
 from _paths import run_root  # noqa: F401  (确保 dev 目录可导入)
 from td_checks import Game
 

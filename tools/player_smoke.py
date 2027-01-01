@@ -167,6 +167,9 @@ function draw() phos.screen.print(2,2,label,phos.color.white) end
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gl", action="store_true")
+    gl = parser.parse_args().gl
+    if gl:
+        OUT = OUT / "gl"
     OUT.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=OUT) as temp:
-        verify(Path(temp), parser.parse_args().gl)
+        verify(Path(temp), gl)

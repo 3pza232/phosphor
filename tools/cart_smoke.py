@@ -198,7 +198,14 @@ def main() -> int:
     parser.add_argument("--frames", type=int, default=DEFAULT_FRAMES, help="每遍跑多少逻辑帧")
     parser.add_argument("--no-soak", action="store_true",
                         help="跳过「把卡带玩起来」的驱动局（只测主机属性时用）")
+    parser.add_argument("--shard", nargs=2, type=int, default=(0, 1), metavar=("INDEX", "COUNT"))
     args = parser.parse_args()
+    index, count = args.shard
+    if not 0 <= index < count:
+        parser.error("分片下标越界")
+    global SCRATCH_DIR
+    if count > 1:
+        SCRATCH_DIR = SCRATCH_DIR / f"part-{index}"
 
     if not Path(EXE).exists():
         raise SystemExit(f"{EXE} 不存在——请在含 phosphor-shell.exe 的构建目录里运行")
@@ -208,6 +215,10 @@ def main() -> int:
     if not carts:
         raise SystemExit("没有可测的卡带（carts/ 下没有能加载的卡带？）")
 
+    # 分散三个长局，避免终末灾兽和象棋落在同一片。单跑保持调用顺序。
+    if count > 1:
+        heavy = ("leviathan", "xiangqi", "beyond-horizon")
+        carts = sorted(carts, key=lambda c: (heavy.index(c) if c in heavy else len(heavy), c))[index::count]
     report, _ = reporter("cart smoke")
     print(f"  参数: seed={args.seed} frames={args.frames}   卡带 {len(carts)} 张，各跑两遍")
     report.check(not broken, "carts/ 下没有加载失败的卡带"
@@ -238,6 +249,7 @@ def main() -> int:
         if not same:
             print(f"        两遍的产物留在 {SCRATCH_DIR}/（{cart_id}.run1.* 与 .run2.*）")
             print(f"        {first_difference(text, text2)}")
+            print("        第二遍退出码", code2, err2[-1200:])
 
         if not args.no_soak:
             clean, detail = soak(cart_id)

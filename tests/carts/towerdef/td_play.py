@@ -9,7 +9,13 @@
   * 不每步 state.query：本地推算光标，只在换相位/每 poll 帧查一次对齐。
   * 逻辑速度拉到 3x（period x2），同样帧数推进 3 倍游戏时间。
 """
-import json, os, socket, subprocess, sys, time, math
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import math
 
 from _paths import run_root
 

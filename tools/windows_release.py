@@ -108,7 +108,7 @@ def release(rehearse, gui, previous=None):
         targets = ["--target", "phosphor-web", "phosphor-mini"] if folder == BUILD / "web" else []
         subprocess.run(["cmake", "--build", folder, *targets, "-j", "6"], cwd=REPO, check=True)
     if not rehearse:
-        subprocess.run([sys.executable, REPO / "tools/release_check.py", "--gui"], cwd=REPO, check=True)
+        subprocess.run([sys.executable, REPO / "tools/release_check.py", "--background"], cwd=REPO, check=True)
     OUT.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=OUT, prefix="release-") as folder:
         work = Path(folder)

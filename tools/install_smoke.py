@@ -31,7 +31,7 @@ class Sandbox:
         self.local.mkdir()
         (self.local / ".phosphor-test").touch()
         win = Path(os.environ["SystemRoot"])
-        self.env = dict(SystemRoot=str(win), WINDIR=str(win), PATH=str(win / "System32"),
+        self.env = dict(PHOS_TEST_AUDIO="null", SystemRoot=str(win), WINDIR=str(win), PATH=str(win / "System32"),
                         COMSPEC=str(win / "System32/cmd.exe"), TEMP=str(self.local), TMP=str(self.local),
                         USERPROFILE=str(self.local), APPDATA=str(self.local), LOCALAPPDATA=str(self.local),
                         PHOSPHOR_SETUP_TEST="1")
