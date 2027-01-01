@@ -264,6 +264,10 @@ void register_ui_api(sol::state& lua, HostContext& host) {
 
     // 声明式界面：与主机外壳共用 ui/ 的组件树（见 api/ui_render.cpp）
     register_cart_ui_api(lua, host);
+    static constexpr char source[] =
+#include "pixel_ui.inc"
+    ;
+    lua.script(source, "@phos/pixel_ui.lua", sol::load_mode::text);
 
     ui["region"] = [&host](int x, int y, int w, int h, sol::optional<sol::table> opts) {
         std::string anchor = "screen";

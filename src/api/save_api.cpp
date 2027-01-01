@@ -2,7 +2,7 @@
 
 #include "api/host_api.hpp"
 #include "api/inspect.hpp"
-#include "cart/cartridge.hpp"
+#include "storage/save_store.hpp"
 
 #include <sol/sol.hpp>
 
@@ -134,6 +134,7 @@ class SaveConversion {
         } else {
             if (out) *out = Value::of_object();
             std::set<std::string> keys;
+        lua_Integer last = 0;
             bool first = true;
             for (const auto& item : t) {
                 if (!first && !spend(1)) return false;
@@ -205,13 +206,28 @@ void register_save_api(sol::state& lua, HostContext& host) {
     };
     // 存档槽：0 = 默认档，1..9 = 独立槽位（同一卡带的多份进度/多存档）
     save["slot"] = [&host](int slot) -> bool {
-        return host.cart && host.cart->open_save_slot(slot);
+        return host.save && host.save->select_slot(slot);
     };
     save["slot_index"] = [&host]() -> int {
-        return host.cart ? host.cart->save_slot() : 0;
+        return host.save ? host.save->slot() : 0;
     };
     save["erase"] = [&host](const std::string& key) -> bool {
         return host.save && host.save->erase(key);
+    };
+    save["erase_many"] = [&host](const sol::object& input) {
+        if (!host.save || !input.is<sol::table>()) return false;
+        std::set<std::string> keys;
+        lua_Integer last = 0;
+        for (const auto& item : input.as<sol::table>()) {
+            if (!is_lua_integer(item.first) || item.second.get_type() != sol::type::string ||
+                keys.size() >= SaveStore::kMaxEntries) return false;
+            const auto index = item.first.as<lua_Integer>();
+            const auto name = item.second.as<std::string_view>();
+            if (index < 1 || name.empty() || name.size() > SaveStore::kMaxKeyLength ||
+                !keys.emplace(name).second) return false;
+            if (index > last) last = index;
+        }
+        return last == static_cast<lua_Integer>(keys.size()) && host.save->erase_many(keys);
     };
     save["export"] = [&host]() -> std::string {
         return host.save ? host.save->export_code() : std::string();

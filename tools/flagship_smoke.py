@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 from phos import Host
 
@@ -25,7 +26,7 @@ def press(host, keys):
 @contextmanager
 def play(cart, root):
     root.mkdir(parents=True, exist_ok=True)
-    with Host(cart="carts/" + cart, headless=True,
+    with Host(cart="carts/" + cart, headless=True, log_path=str(root / f"{cart}-{uuid4().hex}.log"),
               extra=("--seed", "1", "--recent", str(root / "recent.txt"),
                      "--save-dir", str(root / cart))) as host:
         # 按键可能关闭错误面板。先核实装载，再按原帧数进入游戏。
@@ -96,8 +97,12 @@ def main():
             state = press(host, "a space y")
             assert state["boost"] > 7 and state["airstrike_cd"] > 39, state
             press(host, "s")
-            state = press(host, "up a")
-            assert state.get("boost", 0) > 7, state
+            with play("towerdef", root) as other:
+                state = press(host, "up a")
+                assert state.get("boost", 0) > 7, state
+                assert press(other, "up a")["phase"] == "menu"
+            with play("towerdef", root) as reopened:
+                assert observe(reopened, "consumed")["save_used"]
             print("tower overdrive + restore")
         with play("worms", root) as host:
             state = press(host, "up start c")

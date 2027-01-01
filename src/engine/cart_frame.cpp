@@ -1,7 +1,8 @@
 #include "engine/cart_frame.hpp"
 
 #include "api/host_api.hpp"
-#include "cart/cartridge.hpp"
+#include "api/scene.hpp"
+#include "api/script_session.hpp"
 #include "core/audio.hpp"
 #ifndef PHOS_OFFLINE
 #include "net/net.hpp"
@@ -16,7 +17,7 @@ void begin(HostContext& host, Screen& overlay, float dt) {
     if (host.net) host.net->tick();
 #endif
     if (host.audio)
-        host.audio->set_paused(host.cart->scenes().wants_audio_pause(), Audio::PauseSource::scene);
+        host.audio->set_paused(host.scenes->wants_audio_pause(), Audio::PauseSource::scene);
     host.time += dt;
     host.ime_wanted = false;
     if (host.toasts) host.toasts->update(dt);

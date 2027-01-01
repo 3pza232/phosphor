@@ -14,6 +14,7 @@
 #include "agent/debug_console.hpp"
 #include "api/host_api.hpp"
 #include "cart/cartridge.hpp"
+#include "engine/host_cart.hpp"
 #include "core/audio.hpp"
 #include "core/config.hpp"
 #include "core/crt.hpp"
@@ -285,7 +286,7 @@ private:
     AgentServices agent_services_;
     std::string cart_path_;  // 当前卡带路径（供 cart.reload）
 
-    /// 当前宿主脚本会话的 RAII 绑定（见 api/host_api.hpp 的 HostCartBinding）。
+    /// 当前宿主脚本会话的 RAII 绑定（见 engine/host_cart.hpp 的 HostCartBinding）。
     /// 持有开机脚本或游戏，声明在最后。Lua 终结回调和会话清理都必须早于设备析构。
     std::optional<HostCartBinding> script_binding_;
 };

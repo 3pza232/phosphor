@@ -67,7 +67,7 @@ target_include_directories(phos_core PRIVATE ${EXTERN}/miniaudio)
 target_link_libraries(phos_ui PUBLIC phos_core)
 # 可嵌入的 Lua 卡带运行库，含 CPU 呈现。与桌面共用同一组编译单元。
 set(PHOS_ENGINE_SOURCES ${PHOS_SOURCES})
-list(FILTER PHOS_ENGINE_SOURCES INCLUDE REGEX "/src/(api/|cart/|engine/|net/|platform/socket[.]cpp|render/(font|screen_image)[.]cpp)")
+list(FILTER PHOS_ENGINE_SOURCES INCLUDE REGEX "/src/(api/|cart/|storage/|engine/|net/|platform/socket[.]cpp|render/(font|screen_image)[.]cpp)")
 if(EMSCRIPTEN OR ANDROID)
     list(FILTER PHOS_ENGINE_SOURCES EXCLUDE REGEX "/src/(net/|platform/socket[.]cpp)")
 endif()
@@ -75,6 +75,11 @@ list(FILTER PHOS_SOURCES EXCLUDE REGEX "/src/(web|android)/")
 list(REMOVE_ITEM PHOS_SOURCES ${PHOS_ENGINE_SOURCES})
 add_library(phos_engine STATIC ${PHOS_ENGINE_SOURCES})
 add_library(phos::engine ALIAS phos_engine)
+# 在每种宿主中内嵌同一份 Lua 控件库。更新脚本会触发重新生成。
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/api/pixel_ui.lua)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/api/pixel_ui.lua" PHOS_PIXEL_UI)
+configure_file(src/api/pixel_ui.in pixel_ui.inc @ONLY)
+set_property(SOURCE src/api/ui_api.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_features(phos_engine PUBLIC cxx_std_17)
 target_include_directories(phos_engine PRIVATE ${EXTERN}/stb ${EXTERN}/sol2)
 target_link_libraries(phos_engine PUBLIC phos_ui PRIVATE lua miniz)
@@ -251,14 +256,15 @@ if(PHOSPHOR_BUILD_TESTS)
     add_executable(phosphor-tests
         tests/main.cpp
         tests/test_core.cpp
+        tests/test_saves.cpp
         tests/test_graphics.cpp
         tests/test_world.cpp
         tests/test_ui.cpp
         tests/test_shell_ui.cpp
         src/app/save_catalog.cpp
         src/pack/builtin.cpp
-        src/cart/save_store.cpp
-        src/cart/cart_files.cpp)
+        src/storage/save_store.cpp
+        src/storage/cart_files.cpp)
     target_include_directories(phosphor-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     # 符号表：崩溃时 gdb 能指到行；不改变优化级别（测的是 Release 代码）
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

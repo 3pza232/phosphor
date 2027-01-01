@@ -123,6 +123,13 @@ def main() -> int:
     if not api or f"当前世代 1~{api[1]}，" not in files["docs/cart-format.md"].read_text(encoding="utf8"):
         errors.append("docs/cart-format.md 的当前世代与 kPhosApiVersion 不一致")
 
+    reference = files["docs/api-reference.md"].read_text(encoding="utf8")
+    for term in ("有符号 64 位整数", "phos.save.erase_many(", "phos.ui.canvas("):
+        if term not in reference:
+            errors.append(f"docs/api-reference.md 缺少接口说明 {term}")
+    if "当前世代 **" in files["docs/engine/layers.md"].read_text(encoding="utf8"):
+        errors.append("图层历史文档应引用卡带格式中的世代说明")
+
     # 检查规范中的允许列表，不以某次构建恰好用到的边推断是否允许。
     documented = {}
     for _, line in prose(files["docs/engine/architecture.md"]):

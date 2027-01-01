@@ -2,10 +2,11 @@
 
 #include "core/cabinet.hpp"
 
-#include "cart/cart_files.hpp"
+#include "storage/cart_files.hpp"
 #include "core/cart_info.hpp"
-#include "cart/save_store.hpp"
-#include "cart/scene.hpp"
+#include "storage/save_store.hpp"
+#include "api/scene.hpp"
+#include "api/script_session.hpp"
 #include "core/defaults.hpp"
 
 #include <sol/sol.hpp>
@@ -41,7 +42,7 @@ struct ShelfDrawContext {
 
 /// 一张已加载的卡带（或主机自带的 Lua 动画脚本，如皮肤的开机动画）：
 /// 独立 Lua 沙箱 + 生命周期。主机永不因卡带而死：一切 Lua 错误被捕获。
-class Cartridge {
+class Cartridge final : public ScriptSession {
 public:
     /// 装配时传入的宿主及其设备必须比脚本活得久，包括 Lua 关闭时的终结回调。
     ~Cartridge();
@@ -59,18 +60,18 @@ public:
     bool shelf_draw(const ShelfDrawContext& ctx);
 
     /// 每逻辑帧调用。Lua 错误返回 false（此后卡带不可再用）。
-    bool update(float dt);
-    bool draw();
+    bool update(float dt) override;
+    bool draw() override;
 
     /// 场景栈：卡带侧的"界面/模态层"（phos.scene）。由引擎按固定顺序推进/绘制
     SceneStack& scenes() { return scenes_; }
     const SceneStack& scenes() const { return scenes_; }
     /// 栈顶是否有声明 pause_world 的场景（真 = App 跳过本卡带的 update）
-    bool scene_pause_world() const { return scenes_.pause_world(); }
+    bool scene_pause_world() const override { return scenes_.pause_world(); }
     /// 推进栈顶场景（脚本错误 → 设置 error_ 并返回 false）
-    bool scene_update(float dt);
+    bool scene_update(float dt) override;
     /// 从底到顶绘制场景（在卡带 draw 之后调用，压在世界之上）
-    bool scene_draw();
+    bool scene_draw() override;
 
     const CartInfo& info() const { return info_; }
     const std::string& error() const { return error_; }
@@ -79,11 +80,6 @@ public:
     /// 存档句柄：manifest 未声明 `save = true` 时返回 nullptr。
     /// 主机侧读存档（磁带码菜单）走这里，不必知道卡带内部怎么存
     SaveStore* save() { return info_.wants_save ? &save_ : nullptr; }
-    /// 切换存档槽（0..SaveStore::kMaxSlot）：重新打开同一卡带的对应档，
-    /// 指针不变（API 持有的 &save_ 仍然有效）；返回是否成功打开
-    bool open_save_slot(int slot);
-    int save_slot() const { return save_slot_; }
-
     /// Lua 堆占用（KB），供调试台观测
     int lua_memory_kb() const;
 
@@ -93,7 +89,7 @@ public:
     std::string debug_state_json();
 
     /// phos.observe 的落点：登记一份"查询时求值"的观测表
-    void set_observe(sol::table spec) { observe_ = spec; }
+    void set_observe(sol::table spec) override { observe_ = spec; }
     bool has_observe() const { return observe_.valid(); }
     /// agent 观测：读取卡带 Lua 全局变量（点分路径，如 `score`、`cfg.level`）；
     /// 不存在或不可序列化时返回空串
@@ -122,7 +118,7 @@ public:
     /// 名字空或 get 不是函数则拒。
     bool debug_register(Localized name, std::vector<Localized> group, DebugKind kind,
                         sol::protected_function get, sol::protected_function set, float min,
-                        float max, float step);
+                        float max, float step) override;
 
     size_t debug_param_count() const { return debug_regs_.size(); }
 
@@ -161,8 +157,6 @@ private:
     sol::protected_function draw_fn_;
     CartFiles files_;  // 持有包引用：卡带存活期间 API 可随时读取包内资源
     CartInfo info_;
-    std::string save_dir_;
-    int save_slot_ = 0;
     SaveStore save_;
     std::vector<DebugRegistration> debug_regs_;  // phos.debug.number 登记的参数
     std::string error_;

@@ -663,6 +663,95 @@ function phos.panel.clear(fg, bg) end
 ---@class phos.ui
 phos.ui = {}
 
+---@class phos.PixelEvent
+---@field id? string
+---@field kind "activate"|"change"|"cancel"
+---@field value? number|string|boolean
+
+---@class phos.PixelNode
+---@field id? string 交互节点必须唯一
+---@field kind? "stack"|"panel"|"column"|"row"|"grid"|"scroll"|"text"|"image"|"badge"|"button"|"slider"|"progress"|"switch"|"check"|"choice"|"field"|"rule"|"custom"
+---@field children? phos.PixelNode[]
+---@field x? number
+---@field y? number
+---@field w? number|string 像素或百分比
+---@field h? number|string
+---@field anchorX? number
+---@field anchorY? number
+---@field grow? number
+---@field gap? integer
+---@field padding? integer
+---@field padX? integer
+---@field padY? integer
+---@field columns? integer
+---@field align? "start"|"center"|"end"
+---@field alignSelf? "start"|"center"|"end"
+---@field justify? "start"|"center"|"end"|"between"
+---@field class? string
+---@field clip? boolean
+---@field modal? boolean
+---@field block? boolean
+---@field hidden? boolean
+---@field disabled? boolean
+---@field focusable? boolean
+---@field bg? phos.Color
+---@field fg? phos.Color
+---@field gradient? phos.Color
+---@field border? phos.Color
+---@field stroke? integer
+---@field accent? phos.Color
+---@field hover? phos.Color
+---@field pressed? phos.Color
+---@field focus? phos.Color
+---@field radius? integer
+---@field opacity? number
+---@field shadow? table
+---@field primary? boolean
+---@field text? string
+---@field textAlign? "left"|"center"|"right"
+---@field size? integer
+---@field inset? integer
+---@field lineHeight? integer
+---@field overflow? "visible"|"ellipsis"
+---@field outline? table
+---@field textShadow? table
+---@field placeholder? string
+---@field limit? integer
+---@field buffer? phos.TextField
+---@field image? phos.Image|phos.Canvas
+---@field slice? integer 九宫格边距
+---@field fit? "contain"|"stretch"
+---@field tint? phos.Color
+---@field angle? number
+---@field value? number|string|boolean
+---@field min? number
+---@field max? number
+---@field step? number
+---@field offset? number
+---@field speed? number
+---@field thickness? integer
+---@field items? string[]
+---@field paint? fun(canvas:phos.Canvas,x:integer,y:integer,w:integer,h:integer,state:table)
+
+---@class phos.PixelView
+---@field canvas phos.Canvas
+---@field theme table
+---@field set fun(self:phos.PixelView,root:phos.PixelNode):phos.PixelView
+---@field update fun(self:phos.PixelView,dt:number,input?:table):phos.PixelEvent[]
+---@field draw fun(self:phos.PixelView,layer?:string):phos.Canvas
+---@field find fun(self:phos.PixelView,id:string):phos.PixelNode|nil
+---@field focus fun(self:phos.PixelView,id?:string):string|nil
+---@field rect fun(self:phos.PixelView,id:string):integer,integer,integer,integer
+---@field animate fun(self:phos.PixelView,id:string,key:string,target:number,duration:number)
+---@field release fun(self:phos.PixelView)
+
+---API 18。每个界面创建一次，update 负责交互，draw 绘制并可提交到图层。
+---@param width integer
+---@param height integer
+---@param theme? table
+---@return phos.PixelView
+function phos.ui.canvas(width, height, theme) end
+
 ---瞬时提示：内容区底边居中浮一条消息，几秒后自动消失。
 ---不接管输入、不冻结世界；连续调用时只显示最新几条。
 ---@param text string
@@ -1325,7 +1414,12 @@ function phos.save.write_many(changes) end
 ---@return string|number|boolean|table|nil 写入时的类型
 function phos.save.read(key) end
 
----删除键
+---API 18。一次提交删除多个键，重复键、空列表、冲突或写入失败时返回 false。
+---@param keys string[] 连续数组
+---@return boolean
+function phos.save.erase_many(keys) end
+
+---删除键。键不存在时仍检查当前槽的快照。
 ---@param key string
 ---@return boolean 是否写入成功
 function phos.save.erase(key) end

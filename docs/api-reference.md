@@ -578,7 +578,7 @@ API 10 的 `beep`、`note`、`play_sample` 可设置 `pan`（-1 左，0 居中�
 
 ## phos.ui
 
-界面分两层：
+需要像素布局和自绘控件时使用 API 18 的 `phos.ui.canvas`。字符网格界面保留以下两层。
 
 - **声明式界面**（`phos_api = 7`，推荐）：`phos.ui.render(spec)` 提交一棵元素树，
   布局、焦点、滚动、勾选、文本输入与主题配色由引擎负责——卡带只声明"有什么"。
@@ -588,6 +588,69 @@ API 10 的 `beep`、`note`、`play_sample` 可设置 `pan`（-1 左，0 居中�
 
 两层的配色都取自脚本色板（与 `phos.color` 同源）。坐标是**内容区局部坐标**
 （0-based）；`surface = "panel"` 时是面板局部坐标。
+
+### 像素界面（API 18）
+
+在 `manifest.lua` 声明 `phos_api = 18`。`phos.ui.canvas` 把一棵 Lua 表组成的控件树画到独立 RGBA 画布，坐标使用画布像素。每个实例有自己的焦点、指针捕获和动画。完整的中英文示例见 `devkit/examples/aurora`。
+
+```lua
+local ui
+function init()
+  phos.layer.create("hud", {z=4})
+  ui = phos.ui.canvas(640, 360, {
+    accent = phos.color.rgb(125, 229, 202),
+    styles = {card = {radius=14, shadow={y=5, opacity=0.35}}}
+  })
+  ui:set{children={
+    {kind="column", class="card", bg=phos.color.rgb(30, 42, 61),
+     anchorX=0.5, anchorY=0.5, w="50%", h=184, padding=18, gap=12, children={
+       {kind="text", id="title", text="音量 50%", size=18},
+       {kind="slider", id="gain", min=0, max=100, step=5, value=50},
+       {kind="button", id="reset", text="恢复默认值", primary=true}
+    }}
+  }}
+end
+function update(dt)
+  for _, e in ipairs(ui:update(dt)) do
+    if e.kind == "activate" and e.id == "reset" then
+      ui:find("gain").value = 50
+    end
+  end
+  ui:find("title").text = "音量 " .. ui:find("gain").value .. "%"
+end
+function draw()
+  phos.screen.clear()
+  ui:draw("hud")
+end
+```
+
+**布局**　根节点占满画布。`set(root)` 保留节点引用并重新计算布局，清除捕获和动画。`find(id)` 返回参与布局的节点，`rect(id)` 返回其绝对像素 `x, y, w, h`。不存在时两者均返回 nil。更新节点后，几何和可见性在下一次 `update` 或 `set` 生效。一次布局最多 512 个可见节点、32 层。交互控件需要唯一、非空字符串 ID。
+
+| 容器 | 布局方式 |
+|---|---|
+| `stack`（默认）、`panel` | 按数组顺序叠放。`anchorX/Y` 分别以 0、0.5、1 靠起点、居中、靠末端。panel 自带底色 |
+| `row`、`column` | 横排或竖排，先分配固定和百分比尺寸，余量按 `grow` 分配（默认 1）。交叉轴 `align` 和子项 `alignSelf` 可设 start、center、end。主轴尺寸全指定时 `justify` 还可选 between |
+| `grid` | `columns` 指定列数，按行均分可用矩形 |
+| `scroll` | 裁剪的纵向列表。给各项指定高度，以像素读写 `offset`，`speed` 默认为每轮 24 像素。方向键切换焦点时自动滚到相应位置 |
+
+`children` 是顺序数组。`padding`、`padX`、`padY` 设置内边距，`gap` 设置间距。`w/h` 支持数字或 `"50%"`，`x/y` 在排版后偏移。`hidden` 从布局移除整个分支，`disabled` 禁止子树交互。`clip=true` 通过离屏画布裁剪子树和自绘内容。主画布、嵌套裁剪和素材共享图形资源额度，避免每帧重建。`draw()` 返回画布，可用于后续变换或合成，传图层名时额外提交到该层。销毁界面时调用 `release()`，自行管理传入的图片与画布。
+
+**控件和事件**　每帧调用一次 `update(dt)`，按序处理事件数组。事件含 `kind`、目标 `id` 和可选 `value`。`focus()` 查询焦点，`focus(id)` 切换焦点。方向键按空间位置导航，A 或 Start 激活，B 发出 `cancel`。指针按下捕获控件，在同一控件松开激活。`block=true` 拦截穿透，最后一个 `modal=true` 的节点限制焦点与命中范围，取消事件发给它或无模态时的根节点。
+
+| 控件 | 行为 |
+|---|---|
+| `button` | `activate` 事件，`primary=true` 强调主按钮 |
+| `switch`、`check` | 切换布尔 `value`，发出 `change` |
+| `slider`、`progress` | 默认范围 0 到 1。滑块支持左右键与拖动，按 `step` 量化并发出 `change`。进度条仅展示。`thickness` 控制轨道粗细 |
+| `choice` | 非空字符串数组 `items`，`value` 为从 1 开始的索引。左右键和激活循环选择 |
+| `field` | `placeholder`、`limit`（默认 32 字符），从 `buffer` 读取文本，支持宿主输入法。聚焦时保留 A/B 输入，Start 确认 |
+| `text`、`badge`、`rule` | 文字、徽标、分隔线。`size`、`textAlign`、`lineHeight`、`outline`、`textShadow` 控制文字。超宽默认省略，`overflow="visible"` 可关闭 |
+| `image` | `image` 接受图片或画布。默认等比居中，`fit="stretch"` 拉伸，支持 `tint`、`angle`。设 `slice` 为统一边距后改用九宫格缩放，保留四角 |
+| `custom` | 任意节点均可添加 `paint(canvas,x,y,w,h,state)`，在标准外观之后、子节点之前绘制。坐标相对当前绘制目标，状态包含 focus、hover、active、disabled、heat 和 time。设置 `focusable=true` 可接收激活 |
+
+**主题与动画**　创建时提供主题或替换 `ui.theme`。通用颜色有 surface、raised、track、edge、ink、muted、accent、onAccent、focus、shade。默认字号 14，圆角 6。`theme.styles` 按节点 `class`（缺省取 kind）配置 bg、gradient、fg、accent、hover、pressed、focus、border、stroke、radius、shadow、inset、thickness，节点同名属性优先。`gradient` 指定从背景色过渡到的底部颜色。`opacity` 作用于本节点背景、文字和图像。`ui:animate("card","x",96,0.3)` 将已有数值字段平滑过渡到目标值，时长单位为秒，同一字段再次调用会替换动画。
+
+自定义输入时传入 `update(dt, input)`，可提供 x、y、inside、wheel、press、held、release、left、right、up、down、accept、cancel。空表仅推进布局与动画，注入模式不读取宿主文本流。像素 UI 不接入字符界面的 `ui.list`，可用 `phos.observe` 暴露关心的状态。
 
 ### 声明式界面：`phos.ui.render(spec)`
 
@@ -1378,13 +1441,13 @@ end
 
 需 manifest 声明 `save = true`；值支持**文本 / 数字 / 布尔 / 表**（读回是同一类型/同构表），否则 `available()` 返回 false 且写入被忽略（不报错）。
 
-读档时，绝对值小于 2⁵³ 且没有小数部分的数会恢复为 Lua 整数，包括表内数字。小数保持浮点类型。更大的精确标识符请用字符串保存。旧主机可能将整数读作浮点数，可用 `math.tointeger` 转换。
+从 API 15 起，Lua 有符号 64 位整数可精确往返，包括表内整数。小数保持浮点类型。浮点计算已经丢失的精度无法通过存档恢复。需要兼容旧主机、跨语言传输超过 2⁵³ 的标识符或表示超出整数范围的值时，可用字符串。
 
 API 14 可在提交前查询容量。
 
 - `local bytes, limit = phos.save.measure(value)` 返回单值字节数和上限。字符串按原始字节计，其他值按序列化结果计。共享子表每次出现都按展开后的长度计费。无法序列化或计数超过有符号 64 位范围时返回 -1。此操作不写盘，不检查最外层的存档键或磁盘可写性。
 - 存档键、文本值及表内字符串键都须为有效 UTF-8。
-- `phos.save.status()` 返回当前槽的 `available`、`writable`、已用键数 `entries`、键数上限 `limit` 和单值字节上限 `value_limit`。可新增键数为 `limit - entries`，覆盖已有键不增加键数。实际写入仍需检查返回值。若其他实例改写同一槽，提交会失败。确认要放弃本地进度后，用 `phos.save.slot(phos.save.slot_index())` 重读当前槽，再同步游戏内状态。
+- `phos.save.status()` 返回当前槽的 `available`、`writable`、已用键数 `entries`、键数上限 `limit` 和单值字节上限 `value_limit`。可新增键数为 `limit - entries`，覆盖已有键不增加键数。实际写入仍需检查返回值。桌面文件提交以最近打开或成功提交的快照为准。这之后磁盘内容变化会使提交失败，本地保留原快照。重新选槽会更新比较基准，游戏局面不会随之更新。跨槽游戏可像《蜂球》一样保留读档时的 `phos.save.export()`，切回后先比对再提交。Web 端成功指内存文件提交，浏览器持久化另行异步执行，同源同卡带仅一个标签拥有写入权。确认要放弃本地进度后，用 `phos.save.slot(phos.save.slot_index())` 重读当前槽，再同步游戏内状态。
 
 表的映射规则（`write` 时判定，`read` 时按同构还原）：
 
@@ -1395,9 +1458,10 @@ API 14 可在提交前查询容量。
 
 ```lua
 phos.save.available()           -- 存档是否可用
-phos.save.write(key, value)     -- value 为文本/数字/布尔；入库成功返回 true
+phos.save.write(key, value)     -- value 为文本/数字/布尔/表，入库成功返回 true
 local v = phos.save.read(key)   -- 不存在返回 nil
-phos.save.erase(key)
+phos.save.erase(key)           -- 快照仍有效时，删除不存在的键也成功
+phos.save.erase_many({"level", "items"}) -- API 18，非空连续数组，键不可重复，整批成功或保留原快照
 phos.save.slot(n)              -- 切换存档槽（0 = 默认，1..9 独立文件）；返回是否成功
 phos.save.slot_index()         -- 当前槽位
 

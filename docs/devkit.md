@@ -132,7 +132,7 @@ python tools/package_editor.py
 
 文本与地图保存前都会检查原文件。发现外部变化时请先保留草稿，再重新打开。Windows 在最后替换期间检测到并发修改时，提示中会列出外部版本的路径，位于项目的 `.phosphor/recovery/`。手动预览、试玩、检查与导出工作区时可先保存，也可以用磁盘版本并保留草稿。
 
-Lua 文件支持语法着色和自动补全。输入 `phos.screen.` 可查看接口和签名，Ctrl+Space 手动提示，上下键选择，Tab 确认，Esc 收起。Editor 从 PATH 或 Mason 的常见目录查找 Lua Language Server，也可在设置里指定可信的 `lua-language-server.exe`。连接后以项目为工作区并加载 SDK 的 `phos.lua`。未安装或关闭 LuaLS 时仍提供本地 API、Lua 关键字与文档词汇提示。仅在信任的项目中启用外部语言服务。
+Lua 文件支持语法着色和自动补全。输入 `phos.screen.` 可查看接口和签名，Ctrl+Space 手动提示，上下键选择，Tab 确认，Esc 收起。Editor 从 PATH 或 Mason 的常见目录查找 Lua Language Server，也可在设置里指定可信的 `lua-language-server.exe`。连接后以项目为工作区并加载 SDK 的 `phos.lua`。未安装或关闭 LuaLS 时仍提供本地 API、Lua 关键字与文档词汇提示。本地词汇索引覆盖可编辑的整份 Lua 文档，停止输入约 100 毫秒后更新。语法着色随可见行滚动加载。仅在信任的项目中启用外部语言服务。
 
 右上角「设置」可切换黑夜和白天主题，调整字号、缩进、自动补全与提示延迟。自动补全从输入时开始计时，默认 30 毫秒，可设为 0 到 1000 毫秒。点选快捷键后按下新组合，应用后立即生效。可将下一项和上一项分别设为 Ctrl+J、Ctrl+K，按住 Ctrl 连续切换。设置保存在 `%LOCALAPPDATA%/PHOSPHOR/editor-settings.json`，不写入项目。本文列出默认快捷键。
 
@@ -567,6 +567,7 @@ local Panel = require("ui.panel")  -- ui/panel.lua
 | 字形、叠画、半格 | `devkit/examples/inks` |
 | 角色、HUD 和浮窗分层 | `devkit/examples/layers` |
 | 320 × 180 像素世界、投影、深度与遮挡光 | `devkit/examples/prism` |
+| [像素界面](api-reference.md#像素界面api-18) 的布局、滑块、交互弹窗与自绘图表 | `devkit/examples/aurora` |
 | 面板线型、标题对齐与配色主题（API 17） | `devkit/examples/panels` |
 | 地图编辑、反射、动画混合与发射器 | `devkit/examples/bankshot` |
 | 精灵变换与像素文字 | `devkit/examples/orbit` |

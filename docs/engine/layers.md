@@ -1,6 +1,6 @@
 # PHOSPHOR 图层系统
 
-> 本文记录字符层设计。API 10 为每层增加可选 RGBA 快照，绘制顺序与透明度以 [接口参考](../api-reference.md#phosgfx) 为准。
+> 本文记录早期字符层设计。第 1 节保留当时的架构与版本背景。当前世代见 [卡带格式](../cart-format.md)，合成路径见 `core/composition.cpp` 与 `render/present.cpp`。API 10 为每层增加可选 RGBA 快照，绘制顺序与透明度以 [接口参考](../api-reference.md#phosgfx) 为准。
 
 图层（layer）是给卡带的**可选能力**：把画面分成若干独立的可写面，各自按 z 序合成。
 它**纯增量**——不用分层的卡带，代码路径与以前完全一致，零开销。
@@ -24,7 +24,7 @@
 
 ---
 
-## 1. 现状盘点（可核查事实）
+## 1. 历史背景（设计阶段）
 
 ### 1.1 画面模型：单张网格，整格覆盖
 
@@ -41,7 +41,7 @@
   Lua 侧的"绘制区域"是 `DrawRegion`（`api/draw_region.hpp`），
   其注释明说：**"每帧清屏、卡带每帧重画，所以层级就是调用顺序"**。
 
-### 1.2 合成顺序（`app/app.cpp` 逐帧的真实流程）
+### 1.2 合成顺序（`app/app.cpp` 早期逐帧流程）
 
 ```
 tick_playing:
@@ -65,7 +65,7 @@ Screen 的不同调用者**。无头模式下 `Screen::to_text()` 是唯一消�
   assets / cart / sys / lang`。
 - 版本门控真实存在：`core/version.hpp` 的 `kPhosApiVersion`；`manifest.lua` 声明 `phos_api`
   高于它即在 `cart/cartridge.cpp` 被拒绝加载，报错里写明两个具体版本号。
-  当前世代 **8**（1 = 基础接口；2 = 图层与新的观测面；3 = 墨迹与半格；4 = 局域网；
+  当时世代 **8**（1 = 基础接口；2 = 图层与新的观测面；3 = 墨迹与半格；4 = 局域网；
   5 = 主题携带内容色板；6 = 同屏多字号：`put` / `print` 的可选 `scale`；
   7 = 声明式界面：`phos.ui.render` 与 focus / checked / set_checked / field_text / reset）。第 8 代增加主题语义色与混色。
 - 一致性门禁：`--check-api` 比对 DevKit 注解与实装；纯逻辑由 `tests/`（`phosphor-tests`，

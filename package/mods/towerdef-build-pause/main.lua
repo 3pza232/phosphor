@@ -112,9 +112,9 @@ local function refresh_menu_save()
 	menu_save_used = (phos.save.read("save_used") == "1")
 end
 
--- 消耗存档：一局结束 / 主动结算 / 载入时调用（写失败无所谓，只是不让"继续"再亮）
+-- 消耗存档：一局结束 / 主动结算 / 载入时调用（载入时必须确认提交成功）
 local function mark_save_used()
-	if phos.save.available() then phos.save.write("save_used", "1") end
+	return phos.save.available() and phos.save.write("save_used", "1")
 end
 
 local function clamp(v, lo, hi) return v < lo and lo or (v > hi and hi or v) end
@@ -151,12 +151,11 @@ local function to_menu()
 end
 
 -- S：把当前对局打成单行快照写进 save，回菜单（一次存档一次继续，见 DESIGN §9）。
--- 写失败（无存档权限）也照常回菜单——不写就等于没有档，"继续"不会亮。
+-- 与原版一样，快照与消费标记必须同时提交。
 local function save_and_menu()
-	local snap = game:snapshot()
-	if phos.save.available() then
-		phos.save.write("save", snap)
-		phos.save.write("save_used", "0") -- 新档未消费：菜单里"继续"可点
+	if not phos.save.write_many({save=game:snapshot(), save_used="0"}) then
+		phos.ui.toast("存档失败，保留当前对局")
+		return
 	end
 	phos.audio.beep(880, 0.08, { wave = "triangle", volume = 0.16 })
 	settle_score()
@@ -174,12 +173,16 @@ local function load_save()
 		phos.audio.beep(120, 0.06, { wave = "square", volume = 0.14 })
 		return
 	end
+	if not mark_save_used() then
+		phos.panel.resize(0)
+		phos.ui.toast(phos.lang.pick({zh="存档已变化或无法写入，请重载",en="Save changed or read-only. Reload."}))
+		return
+	end
 	game = g
 	mode = "play"
 	paused = false
 	build_pause = false
 	help_open = false
-	mark_save_used()
 	phos.audio.music(Music)
 end
 

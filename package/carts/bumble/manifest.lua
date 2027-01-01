@@ -4,7 +4,7 @@ return {
   author = "Codex",
   version = "1.0.1",
   entry = "main.lua",
-  phos_api = 15,
+  phos_api = 18,
   save = true,
   desc = {
     zh = "瞄准，出杆，借花反弹。带三只小蜂闯过六座花园。",

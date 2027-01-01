@@ -2,7 +2,7 @@
 #include "api/host_api.hpp"
 #include "api/lua_sandbox.hpp"
 #include "api/lua_value.hpp"
-#include "cart/cartridge.hpp"
+#include "api/script_session.hpp"
 #include "core/cart_info.hpp"
 #include "core/log.hpp"
 #include "core/version.hpp"

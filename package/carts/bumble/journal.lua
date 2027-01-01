@@ -84,8 +84,12 @@ local function normalize(t)
     end
   end
 end
+-- 切槽会重读磁盘。保留玩家选档时的基准，区分新文件与从旧地图生成的进度。
+local versions = {}
 function J.load(slot)
+  versions[slot] = nil
   if not S.slot(slot) then return nil, nil, "无法读取" end
+  versions[slot] = S.export()
   local p, b = S.read("garden"), S.read("turn")
   if p == nil and b == nil then return end
   if not S.measure then
@@ -95,13 +99,18 @@ function J.load(slot)
   if not pcall(check, p, b) then return nil, nil, "数据异常或版本不符" end
   return p, b
 end
-function J.store(slot, p, b) return S.slot(slot) and S.write_many({ garden = p, turn = b or false }) end
+local function commit(slot, write)
+  if not S.slot(slot) then return false end
+  if versions[slot] ~= S.export() then return false, "存档已变化，请返回选档重新读取" end
+  if not write() then return false end
+  versions[slot] = S.export()
+  return true
+end
+function J.store(slot, p, b)
+  return commit(slot, function() return S.write_many({ garden = p, turn = b or false }) end)
+end
 function J.clear(slot)
-  if S.slot(slot) then
-    S.erase("garden")
-    S.erase("turn")
-    return S.read("garden") == nil and S.read("turn") == nil
-  end
+  return commit(slot, function() return S.erase_many({ "garden", "turn" }) end)
 end
 function J.record(p, b, par)
   if b.stamp then p.badges = p.badges:sub(1, b.n - 1) .. "1" .. p.badges:sub(b.n + 1) end

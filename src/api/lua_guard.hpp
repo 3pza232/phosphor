@@ -8,7 +8,7 @@ namespace phos::lua_guard {
 
 /// 单次脚本调用的墙钟预算（毫秒）。超过即抛一个普通 Lua 错误，走既有的
 /// "脚本出错 → 安全停止"通道。它是**每次进入脚本**的预算（init / update / draw /
-/// require / manifest / 内容包脚本各算一次），不是每帧预算。
+/// manifest / 内容包脚本各算一次）。嵌套 require 继承更早的截止时间，不能重置预算。
 inline constexpr int kDefaultBudgetMs = 100;
 
 /// 每多少条 VM 指令查一次时钟（≈0.1 ms；相对 Lua 解释器开销可忽略）

@@ -110,7 +110,84 @@ function debug_state() return { focus = st.focus, last = st.last } end
     checks.check(host.exited_cleanly, "probe 宿主干净退出")
 
 
+def pixel_ui():
+    with Host(cart="devkit/examples/aurora") as host:
+        host.step(36)
+        state = host.state()
+        assert state.get("debug", {}).get("focus") == "band", state["last_error"]
+        for key in "right down right down a down a".split():
+            host.key(key)
+        debug = host.state()["debug"]
+        assert debug["dialog"] and debug["focus"] == "ok" and debug["gain"] == 70
+        assert debug["band"] == 2 and not debug["filter"]
+        host.mouse(60, 16)
+        host.key("mouse1")
+        assert host.state()["debug"]["focus"] == "ok"
+        host.key("a")
+        assert host.state()["debug"]["connected"]
+        host.mouse(64, 24)
+        host.key("mouse1")
+        debug = host.state()["debug"]
+        assert debug["focus"] == "gain" and 45 <= debug["gain"] <= 60, debug
+        assert not debug["connected"]
+
+    cart = Path("tests-out/pixel-ui-probe")
+    cart.mkdir(parents=True, exist_ok=True)
+    (cart / "manifest.lua").write_text(
+        'return {id="pixel-ui-probe",name="UI",entry="main.lua",phos_api=18,save=true}', encoding="utf8")
+    (cart / "main.lua").write_text("""
+function init()
+  local S=phos.save
+  assert(S.write_many({a=1,b=2,c=3}))
+  assert(not S.erase_many({[1]="a",[3]="b"}) and not S.erase_many({}))
+  assert(not S.erase_many({"a","a"}) and not S.erase_many({"b",""}))
+  assert(S.read("b")==2 and S.erase_many({"a","b"}) and S.read("c")==3 and S.read("a")==nil)
+  local ui=phos.ui.canvas(128,96)
+  local img=phos.gfx.canvas(9,9)
+  local red=phos.color.rgb(255,0,0)
+  img:clear(red)
+  ui:set{children={
+    {kind="grid",columns=2,gap=4,h=32,children={
+      {kind="button",id="disabled",disabled=true},
+      {kind="check",id="check",text="OK"},
+    }},
+    {kind="scroll",id="list",w="50%",h=48,y=36,children={
+      {kind="button",id="one",h=32},
+      {kind="button",id="two",h=32},
+      {kind="custom",h=24,paint=function(c) c:rect(0,40,90,22,red) end},
+    }},
+    {kind="image",id="icon",image=img,slice=2,x=80,y=48,w=30,h=32},
+  }}
+  assert(ui:focus()=="check" and ui:rect("check")==66)
+  local event=ui:update(0.1,{accept=true})[1]
+  assert(event.kind=="change" and event.id=="check" and event.value)
+  ui:focus("two")
+  assert(ui:find("list").offset==16)
+  ui:update(0.1,{wheel=-1,x=20,y=60})
+  assert(ui:find("list").offset==40)
+  ui:animate("icon","x",90,1)
+  ui:update(0.5,{})
+  assert(ui:rect("icon")==85)
+  local canvas=ui:draw()
+  local _,outside=canvas:get(4,90)
+  assert(outside==0 and canvas:get(4,80).r==255 and canvas:get(90,51).r==255)
+  ui:set{kind="row",gap=2,children={{id="a",grow=1},{id="b",grow=2}}}
+  assert(ui:rect("b")==44)
+  ui:release()
+  img:release()
+  phos.observe{passed=true}
+end
+function draw() end
+""", encoding="utf8")
+    with Host(cart=str(cart)) as host:
+        host.step(2)
+        state = host.state()
+        assert state.get("debug", {}).get("passed"), state["last_error"]
+    print("pixel UI: layout, focus, modal, pointer, scroll clip, animation, nine-slice and save batch OK")
+
+
 def main() -> int:
+    pixel_ui()
     checks = Checks()
     with Host(cart="devkit/examples/panels", extra=("--seed", "1")) as host:
         host.step(24)

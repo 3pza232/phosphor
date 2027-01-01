@@ -1,7 +1,7 @@
 #include "api/scene_api.hpp"
 
 #include "api/host_api.hpp"
-#include "cart/scene.hpp"
+#include "api/scene.hpp"
 #include "core/log.hpp"
 
 #include <sol/sol.hpp>

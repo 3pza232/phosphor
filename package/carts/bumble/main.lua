@@ -24,10 +24,11 @@ local function note(t)
   fx("error")
 end
 local function save(b)
-  g.failed = not J.store(g.slot, g.p, b)
+  local ok, conflict = J.store(g.slot, g.p, b)
+  g.failed = not ok
   if g.failed then
     local status = phos.save.status and phos.save.status()
-    g.saveError = status and not status.writable and "存档不可写，本次进度未保存"
+    g.saveError = conflict or status and not status.writable and "存档不可写，本次进度未保存"
       or "保存失败，请检查存档目录和剩余空间"
     fx("error")
   end
@@ -260,9 +261,9 @@ local function menu(k)
         return
       end
       if g.action == "erase" then
-        local ok = J.clear(g.slot)
+        local ok, reason = J.clear(g.slot)
         slots()
-        if not ok then note("清除失败") end
+        if not ok then note(reason or "清除失败") else g.failed = false end
       elseif g.action == "new" then
         g.p = J.new()
         save()

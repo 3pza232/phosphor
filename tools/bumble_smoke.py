@@ -66,6 +66,33 @@ def campaign(host, label):
     assert state()["mode"] == "aim"
 
 
+def concurrent_campaign(temp):
+    def play(label):
+        return Host(cart="carts/bumble", log_path=str(temp / (label + ".log")),
+                    extra=("--seed", "1", "--save-dir", str(temp / "shared")))
+
+    def enter(host):
+        host.step(35)
+        host.key("a")
+        host.key("a")
+        return host.state()["debug"]
+
+    with play("leader") as a, play("older") as b:
+        assert enter(a)["mode"] == enter(b)["mode"] == "map"
+        a.key("a")
+        a.mouse(24, 33.5, wheel=-1)
+        a.step(2)
+        a.mouse(42, 23.5, wheel=1)
+        a.step(2)
+        a.key("mouse1")
+        a.step(100)
+        assert a.state()["debug"]["profile"]["cleared"] == 1
+        b.key("a")
+        assert b.state()["debug"]["failed"]
+    with play("reopen") as h:
+        assert enter(h)["profile"]["cleared"] == 1
+
+
 def board_probe(temp):
     """Exercise all six tables and revisit the first without advancing the real save."""
     cart = temp / "boards"
@@ -153,6 +180,7 @@ if __name__ == "__main__":
         temp = Path(tmp)
         api_probe(temp)
         board_probe(temp)
+        concurrent_campaign(temp)
         packed = temp / "bumble.phos"
         subprocess.run(["./phosphor-shell.exe", "--pack", "carts/bumble", "--out", packed], check=True)
         with zipfile.ZipFile(packed) as archive:

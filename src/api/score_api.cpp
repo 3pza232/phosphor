@@ -1,8 +1,7 @@
 #include "api/score_api.hpp"
 
 #include "api/host_api.hpp"
-#include "cart/save_store.hpp"
-#include "cart/cartridge.hpp"
+#include "storage/save_store.hpp"
 #include "core/log.hpp"
 
 #include <sol/sol.hpp>
@@ -37,7 +36,7 @@ struct ScoreTable {
     // 只在槽位或持久值变化时重读，保留只读模式下本局的成绩。
     void load() {
         if (!host || !host->save) return;
-        const int current = host->cart ? host->cart->save_slot() : 0;
+        const int current = host->save->slot();
         auto raw = host->save->get(key);
         if (current == slot && loaded == raw) return;
         slot = current;

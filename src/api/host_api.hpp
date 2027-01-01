@@ -27,7 +27,7 @@ namespace ui {
 class Toasts;
 }
 class CartFiles;
-class Cartridge;
+class ScriptSession;
 class Net;
 struct CartInfo;
 
@@ -60,7 +60,7 @@ struct HostContext {
     std::map<std::string, std::vector<std::string>> input_actions;
     /// 当前卡带（供 `phos.debug.number` 把可调参数注册到它上面）。由 Cartridge 装配时挂上、
     /// 拔卡时清空；无卡带时为 nullptr，phos.debug.* 安全无效
-    Cartridge* cart = nullptr;
+    ScriptSession* cart = nullptr;
     std::string save_dir = kSaveDir;    // 存档目录（--save-dir / 测试模式可改指向独立目录）
     double time = 0.0;                  // 卡带运行秒数
     long frame = 0;                     // 正在推进的逻辑帧号（与 state.query 的 frame 同源）
@@ -102,26 +102,6 @@ struct HostContext {
     void reset_script();
 
     int panel_origin_x() const { return content_x + content_w - panel_w; }
-};
-
-/// 一个宿主同一时间只拥有一段脚本。先关虚拟机，再回收终结回调可能触碰的宿主状态。
-class HostCartBinding {
-public:
-    enum class Kind { game, boot };
-    explicit HostCartBinding(HostContext& host, Kind kind = Kind::game);
-    ~HostCartBinding();
-    HostCartBinding(const HostCartBinding&) = delete;
-    HostCartBinding& operator=(const HostCartBinding&) = delete;
-
-    Cartridge* cart() const { return kind_ == Kind::game ? script_.get() : nullptr; }
-    Cartridge* boot() const { return kind_ == Kind::boot ? script_.get() : nullptr; }
-
-private:
-    void reset_game_state();
-
-    HostContext& host_;
-    Kind kind_;
-    std::unique_ptr<Cartridge> script_;
 };
 
 /// 向 Lua 沙箱注册 phos.* API（见 docs/api-reference.md）。

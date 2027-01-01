@@ -1,4 +1,4 @@
-#include "cart/save_store.hpp"
+#include "storage/save_store.hpp"
 
 #include "core/json_lite.hpp"
 #include "core/log.hpp"
@@ -269,6 +269,8 @@ bool SaveStore::open(const std::string& save_dir, const std::string& cart_id, in
     if (slot < 0) slot = 0;
     if (slot > kMaxSlot) slot = kMaxSlot;
     cart_id_ = cart_id;
+    directory_ = save_dir;
+    slot_ = slot;
     const std::string suffix = slot > 0 ? ".s" + std::to_string(slot) : std::string();
     path_ = (fs::path(save_dir) / (cart_id + suffix + ".sav")).string();
     writable_ = false;
@@ -334,7 +336,7 @@ bool SaveStore::set(const std::string& key, const Value& value) {
         if (data_.size() >= kMaxEntries) return false;
         data_.emplace(key, value);
         if (flush(data_)) return true;
-        data_.erase(key);  // 写盘失败：回滚，内存保持与磁盘一致
+        data_.erase(key);  // 写盘失败：回滚到本实例的旧快照
         return false;
     }
     const Value previous = it->second;
@@ -344,10 +346,35 @@ bool SaveStore::set(const std::string& key, const Value& value) {
     return false;
 }
 
+bool SaveStore::select_slot(int slot) {
+    if (directory_.empty() || slot < 0 || slot > kMaxSlot) return false;
+    SaveStore candidate;
+    if (!candidate.open(directory_, cart_id_, slot)) return false;
+    *this = std::move(candidate);
+    return true;
+}
+
+bool SaveStore::erase_many(const std::set<std::string>& keys) {
+    if (!writable_ || keys.empty() || keys.size() > kMaxEntries) return false;
+    auto next = data_;
+    for (const auto& key : keys) {
+        if (!key_within_limits(key)) return false;
+        next.erase(key);
+    }
+    if (next.size() == data_.size()) return erase(*keys.begin());
+    if (!flush(next)) return false;
+    data_.swap(next);
+    return true;
+}
+
 bool SaveStore::erase(const std::string& key) {
     if (!writable_) return false;
     auto it = data_.find(key);
-    if (it == data_.end()) return true;  // 不在表里：磁盘上也没有它
+    if (it == data_.end()) {
+        // 幂等删除仍需确认没有其他会话在打开后新增这个键。
+        SaveLock lock(path_);
+        return lock.held() && unchanged(path_, snapshot_);
+    }
 
     auto node = data_.extract(it);
     if (flush(data_)) return true;

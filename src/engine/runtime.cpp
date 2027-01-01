@@ -2,6 +2,7 @@
 
 #include "api/host_api.hpp"
 #include "cart/cartridge.hpp"
+#include "engine/host_cart.hpp"
 #include "core/audio.hpp"
 #include "core/log.hpp"
 #include "net/net.hpp"

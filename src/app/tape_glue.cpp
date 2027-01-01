@@ -2,7 +2,7 @@
 
 #include "api/host_api.hpp"
 #include "cart/cartridge.hpp"
-#include "cart/save_store.hpp"
+#include "storage/save_store.hpp"
 #include "core/log.hpp"
 #include "shell/shell.hpp"
 

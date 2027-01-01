@@ -38,7 +38,7 @@ API 15 的精灵变换归 `core/raster`，文字度量和绘制归 `core/pixel_t
 ├───────────────────────────────────────────────────────────────────────┤
 │ api      Lua 桥：Host API（卡带与主机插件的唯一入口）                 │
 ├───────────────────────────────────────────────────────────────────────┤
-│ cart · pack · agent    同层，直接依赖见下表                           │
+│ cart · pack · storage · agent    直接依赖见下表                       │
 ├───────────────────────────────────────────────────────────────────────┤
 │ ui       界面组件：布局 / 控件 / 焦点 / 主题（shell 与 api 共用）     │
 ├───────────────────────────────────────────────────────────────────────┤
@@ -92,17 +92,19 @@ API 15 的精灵变换归 `core/raster`，文字度量和绘制归 `core/pixel_t
 | agent、platform、render、ui | core |
 | shell | core、ui |
 | net | core、platform |
-| cart、pack | core、api |
-| api | core、cart、net、ui |
+| storage | core |
+| pack | core、api |
+| cart | core、api、storage |
+| api | core、storage、net、ui |
 | engine | core、api、cart、net、render、ui |
 | player | core、engine、platform、render |
-| devkit | api、cart、core、pack、ui |
+| devkit | api、cart、core、pack、storage、ui |
 | cli | agent、core、devkit、platform |
 | web、android | core、engine |
 | app、main.cpp | 全部 |
 
 Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 platform/window.cpp。
-卡带脚本装配和 Lua 注册仍存在 cart 与 api 的双向依赖，替换脚本运行时时需同时调整两者。
+`cart` 实现 `api/script_session.hpp` 的脚本接口，`api` 只借用会话。包内文件与存档由 `storage` 提供，`engine/host_cart.cpp` 控制会话生命周期。
 卡带元数据和存档容量限制分别在 `core/cart_info.hpp`、`core/save_limits.hpp` 定义。
 主机和测试链接同一组静态库 `phos_core`、`phos_ui`、`phos_shell`，这三个目标不引入 Lua 头。
 
@@ -222,7 +224,7 @@ Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 plat
 
 ### api —— Lua 桥
 
-`api/host_api.cpp` 负责模块注册和脚本会话的装配、释放。`host_modules.hpp` 声明基础绑定。
+`api/host_api.cpp` 负责模块注册与上下文重置。像素 UI 的 Lua 源码由 CMake 嵌入注册模块，各宿主无须读取外部脚本。`host_modules.hpp` 声明基础绑定。
 显示与调色板在 `display_api.cpp`，按键、动作和输入框在 `input_api.cpp`，
 文本度量、格式化与本地化在 `text_api.cpp`，系统信息、调试参数和观测在 `runtime_api.cpp`。
 存档、音频、网络、图层和场景等能力各有自己的注册入口。
@@ -230,7 +232,7 @@ Lua 头限于 api、cart、pack、devkit。图形后端头限于 render 和 plat
 存档和联机共用 `core/json_lite.cpp` 的解析、转义和 UTF-8 校验工具，以及
 `api/inspect.cpp` 的 JSON 到 Lua 映射。观测和联机发送在遍历 Lua 表时限制输出字节数，
 前者可返回截断标记，后者必须拒绝超限消息。`api/save_api.cpp` 单独处理存档的类型约束、
-共享子表计量与写入预算，提交前由 `cart/save_store.cpp` 校验最终数据。
+共享子表计量与写入预算，提交前由 `storage/save_store.cpp` 校验最终数据。
 
 `core/pixel_batch.cpp` 只处理半格数据与合成。批绘对象由 Lua 持有，
 提交时从当前会话取绘制面，不能跨帧缓存屏幕指针。图案色表与 `ui.sprite` 共用参数解析。
@@ -383,7 +385,7 @@ phosphor/
 ├── src/                   # 主机源码
 │   ├── main.cpp
 │   ├── app/               # 组装层：App 生命周期 / 主循环 / 各子系统接线（唯一知道全层）
-│   ├── engine/  core/  api/  cart/  ui/  net/  platform/  render/
+│   ├── engine/  core/  api/  cart/  storage/  ui/  net/  platform/  render/
 │   ├── shell/  agent/  pack/  devkit/  cli/
 │   └── player/  web/  android/
 ├── package/               # 程序包内容源（构建时同步到运行目录）

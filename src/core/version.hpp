@@ -3,7 +3,7 @@
 namespace phos {
 
 /// 发行工具从此处提取版本。变更记录见 CHANGELOG.md。
-inline constexpr const char* kVersion = "2.1.1";
+inline constexpr const char* kVersion = "2.1.2";
 inline constexpr const char* kProductName = "PHOSPHOR";
 
 /// 卡带声明更高世代时，加载前拒绝。各代能力向下兼容。
@@ -27,6 +27,7 @@ inline constexpr const char* kProductName = "PHOSPHOR";
 ///  15 = RGBA 精灵变换、像素文字、共享只读图像和资源生命周期
 ///  16 = 后台贴图组、动画状态机、连续碰撞与粒子发射器
 ///  17 = 声明式界面主题、面板线型、标题对齐与配色
-inline constexpr int kPhosApiVersion = 17;
+///  18 = 像素界面树、交互状态与自定义绘制
+inline constexpr int kPhosApiVersion = 18;
 
 } // namespace phos

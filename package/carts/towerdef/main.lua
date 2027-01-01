@@ -134,11 +134,11 @@ local function refresh_menu_save()
 	menu_save_used = read_flag("save_used", false)
 end
 
--- 消耗存档：一局结束 / 主动结算 / 载入时调用（写失败无所谓，只是不让"继续"再亮）。
+-- 消耗存档：一局结束 / 主动结算 / 载入时调用（载入时必须确认提交成功）。
 -- 这个标记保持文本 "0"/"1"：它是存档观测面（tests/carts/towerdef/ 用例与既有 .sav）读的哨兵值，
 -- 与玩法数值无关；改成布尔会让旧读取方误判。
 local function mark_save_used()
-	if phos.save.available() then phos.save.write("save_used", "1") end
+	return phos.save.available() and phos.save.write("save_used", "1")
 end
 
 local function clamp(v, lo, hi) return v < lo and lo or (v > hi and hi or v) end
@@ -202,11 +202,15 @@ local function load_save()
 		phos.audio.beep(120, 0.06, { wave = "square", volume = 0.14 })
 		return
 	end
+	if not mark_save_used() then
+		phos.panel.resize(0)
+		phos.ui.toast(phos.lang.pick({zh="存档已变化或无法写入，请重载",en="Save changed or read-only. Reload."}))
+		return
+	end
 	game = g
 	mode = "play"
 	paused = false
 	help_open = false
-	mark_save_used()
 	phos.audio.music(Music)
 end
 

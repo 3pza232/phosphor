@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <set>
 
 namespace phos {
 
@@ -28,6 +29,11 @@ public:
     /// 以为存下了。旧档存在却读不出时也按只读处理，避免用空数据覆盖未知内容。
     /// slot 0 = 默认档 `<id>.sav`；1..9 = `<id>.s{n}.sav`（槽位互相独立）
     bool open(const std::string& save_dir, const std::string& cart_id, int slot = 0);
+
+    // 切换或重新打开同一槽，失败时保留当前位置和快照。
+    bool select_slot(int slot);
+    int slot() const { return slot_; }
+    bool erase_many(const std::set<std::string>& keys);
 
     /// 文本视图（字符串原样、数字/布尔/对象/数组转 JSON 文本；旧调用方与磁带码用）
     std::optional<std::string> get(const std::string& key) const;
@@ -64,7 +70,8 @@ private:
 
     std::map<std::string, Value> data_;
     std::string path_;
-    std::string cart_id_;
+    std::string cart_id_, directory_;
+    int slot_ = 0;
     bool writable_ = false;
 };
 
