@@ -1,4 +1,4 @@
-# PHOSPHOR CI：Windows + MSYS2 MinGW64 的构建与无头门禁。
+# PHOSPHOR CI：Windows + MSYS2 UCRT64 的构建与无头门禁。
 # 不加 Linux job：CMakeLists 目前硬编码 Windows 的 GLFW 预编译库
 # （extern/glfw-3.5.1.bin.WIN64），跨平台依赖解析另立任务。
 name: CI
@@ -36,12 +36,12 @@ jobs:
       - name: 安装 MSYS2 工具链（GCC / CMake / Ninja）
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
 
       - name: 配置（Release + 单元测试）
         shell: msys2 {0}
