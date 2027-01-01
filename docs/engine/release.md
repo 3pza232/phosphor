@@ -53,7 +53,7 @@ $py = (Resolve-Path build/venv/Scripts/python.exe).Path
 2. 手柄（如接入）：方向/确认/取消/Start 与键盘一致；插拔不卡键。
 3. 坏内容包：`--check-packs` 列出 error；删除/改坏 skin/sound 后启动有明确日志与回退，不崩。
 4. 存档：v2 读写、槽位、旧 v1 档自动升级 + `.v1`、坏档只读、跨卡带拒绝。
-5. 联机：`net_smoke.py` 两进程 + 发现；卡带 LAN 大厅手动一局。
+5. 联机：`net_smoke.py` 验证双节点发现、三节点通信与重连。卡带 LAN 大厅另手动一局。
 6. 性能：`perf_budget.py` 全部卡带 total P95 在提示线内；高密度塔防/弹幕手动观感。
 7. 音质：高音量暂停/恢复/stop、master 突变、ducking、音乐状态查询无爆音/卡顿。
 

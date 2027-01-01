@@ -247,9 +247,9 @@ phos.net.discover(seconds?)           -- 广播查询并收集应答：
 | P3 观测 | RTT 心跳、保活剔除、`events()` | 杀掉客人，主机 `peers()` 掉线、客人侧 `events` 收到 disconnected |
 | P4 API 打磨 | `phos.net` 全套 + 参数校验 + 文档 | `tools/fixtures/net` 夹具卡带 + `tools/net_smoke.py` 全绿 |
 
-**验收门禁**：`tools/net_smoke.py`——同机起两个（甚至三个）`phosphor` 进程，一个开房、
-其余加入（含用 `discover` 自动找到），断言：能互发消息、对端列表正确、断开后有事件、
-不联网时 `phos.net` 全为安全空值。
+**验收门禁**　`tools/net_smoke.py` 同机启动两个、三个 Shell 进程，验证自动发现、房间开关、双向消息、对端身份、断开与重新加入。
+发现与连接由后台线程执行，脚本按单调时钟设定等待上限，持续推进逻辑帧并核对本次发现结果与新消息。
+三节点用例另保留 5.5 秒的实际等待，检查跨过心跳超时窗口后对端仍然在线。
 
 ---
 

@@ -37,7 +37,7 @@ local discover_calls, discover_ready = 0, 0
 local function start_discover(seconds, mode)
   pending_discover = mode
   discover_calls = discover_calls + 1
-  phos.net.discover_async(seconds)
+  assert(phos.net.discover_async(seconds), "discovery did not start")
 end
 
 local function poll_discover()
@@ -131,6 +131,8 @@ function debug_state()
   for _, p in ipairs(phos.net.peers()) do ids[#ids + 1] = p.id end
   return {
     status = phos.net.status(),
+    error = phos.net.error(),
+    pending_discover = pending_discover,
     role = role,
     self_id = phos.net.self_id(),
     host_id = phos.net.host_id(),
