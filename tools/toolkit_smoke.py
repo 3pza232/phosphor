@@ -46,10 +46,51 @@ class Checks:
         return 1 if self.failures else 0
 
 
+def check_scores(checks):
+    cart = SAVE_DIR / "ranktest"
+    cart.mkdir(parents=True)
+    (cart / "manifest.lua").write_text(
+        'return {id="ranktest", name="Rank", entry="main.lua", save=true}', encoding="utf8")
+    (cart / "main.lua").write_text("""
+local result = {}
+function init()
+  local s = phos.save
+  local b = phos.score.new{max=2}
+  result.writable = b:available()
+  result.first, result.second, result.third = b:add(100), b:add(100), b:add(100)
+  if result.writable then
+    assert(s.slot(1) and s.write("scores","990,880"))
+    local tape = s.export()
+    result.rank = b:add(200)
+    result.top = b:best()
+    assert(s.slot(1))
+    result.persisted = s.read("scores")
+    b:clear()
+    assert(s.import(tape))
+    result.restored = b:best()
+    assert(s.slot(0))
+    result.original = b:best()
+  end
+end
+function debug_state() return result end
+""", encoding="utf8")
+    with Host(cart=cart.as_posix(), extra=("--save-dir", str(SAVE_DIR))) as host:
+        host.step(3)
+        data = host.state()["debug"]
+        checks.check([data[k] for k in ("first", "second", "third")] == [1, 2, 0], "同分按先到排序")
+        checks.check(data["rank"] == 0 and data["top"] == 990 and data["persisted"] == "990,880"
+                     and data["restored"] == 990 and data["original"] == 100, "切槽、导入后刷新榜单")
+    (SAVE_DIR / "ranktest.sav").write_bytes(b"corrupt")
+    with Host(cart=cart.as_posix(), extra=("--save-dir", str(SAVE_DIR))) as host:
+        host.step(3)
+        checks.check(host.state()["debug"]["writable"] is False, "只读存档的榜单报告不可写")
+
+
 def main() -> int:
     checks = Checks()
     shutil.rmtree(SAVE_DIR, ignore_errors=True)  # 从空榜开始，结果可复现
     try:
+        check_scores(checks)
         with Host(cart="devkit/examples/toolkit",
                   extra=("--seed", "1", "--save-dir", str(SAVE_DIR))) as host:
             host.step(10)

@@ -15,7 +15,7 @@ namespace phos {
 /// 不提供断电后的物理持久性保证。
 ///
 /// 值支持文本 / 数字 / 布尔 / 对象 / 数组（v2 正文就是一份 JSON 对象）；旧格式存档
-/// （每行 key=value、无头部）继续可读，首次打开自动升级并保留 .v1 备份。
+/// （每行 key=value、无头部）继续可读，首次打开自动升级并保留 .v1 备份（重名时加序号）。
 class SaveStore : public SaveLimits {
 public:
     /// 存档值 = 通用 JSON 值：对象/数组可嵌套（Lua 表由 API 边界负责构造与拆解），
@@ -57,7 +57,10 @@ public:
 
 private:
     /// 整份原子写盘（临时文件 + rename）；返回是否成功（调用方据此向卡带回报真实结果）
-    bool flush(const std::map<std::string, Value>& data) const;
+    bool flush(const std::map<std::string, Value>& data, bool migrating = false);
+
+    // 空值表示打开时文件不存在。提交时在锁内核对原始字节，包括旧格式。
+    std::optional<std::string> snapshot_;
 
     std::map<std::string, Value> data_;
     std::string path_;

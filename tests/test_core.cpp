@@ -2296,7 +2296,9 @@ TEST(save_store_failed_write_keeps_old_value) {
 
     // 掉电模拟：目标位置被一个目录占住，rename 无法覆盖 → 写盘必须报告失败
     const fs::path target = dir / "power.sav";
-    CHECK(fs::remove(target, ec));
+    const auto backup = dir / "previous";
+    fs::rename(target, backup, ec);
+    CHECK(!ec);
     CHECK(fs::create_directory(target, ec));
 
     CHECK(!store.set("high", "100"));
@@ -2307,12 +2309,46 @@ TEST(save_store_failed_write_keeps_old_value) {
 
     // 故障排除后同一个实例继续可用：失败不粘住
     fs::remove_all(target, ec);
+    fs::rename(backup, target, ec);
+    CHECK(!ec);
     CHECK(store.set("high", "100"));
     SaveStore reopened;
     CHECK(reopened.open(dir.string(), "power"));
     CHECK_EQ(*reopened.get("high"), std::string("100"));
 
     fs::remove_all(dir, ec);
+}
+
+TEST(save_store_conflicts_require_reload) {
+    namespace fs = std::filesystem;
+    const auto dir = unit_scratch("save-conflicts");
+    fs::remove_all(dir);
+    SaveStore a, b;
+    CHECK(a.open(dir.string(), "shared") && b.open(dir.string(), "shared"));
+    CHECK(a.set("chapter", "5"));
+    CHECK(!b.set("volume", "70"));
+    CHECK(b.open(dir.string(), "shared"));
+    CHECK(b.set("volume", "70"));
+    CHECK(!a.erase("chapter"));
+    CHECK(!a.import_code(a.export_code()));
+    CHECK(!a.set_many({{"other", json::Value::of_integer(4)}}));
+    CHECK(a.open(dir.string(), "shared"));
+    CHECK_EQ(*a.get("volume"), std::string("70"));
+    CHECK_EQ(*a.get("chapter"), std::string("5"));
+    CHECK(fs::remove(dir / "shared.sav"));
+    CHECK(!a.set("chapter", "6"));
+    std::ofstream(dir / "shared.sav.v1") << "chapter=1\n";
+    std::ofstream(dir / "shared.sav", std::ios::binary) << "chapter=8\nbroken\n";
+    CHECK(a.open(dir.string(), "shared") && a.writable());
+    std::string line;
+    std::ifstream previous(dir / "shared.sav.v1");
+    std::getline(previous, line);
+    CHECK_EQ(line, std::string("chapter=1"));
+    std::ifstream current(dir / "shared.sav.v1.1");
+    std::getline(current, line);
+    CHECK_EQ(line, std::string("chapter=8"));
+    std::getline(current, line);
+    CHECK_EQ(line, std::string("broken"));
 }
 
 TEST(save_store_open_clears_previous_data) {

@@ -3,6 +3,15 @@
 #include "core/json_lite.hpp"
 #include "core/log.hpp"
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#elif !defined(__EMSCRIPTEN__)
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
+
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -50,7 +59,7 @@ bool value_tree_valid(const SaveStore::Value& value, int depth = 0) {
 }
 
 /// 入库校验：结构化值按其 JSON 文本计入 4096 上限（磁带码也按这份文本导出）；
-/// 顶层的文本值另要求不含换行（磁带码按 key=value 行拼接）
+/// 顶层的文本值另要求不含换行（保留旧版单行文本限制）
 bool value_within_limits(const SaveStore::Value& value) {
     if (!value_tree_valid(value)) return false;
     switch (value.kind) {
@@ -95,6 +104,56 @@ std::string json_payload(const std::map<std::string, SaveStore::Value>& data) {
     return json::Value::dump_object(data);
 }
 
+// 锁住“检查旧版本 → 写临时文件 → 替换”整个区间。不能锁即将被替换的文件本身。
+// Windows 的锁文件随句柄关闭而删除；Android 锁目录；浏览器在单线程虚拟文件系统内提交。
+class SaveLock {
+public:
+#ifdef _WIN32
+    explicit SaveLock(const std::string& path)
+        : handle_(CreateFileA((path + ".lock").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                              FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr)) {}
+    ~SaveLock() { if (held()) CloseHandle(handle_); }
+    bool held() const { return handle_ != INVALID_HANDLE_VALUE; }
+private:
+    HANDLE handle_;
+#elif defined(__EMSCRIPTEN__)
+    explicit SaveLock(const std::string&) {}
+    bool held() const { return true; }
+#else
+    explicit SaveLock(const std::string& path)
+        : fd_(::open(std::filesystem::path(path).parent_path().c_str(), O_RDONLY | O_DIRECTORY)),
+          held_(fd_ >= 0 && flock(fd_, LOCK_EX | LOCK_NB) == 0) {}
+    ~SaveLock() { if (fd_ >= 0) ::close(fd_); }
+    bool held() const { return held_; }
+private:
+    int fd_;
+    bool held_;
+#endif
+    SaveLock(const SaveLock&) = delete;
+    SaveLock& operator=(const SaveLock&) = delete;
+};
+
+bool unchanged(const std::string& path, const std::optional<std::string>& snapshot) {
+    std::error_code ec;
+    if (!snapshot) return !std::filesystem::exists(path, ec) && !ec;
+    std::ifstream in(path, std::ios::binary);
+    std::string current(snapshot->size(), '\0');
+    return in.read(current.data(), current.size()) &&
+           in.peek() == std::char_traits<char>::eof() && !in.bad() && current == *snapshot;
+}
+
+bool backup_legacy(const std::string& path, const std::optional<std::string>& snapshot) {
+    namespace fs = std::filesystem;
+    const auto base = path + ".v1";
+    for (int i = 0; i < 1000; ++i) {
+        const auto dest = i ? base + "." + std::to_string(i) : base;
+        std::error_code ec;
+        if (fs::copy_file(path, dest, fs::copy_options::none, ec)) return unchanged(dest, snapshot);
+        if (ec != std::errc::file_exists) break;
+    }
+    return false;
+}
+
 /// 删掉半份写出的临时文件（失败路径的清理；删不掉也没有更好的补救）
 void discard_tmp(const std::string& tmp) {
     std::error_code ec;
@@ -102,7 +161,10 @@ void discard_tmp(const std::string& tmp) {
 }
 
 /// 目录可写性探针：临时文件都建不出来，就永远改不成 .sav，此时老实降级只读
-bool probe_writable(const std::string& tmp) {
+bool probe_writable(const std::string& path) {
+    SaveLock lock(path);
+    if (!lock.held()) return false;
+    const auto tmp = path + ".tmp";
     std::ofstream probe(tmp, std::ios::trunc);
     if (!probe) return false;
     probe.close();
@@ -115,7 +177,7 @@ enum class Source { disk, tape };
 using Entries = std::map<std::string, SaveStore::Value>;
 
 bool parse_legacy(std::string_view text, Entries& out, Source source) {
-    // 无法无损迁移的旧文件必须保留，不能替换坏字节后写回或只迁移部分键。
+    // 磁盘旧档兼容无效行，迁移前备份完整原件。磁带码导入必须每行都有效。
     if (!json::escaped_size(text)) return false;
     size_t begin = 0;
     while (begin <= text.size()) {
@@ -203,6 +265,7 @@ std::string save_text(const SaveStore::Value& value) {
 bool SaveStore::open(const std::string& save_dir, const std::string& cart_id, int slot) {
     namespace fs = std::filesystem;
     data_.clear();
+    snapshot_.reset();
     if (slot < 0) slot = 0;
     if (slot > kMaxSlot) slot = kMaxSlot;
     cart_id_ = cart_id;
@@ -217,7 +280,7 @@ bool SaveStore::open(const std::string& save_dir, const std::string& cart_id, in
     const bool exists = fs::exists(path_, exists_ec);
     if (exists_ec) return false;
     if (!exists) {
-        writable_ = !ec && probe_writable(path_ + ".tmp");
+        writable_ = !ec && probe_writable(path_);
         return writable_;
     }
 
@@ -242,22 +305,11 @@ bool SaveStore::open(const std::string& save_dir, const std::string& cart_id, in
         log::warn("save: invalid or unsupported file " + path_);
         return false;
     }
-    writable_ = !ec && probe_writable(path_ + ".tmp");
-    if (versioned) return true;
-
-    if (writable_) {
-        const std::string backup = path_ + ".v1";
-        std::error_code backup_ec;
-        if (!fs::exists(backup, backup_ec)) {
-            std::error_code copy_ec;
-            fs::copy_file(path_, backup, fs::copy_options::none, copy_ec);
-            if (copy_ec) {
-                log::warn("save: cannot back up legacy file: " + copy_ec.message());
-                writable_ = false;
-                return true;
-            }
-        }
-        if (!flush(data_)) log::warn("save: cannot upgrade " + path_ + " to format 2");
+    snapshot_ = std::move(text);
+    writable_ = !ec && probe_writable(path_);
+    if (!versioned && writable_ && !flush(data_, true)) {
+        log::warn("save: cannot safely upgrade " + path_ + " to format 2");
+        writable_ = false;
     }
     return true;
 }
@@ -303,17 +355,21 @@ bool SaveStore::erase(const std::string& key) {
     return false;
 }
 
-bool SaveStore::flush(const std::map<std::string, Value>& data) const {
+bool SaveStore::flush(const std::map<std::string, Value>& data, bool migrating) {
+    SaveLock lock(path_);
+    if (!lock.held()) return false;
+    if (!unchanged(path_, snapshot_)) {
+        log::warn("save: file changed since open, reload before writing " + path_);
+        return false;
+    }
+    if (migrating && !backup_legacy(path_, snapshot_)) return false;
+    auto next = encode(data, cart_id_);
     const std::string tmp = path_ + ".tmp";
     std::ofstream out(tmp, std::ios::trunc | std::ios::binary);
     if (!out) return false;
 
-    out << encode(data, cart_id_);
+    out << next;
     out.flush();
-    if (!out) {
-        discard_tmp(tmp);
-        return false;
-    }
     out.close();
     if (!out) {
         discard_tmp(tmp);
@@ -326,6 +382,7 @@ bool SaveStore::flush(const std::map<std::string, Value>& data) const {
         discard_tmp(tmp);
         return false;
     }
+    snapshot_ = std::move(next);
     return true;
 }
 
