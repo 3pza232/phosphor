@@ -38,6 +38,7 @@ from editor_ui import (
     Tabs,
     fit_tail,
     project_title,
+    position,
     label,
     plot_timings,
     theme,
@@ -75,27 +76,38 @@ class SnapshotExport(ExportPanel):
         win.title("PHOSPHOR Editor    /    导出游戏")
         win.protocol("WM_DELETE_WINDOW", self.close)
         # 预留 Web 试玩广告的商店链接、字体选项和格式提示。
-        win.minsize(750, 580)
+        win.minsize(750, 480)
         win.configure(bg=palette.BG)
-        win.geometry(
-            f"820x590+{max(0, parent.winfo_rootx() + (parent.winfo_width() - 820) // 2)}"
-            f"+{max(0, parent.winfo_rooty() + (parent.winfo_height() - 590) // 2)}"
-        )
+        position(win, parent, size=(820, 590))
         header = tk.Frame(win, bg=palette.PANEL, padx=22, pady=16)
         header.pack(fill="x")
         label(header, "\ue74e", face="Segoe MDL2 Assets", size=18, fg=palette.MINT).pack(side="left", padx=(0, 10))
         label(header, "导出游戏", size=18, fg=palette.INK, bold=True).pack(side="left")
+        self.revision = revision
         label(header, revision, size=13).pack(side="right")
         self.caption = tk.StringVar(value=project.name)
         project_title(header, self.caption, size=14, fg=palette.DIM).pack(side="left", padx=15, fill="x", expand=True)
         self.message = tk.StringVar(value="使用打开此窗口时的项目副本，导出期间可以继续开发")
         footer = tk.Frame(win, bg=palette.PANEL, padx=22, pady=10)
         footer.pack(side="bottom", fill="x")
-        label(footer, textvariable=self.message, fg=palette.SOFT, width=1).pack(fill="x")
+        self.destination = None
+        self.copy_path = ttk.Button(footer, text="复制路径", style="Compact.TButton",
+                                    command=self.copy_result, state="disabled")
+        self.copy_path.pack(side="right", padx=(6, 0))
+        self.reveal = ttk.Button(footer, text="打开目录", style="Compact.TButton",
+                                 command=lambda: os.startfile(self.destination.parent), state="disabled")
+        self.reveal.pack(side="right", padx=(12, 0))
+        project_title(footer, self.message, bold=False, fg=palette.SOFT).pack(fill="x", expand=True)
         form = ttk.Frame(win, padding=(22, 13))
         form.pack(fill="both", expand=True)
         self.make_export(form)
         win.grab_set()
+
+    def copy_result(self):
+        if self.destination:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(str(self.destination))
+            self.copy_path.configure(text="已复制")
 
     def ready(self):
         return self.job is None
@@ -183,7 +195,11 @@ class Editor(WorkspaceFiles):
         title.pack(fill="x", padx=15, pady=15)
         label(title, "项目文件", size=15, bold=True, fg=palette.INK).pack(side="left")
         label(title, "打开目录 ↗", fg=palette.MINT, cursor="hand2").pack(side="right")
-        title.winfo_children()[-1].bind("<Button-1>", lambda _: os.startfile(self.project))
+        folder = title.winfo_children()[-1]
+        folder.configure(takefocus=True, highlightthickness=1, highlightbackground=palette.PANEL,
+                         highlightcolor=palette.MINT, padx=3)
+        for key in ("<Button-1>", "<Return>", "<space>"):
+            folder.bind(key, lambda _: os.startfile(self.project))
         self.tree = ProjectTree(left)
         scroll = ttk.Scrollbar(left, command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
@@ -228,8 +244,8 @@ class Editor(WorkspaceFiles):
         self.media = Media(self.tabs, self.status.set)
         self.editor = None
         self.activity_page = activity = ttk.Frame(self.tabs)
-        actions = ttk.Frame(activity)
-        actions.pack(fill="x", pady=(0, 12))
+        actions = ttk.Frame(activity, padding=(12, 9))
+        actions.pack(fill="x")
         Action(actions, "复制 MCP 配置", self.copy_mcp, 144, "\ue8c8").pack(side="right")
         label(actions, "双击高亮记录查看预览截图或逐步验收结果", bg=palette.BG, fg=palette.DIM).pack(side="left")
         self.activity = ActivityList(activity)
@@ -246,11 +262,14 @@ class Editor(WorkspaceFiles):
         info.pack(side="bottom", fill="x")
         self.expand_btn = label(info, "\ue740", size=16, fg=palette.SOFT, face="Segoe MDL2 Assets", cursor="hand2")
         self.expand_btn.pack(side="right")
-        self.expand_btn.bind("<Button-1>", lambda e: self.expand())
+        self.expand_btn.configure(takefocus=True, highlightthickness=1, highlightbackground=palette.PANEL,
+                                  highlightcolor=palette.MINT, padx=5, pady=4)
+        for key in ("<Button-1>", "<Return>", "<space>"):
+            self.expand_btn.bind(key, lambda e: self.expand())
         Action(info, "预览画面", self.capture, 100, "\ue91b", bg=palette.PANEL, height=29).pack(side="left")
         self.mirror_btn = Action(info, "旁观窗口", self.toggle_mirror, 100, "\ue7f4", bg=palette.PANEL, height=29)
         self.mirror_btn.pack(side="left", padx=8)
-        label(info, textvariable=self.origin, fg=palette.DIM, size=12).pack(side="left", fill="x", expand=True)
+        project_title(info, self.origin, bold=False, fg=palette.DIM, size=12).pack(side="left", fill="x", expand=True)
         self.screen = tk.Canvas(stage, width=1, height=1, bg=palette.DEEP, highlightthickness=0)
         self.screen.pack(fill="both", expand=True)
         self.screen.bind("<Configure>", lambda e: self.draw())
@@ -267,8 +286,26 @@ class Editor(WorkspaceFiles):
             self.register(initial)
         self.schedule(1)
 
+    def environment(self):
+        from product_paths import BIN, native_version, player_path
+        from project_sdk import build_revision
+        binary, source = BIN, "本机安装" if INSTALLED else "源码构建"
+        if INSTALLED and self.project:
+            from installed_tools import selected, resolve_sdk
+            binary, source = resolve_sdk(self.project), selected(self.project)[1]
+        api = (binary.parent / "sdk" if binary.name == "cli" else binary) / "devkit/phos.lua"
+        player = player_path(binary)
+        versions = {
+            "SDK 来源": source, "工具构建": (build_revision(BIN) or "未知")[:12],
+            "SDK 构建": (build_revision(binary) or "未知")[:12],
+            "CLI 版本": native_version(binary / "phosphor-cli.exe") or "未知",
+            "Player 版本": native_version(player) or "未知",
+            "Editor 预览": native_version(player_path(self.runtime)) or "未知",
+        }
+        return versions, {"项目接口": str(api), "项目 Player": str(player), "编辑器注解": str(self.code_view.stub)}
+
     def settings(self):
-        return preferences.settings(self.root, self.options, self.apply_settings)
+        return preferences.settings(self.root, self.options, self.apply_settings, self.environment)
 
     def apply_settings(self, data):
         preferences.store(self.preference_path, data)
@@ -280,6 +317,11 @@ class Editor(WorkspaceFiles):
             self.editor.shortcut_hint(data["save"])
         self.update_shortcuts()
         self.draw()
+        self.tabs.update_nav()
+        self.assets.draw()
+        plot_timings(self.graph, self.timings)
+        if self.media.winfo_ismapped():
+            self.media.draw()
         self.status.set("编辑器设置已保存")
 
     def update_shortcuts(self):
@@ -365,7 +407,7 @@ class Editor(WorkspaceFiles):
         Action(title, "导入项目", self.import_project, 116, "\ue8e5").pack(side="right", padx=8)
         self.query = tk.StringVar()
         search = tk.Frame(title, bg=palette.PANEL, highlightbackground=palette.EDGE, highlightthickness=1)
-        search.pack(side="right", padx=(8, 12), fill="y")
+        search.pack(side="right", padx=(8, 8), fill="y")
         label(search, "\ue721", face="Segoe MDL2 Assets", fg=palette.DIM).pack(side="left", padx=9)
         self.search = tk.Entry(search, textvariable=self.query, width=14, font=(UI, -13),
                                bg=palette.PANEL, fg=palette.INK, insertbackground=palette.MINT, relief="flat", highlightthickness=0)
@@ -374,6 +416,8 @@ class Editor(WorkspaceFiles):
         self.placeholder.bind("<Button-1>", lambda _: self.search.focus_set())
         self.search.bind("<FocusIn>", lambda _: self.placeholder.place_forget())
         self.search.bind("<FocusOut>", lambda _: self.search_hint())
+        self.search.bind("<FocusIn>", lambda _: search.configure(highlightbackground=palette.MINT), add="+")
+        self.search.bind("<FocusOut>", lambda _: search.configure(highlightbackground=palette.EDGE), add="+")
         self.search.bind("<Escape>", lambda _: self.query.set(""))
         self.search.bind("<Return>", lambda _: self.open_selected())
         self.clear_query = label(search, "\ue711", face="Segoe MDL2 Assets", fg=palette.DIM, cursor="hand2", size=11)
@@ -391,7 +435,7 @@ class Editor(WorkspaceFiles):
         for key, text, width in (
             ("name", "项目", 158),
             ("path", "位置", 270),
-            ("git", "版本控制", 138),
+            ("git", "版本控制", 130),
             ("updated", "最近修改", 130),
         ):
             self.listing.heading(key, text=text, anchor="w")
@@ -505,7 +549,7 @@ class Editor(WorkspaceFiles):
             updated = self.latest.get(path, 0)
             date = datetime.fromtimestamp(updated / 1e9).strftime("%m-%d  %H:%M") if updated else "—"
             state = self.states.get(path, ("读取中", {}))[0]
-            values = ("  " + path.name, "  " + str(path), "  " + state, date)
+            values = ("  " + path.name, "  " + str(path), "  " + state, "  " + date)
             tags = ("missing",) if state == "路径失效" else ("odd",) if idx % 2 else ()
             if self.listing.exists(str(path)):
                 self.listing.item(str(path), values=values, tags=tags)
@@ -525,11 +569,16 @@ class Editor(WorkspaceFiles):
             return
         path = Path(row)
         self.listing.selection_set(row)
-        items = [("进入项目", self.open_selected, palette.INK)]
+        def copy():
+            self.root.clipboard_clear()
+            self.root.clipboard_append(str(path))
+            self.status.set("已复制项目路径")
+
+        items = [("进入项目    Enter", self.open_selected, palette.INK), ("复制路径", copy, palette.SOFT)]
         if path.is_dir():
             items.append(("打开目录", lambda: os.startfile(path), palette.SOFT))
         items.extend([None, ("从总览移除", lambda: self.remove(path, False), palette.SOFT),
-                      ("删除项目…", lambda: self.remove(path, True), palette.FAIL)])
+                      ("从磁盘删除…", lambda: self.remove(path, True), palette.FAIL)])
         return preferences.popup(self.root, event.x_root, event.y_root, items)
 
     def remove(self, path, delete):
@@ -670,20 +719,21 @@ class Editor(WorkspaceFiles):
             self.tree.see(change.name.as_posix())
 
     def perf_ui(self, parent):
-        bar = ttk.Frame(parent)
-        bar.pack(fill="x", pady=(0, 8))
+        bar = ttk.Frame(parent, padding=(12, 9))
+        bar.pack(fill="x")
         Action(bar, "打开报告", self.report, 113, "\ue8e5", height=34).pack(side="right")
         self.timings = []
         self.graph = tk.Canvas(parent, height=130, width=1, bg=palette.PANEL, highlightthickness=0)
         self.graph.bind("<Configure>", lambda e: plot_timings(self.graph, self.timings))
         self.summary = tk.StringVar(value="打开本地性能报告，查看耗时与内存")
-        ttk.Label(bar, textvariable=self.summary, style="Dim.TLabel").pack(side="left")
+        project_title(bar, self.summary, bold=False, fg=palette.DIM, bg=palette.BG).pack(
+            side="left", fill="x", expand=True, padx=(0, 12))
         cols = ("卡带", "P95 ms", "P99 ms", "最慢 ms", "超预算帧", "峰值 MiB")
-        self.table = ttk.Treeview(parent, columns=cols, show="headings", height=5)
+        self.table = ttk.Treeview(parent, columns=cols, show="headings", height=5, style="Report.Treeview")
         for idx, name in enumerate(cols):
-            self.table.heading(name, text=name)
+            self.table.heading(name, text=name, anchor="w" if not idx else "e")
             self.table.column(
-                name, width=126 if not idx else 70, minwidth=50, anchor="w" if not idx else "center"
+                name, width=180 if not idx else 98, minwidth=75, anchor="w" if not idx else "e"
             )
         self.table.tag_configure("warn", foreground=palette.WARN)
         self.table.tag_configure("alt", background=palette.PANEL)
@@ -705,7 +755,8 @@ class Editor(WorkspaceFiles):
         plot_timings(self.graph, rows)
         for idx, row in enumerate(rows):
             tags = ("warn",) if row[0] in warnings else ("alt",) if idx % 2 else ()
-            self.table.insert("", "end", values=row, tags=tags)
+            values = [f"{v:.2f}" if isinstance(v, float) else v for v in row]
+            self.table.insert("", "end", values=values, tags=tags)
 
     def report(self, path=None):
         name = path or filedialog.askopenfilename(initialdir=OUT, filetypes=[("性能报告", "*.json")])

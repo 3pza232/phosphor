@@ -10,6 +10,92 @@ from editor_colors import colors as palette
 UI, MONO = "Microsoft YaHei UI", "Cascadia Mono"
 
 
+def work_area(widget, x, y):
+    """返回光标所在显示器的可用区域，保留副屏负坐标。"""
+    import ctypes as ct
+    from ctypes import wintypes as wt
+
+    class Monitor(ct.Structure):
+        _fields_ = [("size", wt.DWORD), ("screen", wt.RECT), ("work", wt.RECT), ("flags", wt.DWORD)]
+
+    try:
+        user = ct.WinDLL("user32")
+        user.MonitorFromPoint.argtypes = (wt.POINT, wt.DWORD)
+        user.MonitorFromPoint.restype = wt.HANDLE
+        user.GetMonitorInfoW.argtypes = (wt.HANDLE, ct.POINTER(Monitor))
+        info = Monitor(ct.sizeof(Monitor))
+        if user.GetMonitorInfoW(user.MonitorFromPoint(wt.POINT(x, y), 2), ct.byref(info)):
+            box = info.work
+            return box.left, box.top, box.right, box.bottom
+    except (OSError, AttributeError):
+        pass
+    return 0, 0, widget.winfo_screenwidth(), widget.winfo_screenheight()
+
+
+def position(win, parent, *, size=None, cursor=None):
+    win.update_idletasks()
+    w, h = size or (win.winfo_reqwidth(), win.winfo_reqheight())
+    x, y = cursor or (parent.winfo_rootx() + parent.winfo_width() // 2,
+                      parent.winfo_rooty() + parent.winfo_height() // 2)
+    left, top, right, bottom = work_area(parent, x, y)
+    pad = 6 if cursor else 32
+    w, h = min(w, right-left-12), min(h, bottom-top-pad-12)
+    if not cursor:
+        x, y = x-w//2, y-h//2
+    x = max(left+6, min(x, right-w-6))
+    y = max(top+pad, min(y, bottom-h-6))
+    win.geometry(f"{w}x{h}+{x}+{y}")
+
+
+class FormBody(ttk.Frame):
+    """只有内容超高时才滚动。操作栏留在外部，焦点落到屏外时自动跟随。"""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.canvas = tk.Canvas(self, bg=palette.BG, highlightthickness=0, width=1, height=1)
+        self.canvas.pack(fill="both", expand=True)
+        self.body = ttk.Frame(self.canvas)
+        self.item = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
+        self.scroll = ttk.Scrollbar(self, command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.scroll.set)
+        self.canvas.bind("<Configure>", self.layout)
+        self.body.bind("<Configure>", self.layout)
+        parent.winfo_toplevel().bind("<MouseWheel>", self.wheel, add="+")
+        parent.winfo_toplevel().bind("<FocusIn>", self.reveal, add="+")
+
+    def layout(self, event):
+        canvas = self.canvas
+        width, height = canvas.winfo_width(), self.body.winfo_reqheight()
+        if height > canvas.winfo_height():
+            if not self.scroll.winfo_manager():
+                self.scroll.place(relx=1, anchor="ne", relheight=1)
+        elif self.scroll.winfo_manager():
+            self.scroll.place_forget()
+        canvas.itemconfigure(self.item, width=width)
+        canvas.configure(scrollregion=(0, 0, width, height))
+
+    def wheel(self, event):
+        if self.scroll.winfo_manager() and not isinstance(event.widget, (ttk.Combobox, ttk.Spinbox)):
+            self.canvas.yview_scroll(-int(event.delta / 120), "units")
+
+    def reveal(self, event):
+        if not self.scroll.winfo_manager() or not str(event.widget).startswith(str(self.body)+"."):
+            return
+        y = event.widget.winfo_rooty() - self.body.winfo_rooty()
+        top = self.canvas.canvasy(0)
+        bottom = y + event.widget.winfo_height() - self.canvas.winfo_height()
+        if y < top or bottom > top:
+            self.canvas.yview_moveto((y if y < top else bottom) / max(1, self.body.winfo_height()))
+
+
+def form_columns(form, labels, auxiliary):
+    """用所有模式的文字测量两侧列，剩余空间只分给控件。"""
+    face = font.Font(form, family=UI, size=-14)
+    form.columnconfigure(0, minsize=max(map(face.measure, labels)) + 20)
+    form.columnconfigure(1, weight=1)
+    form.columnconfigure(2, minsize=max(map(face.measure, auxiliary)) + 48)
+
+
 def theme(root):
     root.configure(bg=palette.BG)
     root.option_add("*TCombobox*Listbox.background", palette.SURFACE)
@@ -35,11 +121,12 @@ def theme(root):
     style.configure("Logo.TLabel", foreground=palette.MINT, font=("Segoe UI", -19, "bold"))
     style.configure("Dim.TLabel", foreground=palette.DIM, font=(UI, -13))
     style.configure(
-        "TButton", background=palette.SURFACE, padding=(13, 9), relief="flat", focuscolor=palette.SURFACE, anchor="center"
+        "TButton", background=palette.SURFACE, padding=(12, 7), relief="flat", bordercolor=palette.BORDER,
+        focuscolor=palette.MINT, anchor="center"
     )
     style.map("TButton", background=[("pressed", palette.SELECT), ("active", palette.HOVER)])
     style.configure(
-        "Go.TButton", background=palette.SIGNAL, foreground=palette.PRIMARY, focuscolor=palette.SIGNAL, font=(UI, -14, "bold")
+        "Go.TButton", background=palette.SIGNAL, foreground=palette.PRIMARY, focuscolor=palette.PRIMARY, font=(UI, -14, "bold")
     )
     style.map("Go.TButton", background=[("pressed", palette.HOT), ("active", palette.HOT)])
     style.layout("TNotebook", [("Notebook.client", {"sticky": "nswe"})])
@@ -47,20 +134,28 @@ def theme(root):
     style.layout("TNotebook.Tab", [])
     style.configure(
         "TEntry",
-        padding=9,
+        padding=(10, 7),
         insertcolor=palette.INK,
-        bordercolor=palette.SURFACE,
+        bordercolor=palette.BORDER,
         lightcolor=palette.SURFACE,
         darkcolor=palette.SURFACE,
         foreground=palette.INK,
         selectbackground=palette.SELECT,
     )
     style.map("TEntry", bordercolor=[("focus", palette.MINT)])
-    style.configure("TCombobox", padding=7, arrowcolor=palette.INK, background=palette.SURFACE)
+    style.configure("TCombobox", padding=(10, 7), arrowcolor=palette.SOFT, background=palette.SURFACE,
+                    arrowsize=14, bordercolor=palette.BORDER)
     style.map("TCombobox", fieldbackground=[("readonly", palette.SURFACE)], foreground=[("readonly", palette.INK)],
               selectbackground=[("readonly", palette.SELECT)], selectforeground=[("readonly", palette.INK)])
-    style.configure("TSpinbox", padding=7, arrowcolor=palette.INK)
+    style.configure("TSpinbox", padding=(10, 7), arrowcolor=palette.INK, bordercolor=palette.BORDER)
+    style.configure("Key.TEntry", padding=(8, 5), font=(MONO, -13))
+    style.map("Key.TEntry", fieldbackground=[("focus", palette.ACTIVE), ("readonly", palette.PANEL)])
+    for widget in ("TCombobox", "TSpinbox", "TButton"):
+        style.map(widget, bordercolor=[("focus", palette.MINT), ("active", palette.DIM)])
     style.configure("TEntry", selectforeground=palette.INK)
+    style.configure("Compact.TButton", padding=(8, 5))
+    style.configure("Go.TButton", bordercolor=palette.SIGNAL, lightcolor=palette.SIGNAL, darkcolor=palette.SIGNAL)
+    style.configure("Form.TLabel", foreground=palette.SOFT, font=(UI, -14))
     for axis in ("Vertical", "Horizontal"):
         style.layout(
             axis + ".TScrollbar",
@@ -85,7 +180,11 @@ def theme(root):
             darkcolor=palette.PANEL,
         )
         style.map(axis + ".TScrollbar", background=[("active", palette.DIM)])
-    style.map("TCheckbutton", background=[("active", palette.BG)], indicatorbackground=[("selected", palette.MINT)])
+    for kind in ("TCheckbutton", "TRadiobutton"):
+        style.configure(kind, indicatorbackground=palette.SURFACE, indicatorforeground=palette.PRIMARY,
+                        indicatormargin=(0, 2, 7, 2), bordercolor=palette.BORDER, focuscolor=palette.MINT)
+        style.map(kind, background=[("active", palette.BG)], bordercolor=[("active", palette.MINT)],
+                  indicatorbackground=[("selected", palette.SIGNAL), ("active", palette.HOVER)])
     style.configure(
         "Treeview",
         background=palette.PANEL,
@@ -101,11 +200,13 @@ def theme(root):
         "Treeview.Heading",
         background=palette.ALT,
         foreground=palette.DIM,
-        padding=(2, 9),
+        padding=(8, 9),
         borderwidth=0,
         font=(UI, -12, "bold"),
     )
     style.map("Treeview.Heading", background=[("active", palette.SURFACE)])
+    style.configure("Report.Treeview", padding=(10, 0), rowheight=34)
+    style.configure("Report.Treeview.Heading", padding=(2, 10))
     style.configure("Projects.Treeview", rowheight=48, font=(UI, -14))
     style.configure("Projects.Treeview.Heading", anchor="w", padding=(9, 11))
 
@@ -173,6 +274,7 @@ class Action(tk.Canvas):
         self.primary, self.hover = primary, False
         self.skins = {}
         self.bind("<Enter>", lambda e: self.over(True))
+        self.bind("<ButtonPress-1>", lambda e: self.focus_set())
         self.bind("<Leave>", lambda e: self.over(False))
         self.bind("<FocusIn>", lambda e: self.paint())
         self.bind("<FocusOut>", lambda e: self.paint())
@@ -592,6 +694,7 @@ class Tabs(ttk.Notebook):
             widget.bind("<Enter>", lambda e: self.update_nav(idx))
             widget.bind("<Leave>", lambda e: self.update_nav())
         tab.bind("<Return>", browse)
+        tab.bind("<space>", browse)
         tab.bind("<FocusIn>", lambda e: self.update_nav(idx))
         tab.bind("<FocusOut>", lambda e: self.update_nav())
         self.update_nav()
@@ -604,7 +707,8 @@ class Tabs(ttk.Notebook):
             caption.master.configure(bg=bg)
             icon.configure(fg=color, bg=bg)
             caption.configure(fg=color, bg=bg)
-            marker.configure(bg=palette.MINT if idx == current else bg)
+            marker.configure(bg=palette.INK if caption.master.focus_get() == caption.master else
+                             palette.MINT if idx == current else bg)
 
 
 def plot_timings(c, rows):
@@ -616,12 +720,13 @@ def plot_timings(c, rows):
     limit = max(1, items[0][1])
     c.create_text(16, 18, text="P95 耗时排名", anchor="w", font=(UI, -13, "bold"), fill=palette.INK)
     c.create_text(w - 16, 18, text="毫秒", anchor="e", font=(UI, -12), fill=palette.DIM)
+    face = font.Font(c, family=UI, size=-13)
     for i, (name, value, *_) in enumerate(items):
         y = 45 + i * 22
-        c.create_text(16, y, text=name[:17], anchor="w", font=("Segoe UI", -13), fill=palette.SOFT)
+        c.create_text(16, y, text=fit_tail(face, name, 124, middle=True), anchor="w", font=(UI, -13), fill=palette.SOFT)
         span = w - 225
         box(c, 151, y - 4, span, 8, palette.SURFACE)
-        box(c, 151, y - 4, max(7, span * value / limit), 8, (palette.SIGNAL, palette.MINT, "#6cbadd", "#9499e4")[i])
+        box(c, 151, y - 4, max(7, span * value / limit), 8, (palette.SIGNAL, palette.MINT, palette.INFO, palette.KEY)[i])
         for x in range(161, 151 + span, 12):
             box(c, x, y - 4, 2, 8, palette.PANEL)
         c.create_text(w - 16, y, text=f"{value:.2f}", anchor="e", font=("Consolas", -13), fill=palette.INK)
@@ -652,17 +757,17 @@ class AssetView(ttk.Frame):
         self.graph = tk.Canvas(self, width=1, height=105, bg=palette.PANEL, highlightthickness=0)
         self.graph.pack(fill="x", pady=(0, 10))
         self.graph.bind("<Configure>", lambda _: self.draw())
-        self.rows = ttk.Treeview(self, columns=("path", "type", "size", "share"), show="headings")
+        self.rows = ttk.Treeview(self, columns=("path", "type", "size", "share"), show="headings", style="Report.Treeview")
         for key, title, width in zip(
             self.rows["columns"], ("工作区文件", "类型", "文件大小", "占比"), (218, 60, 102, 66)
         ):
-            self.rows.heading(key, text=title)
+            self.rows.heading(key, text=title, anchor="e" if key in ("size", "share") else "w")
             self.rows.column(
                 key,
                 width=width,
                 minwidth=50,
                 stretch=key == "path",
-                anchor="w" if key == "path" else "center",
+                anchor="e" if key in ("size", "share") else "w",
             )
         scroll = ttk.Scrollbar(self, command=self.rows.yview)
         self.rows.configure(yscrollcommand=scroll.set)

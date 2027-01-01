@@ -10,7 +10,7 @@ from editor_colors import colors as c
 from editor_files import save_file
 from editor_lsp import LuaClient, api_index, document_words, executable, suggestions
 from editor_settings import keystroke, popup
-from editor_ui import Action, SourceView, label, MONO
+from editor_ui import Action, SourceView, label, MONO, fit_tail, project_title
 from editor_watch import shared_read
 
 LIMIT = 512 * 1024
@@ -42,7 +42,8 @@ class CodeView(SourceView):
                                   highlightthickness=0, bd=0, width=36)
         self.choices.pack(fill="both", padx=1, pady=1)
         self.signature = label(self.popup, fg=c.MINT, face=MONO, size=12, width=1)
-        self.signature.configure(padx=10, pady=6)
+        self.signature.configure(padx=10, pady=7)
+        self.signature_face = font.Font(self.signature, font=self.signature["font"])
         self.signature.pack(fill="x")
         self.choices.bind("<Button-1>", self.pick)
         self.bar = bar = tk.Frame(self, bg=c.PANEL, padx=12, pady=6)
@@ -50,7 +51,8 @@ class CodeView(SourceView):
         self.save_btn = Action(bar, "保存", self.save, 88, "\ue74e", bg=c.PANEL, height=30)
         self.save_btn.pack(side="right")
         Action(bar, "重读", self.reload, 84, "\ue72c", bg=c.PANEL, height=30).pack(side="right", padx=6)
-        self.caption = label(bar, bold=True, fg=c.INK, width=1)
+        self.filename = tk.StringVar(bar)
+        self.caption = project_title(bar, self.filename, fg=c.INK)
         self.caption.pack(side="left", fill="x", expand=True)
         self.info = label(bar, fg=c.DIM, size=12)
         self.info.pack(side="right", padx=5)
@@ -128,7 +130,8 @@ class CodeView(SourceView):
         name = self.path.relative_to(self.project).as_posix()
         if dirty is None:
             dirty = self.dirty
-        self.caption.configure(text=("●  " if dirty else "") + name, fg=c.WARN if dirty else c.INK)
+        self.filename.set(("●  " if dirty else "") + name)
+        self.caption.configure(fg=c.WARN if dirty else c.INK)
         mode = self.client.status if self.client else "本地补全" if self.lua else "文本"
         newline = "CRLF" if self.newline == "\r\n" else "LF"
         self.info.configure(text=f"{mode}    ·    UTF-8    {newline}")
@@ -413,7 +416,9 @@ class CodeView(SourceView):
         self.choices.selection_set(self.selected)
         self.choices.see(self.selected)
         detail = str(self.results[self.names[self.selected]]).split("\n")[0]
-        self.signature.configure(text=f"{self.selected+1}/{len(self.names)}   {detail}")
+        text = f"{self.selected+1}/{len(self.names)}   {detail}"
+        self.signature.configure(text=fit_tail(self.signature_face, text,
+                                              min(390, self.body.winfo_width()) - 24, middle=True))
 
     def pick(self, event):
         self.selected = self.choices.nearest(event.y)

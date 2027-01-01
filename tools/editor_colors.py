@@ -57,14 +57,16 @@ def switch(root, mode):
                         widget.tag_configure(tag, **{option: remap[value]})
         if isinstance(widget, tk.Canvas):
             for item in widget.find_all():
-                if widget.type(item) in ("text", "rectangle", "line", "oval"):
-                    fill = widget.itemcget(item, "fill")
-                    if fill in remap:
-                        widget.itemconfigure(item, fill=remap[fill])
+                kind = widget.type(item)
+                if kind in ("text", "rectangle", "line", "oval", "polygon", "arc"):
+                    for option in ("fill", "outline") if kind not in ("text", "line") else ("fill",):
+                        color = widget.itemcget(item, option)
+                        if color in remap:
+                            widget.itemconfigure(item, **{option: remap[color]})
             if hasattr(widget, "skins"):
                 widget.paint()
         options = widget.keys()
-        for key in ("background", "foreground", "insertbackground", "highlightbackground",
+        for key in ("background", "foreground", "insertbackground", "highlightbackground", "highlightcolor",
                     "selectbackground", "selectforeground", "inactiveselectbackground"):
             if key in options and (value := str(widget[key])) in remap:
                 widget.configure(**{key: remap[value]})

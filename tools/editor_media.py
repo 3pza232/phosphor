@@ -59,7 +59,9 @@ class Media(ttk.Frame):
         self.running = False
         self.index = 0
         self.info = tk.StringVar(value="从左侧文件树选择精灵图或 WAV 音频")
-        ttk.Label(self, textvariable=self.info, style="Dim.TLabel").pack(anchor="w", pady=(4, 12))
+        from editor_ui import project_title
+        project_title(self, self.info, bold=False, bg=palette.BG, fg=palette.DIM).pack(
+            fill="x", pady=(4, 12))
         self.controls = ttk.Frame(self)
         self.gridbar = ttk.Frame(self)
         self.values = []
@@ -84,7 +86,7 @@ class Media(ttk.Frame):
         self.play_button = ttk.Button(self.controls, text="播放", command=self.play, style="Go.TButton")
         self.play_button.pack(side="left")
         ttk.Button(self.controls, text="停止", command=self.stop).pack(side="left", padx=8)
-        ttk.Label(self.controls, textvariable=self.position).pack(side="right")
+        ttk.Label(self.controls, textvariable=self.position, font=("Consolas", -14)).pack(side="right")
         self.canvas = tk.Canvas(self, bg=palette.PANEL, highlightthickness=0, width=1, height=1)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda e: self.draw())
@@ -182,7 +184,7 @@ class Media(ttk.Frame):
             for i, peak in enumerate(self.bars):
                 x = 18 + i * (w - 36) / len(self.bars)
                 a = max(1, (h * 0.34) * peak)
-                col = palette.MINT if i / len(self.bars) < self.elapsed / self.duration else "#587791"
+                col = palette.MINT if i / len(self.bars) < self.elapsed / self.duration else palette.SCROLL
                 c.create_rectangle(
                     x,
                     h / 2 - a,
@@ -210,12 +212,12 @@ class Media(ttk.Frame):
             size = (max(1, round(fw * scale)), max(1, round(fh * scale)))
             sprite = sprite.resize(size, Image.Resampling.NEAREST)
             if sprite.mode == "RGBA":
-                if getattr(self, "checker_size", None) != size:
-                    self.checker_size = size
-                    self.checker = Image.new("RGB", size, "#222b34")
+                if getattr(self, "checker_size", None) != (size, palette.mode):
+                    self.checker_size = (size, palette.mode)
+                    self.checker = Image.new("RGB", size, palette.SURFACE)
                     for y in range(0, size[1], 10):
                         for x in range(y % 20, size[0], 20):
-                            self.checker.paste("#323c46", (x, y, x + 10, y + 10))
+                            self.checker.paste(palette.EDGE, (x, y, x + 10, y + 10))
                 board = self.checker.copy()
                 board.paste(sprite, mask=sprite.getchannel("A"))
                 sprite = board

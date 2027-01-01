@@ -76,7 +76,13 @@ class WorkspaceFiles:
             return
         self.tree.selection_set(row)
         self.tree.focus(row)
+        def copy():
+            self.root.clipboard_clear()
+            self.root.clipboard_append(str(path))
+            self.status.set("已复制文件路径")
+
         return preferences.popup(self.root, event.x_root, event.y_root, [
+            ("复制路径", copy, palette.SOFT),
             ("用默认应用打开", self.open_external, palette.INK),
             ("打开所在目录", lambda: os.startfile(path.parent), palette.SOFT),
         ])

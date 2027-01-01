@@ -9,7 +9,7 @@ from PIL import Image, ImageTk
 from editor_colors import colors as palette
 from editor_ui import MONO, UI, label
 from editor_watch import load_image, shared_read
-from project_scenario import checks_for
+from project_scenario import LIMITS, checks_for
 
 
 
@@ -24,7 +24,7 @@ def read_trace(folder):
     if (
         not isinstance(data, dict)
         or not isinstance(data.get("steps"), list)
-        or not 1 <= len(data["steps"]) <= 64
+        or not 1 <= len(data["steps"]) <= LIMITS["steps"]
     ):
         raise ValueError("无效的验收记录")
     if type(data.get("seed")) is not int:
@@ -34,7 +34,7 @@ def read_trace(folder):
         if (
             not isinstance(item, dict)
             or type(item.get("frame")) is not int
-            or not last < item["frame"] <= 3600
+            or not last < item["frame"] <= LIMITS["frames"]
             or not isinstance(item.get("expect"), dict)
             or not isinstance(item.get("keys"), list)
             or not all(isinstance(k, str) for k in item["keys"])
@@ -73,7 +73,7 @@ class TraceView(ttk.Frame):
         self.rows = ttk.Treeview(
             left, columns=("frame", "keys", "result"), show="headings", selectmode="browse"
         )
-        for key, text, width in (("frame", "帧", 62), ("keys", "持续按键", 144), ("result", "断言", 94)):
+        for key, text, width in (("frame", "帧", 62), ("keys", "持续按键", 144), ("result", "检查", 94)):
             self.rows.column(key, width=width, anchor="center")
             self.rows.heading(key, text=text)
         self.rows.tag_configure("fail", foreground=palette.FAIL)
@@ -87,7 +87,8 @@ class TraceView(ttk.Frame):
         bar = ttk.Frame(self)
         bar.pack(fill="x", pady=(0, 8))
         self.caption = label(bar, bg=palette.BG, fg=palette.INK, bold=True)
-        self.caption.pack(side="left")
+        self.caption.configure(width=1)
+        self.caption.pack(side="left", fill="x", expand=True)
         self.layer = ttk.Combobox(
             bar, values=("实际画面", "参考画面", "差异高亮"), width=10, state="readonly"
         )
@@ -151,12 +152,11 @@ class TraceView(ttk.Frame):
                 tags=("fail",) if count else (),
             )
         self.summary.configure(
-            text=f"验收回看    {checks - failures} / {checks} 通过" if checks else "输入回看",
-            fg=palette.FAIL if failures else palette.MINT,
+            text=f"验收回看    {checks - failures} / {checks} 通过" if checks else "仅回放    ·    0 项检查",
+            fg=palette.FAIL if failures else palette.MINT if checks else palette.DIM,
         )
-        self.meta.configure(
-            text=f"{stamp}    ·    种子 {data['seed']}    ·    {self.steps[-1]['frame']} 帧"
-        )
+        details = [stamp, data.get("lang"), f"种子 {data['seed']}", f"{self.steps[-1]['frame']} 帧"]
+        self.meta.configure(text="    ·    ".join(str(part) for part in details if part))
         self.place(x=0, y=0, relwidth=1, relheight=1)
         self.lift()
         # 无窗口验收通常在一次扫描内完成。只串看已经保存的帧，遇到失败直接定位。
@@ -198,7 +198,7 @@ class TraceView(ttk.Frame):
         if event.widget is self.rows:
             self.layer.current(0)
         if "visual" in step:
-            self.layer.pack(side="right")
+            self.layer.pack(side="right", before=self.caption)
         else:
             self.layer.pack_forget()
             self.layer.current(0)

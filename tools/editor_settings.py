@@ -9,7 +9,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from editor_colors import colors as c
-from editor_ui import label, UI
+from editor_ui import FormBody, MONO, label, position
 
 
 ACTIONS = {
@@ -41,7 +41,7 @@ def validate(data):
     if (data["theme"] not in ("light", "dark") or not isinstance(data["server"], str)
             or any(type(data[key]) is not bool for key in ("auto", "lsp"))):
         raise ValueError("无效偏好")
-    used = set()
+    used = {}
     for name in ACTIONS:
         key = data[name]
         valid = re.fullmatch(r"(?:Ctrl\+)?(?:Shift\+)?(?:F[1-9]|F1[0-2])|Ctrl\+(?:Shift\+)?[A-Z0-9]|Ctrl\+Space", key)
@@ -50,8 +50,8 @@ def validate(data):
         if not valid or key in {"Ctrl+C", "Ctrl+X", "Ctrl+V", "Ctrl+A", "Ctrl+Z", "Ctrl+Y", "Ctrl+F", "F7", "Shift+F7"}:
             raise ValueError(f"{ACTIONS[name][0]} 的按键无效或已保留，请使用 F1–F12 或 Ctrl 组合键")
         if key in used:
-            raise ValueError(f"{key} 重复，请为每个操作指定不同的快捷键")
-        used.add(key)
+            raise ValueError(f"{key} 同时用于「{used[key]}」和「{ACTIONS[name][0]}」，请更换其中一项")
+        used[key] = ACTIONS[name][0]
 
 
 def load(path):
@@ -79,24 +79,80 @@ def store(path, data):
         tmp.unlink(missing_ok=True)
 
 
-def settings(parent, values, apply):
+def environment_dialog(parent, describe):
+    win = tk.Toplevel(parent, bg=c.BG)
+    win.withdraw()
+    win.transient(parent)
+    win.title("开发环境")
+    header = tk.Frame(win, bg=c.PANEL, padx=20, pady=14)
+    header.pack(fill="x")
+    label(header, "开发环境", size=17, bold=True, fg=c.INK).pack(side="left")
+    label(header, "复制摘要时省略路径", fg=c.DIM).pack(side="right")
+    body = ttk.Frame(win, padding=20)
+    body.pack(fill="both", expand=True)
+    body.columnconfigure(1, weight=1)
+    try:
+        versions, paths = describe()
+    except (ValueError, OSError, KeyError) as error:
+        versions, paths = {}, {"诊断失败": str(error)}
+    for i, (key, value) in enumerate({**versions, **paths}.items()):
+        ttk.Label(body, text=key, style="Dim.TLabel").grid(row=i, column=0, sticky="w", padx=(0, 16), pady=6)
+        if key in paths:
+            widget = ttk.Entry(body, state="readonly")
+            widget.value = tk.StringVar(win, value=value)
+            widget.configure(textvariable=widget.value)
+        else:
+            widget = ttk.Label(body, text=value)
+        widget.grid(row=i, column=1, sticky="ew", pady=3)
+
+    def copy():
+        win.clipboard_clear()
+        win.clipboard_append("\n".join(f"{k}  {v}" for k, v in versions.items()))
+        copy_button.configure(text="已复制")
+
+    def close():
+        win.destroy()
+        parent.grab_set()
+        parent.focus_set()
+
+    foot = ttk.Frame(win, padding=(20, 0, 20, 18))
+    foot.pack(fill="x")
+    copy_button = ttk.Button(foot, text="复制摘要", command=copy, state="normal" if versions else "disabled")
+    copy_button.pack(side="left")
+    ttk.Button(foot, text="关闭", command=close).pack(side="right")
+    win.protocol("WM_DELETE_WINDOW", close)
+    win.bind("<Escape>", lambda e: close())
+    win.update_idletasks()
+    position(win, parent, size=(610, win.winfo_reqheight()))
+    win.deiconify()
+    win.grab_set()
+
+
+def settings(parent, values, apply, describe=None):
     win = tk.Toplevel(parent)
     win.withdraw()
     win.title("PHOSPHOR    /    编辑器设置")
     win.configure(bg=c.BG)
     win.transient(parent)
-    win.resizable(False, False)
+    win.minsize(620, 420)
     bar = tk.Frame(win, bg=c.PANEL, padx=24, pady=15)
     bar.pack(fill="x")
     label(bar, "编辑器设置", fg=c.INK, size=18, bold=True).pack(side="left")
     label(bar, "本机偏好  /  所有项目", fg=c.DIM).pack(side="right")
-    pane = ttk.Frame(win, padding=(24, 16))
-    pane.pack(fill="both")
+    surface = FormBody(win)
+    surface.pack(fill="both", expand=True)
+    pane = ttk.Frame(surface.body, padding=(24, 18))
+    pane.pack(fill="x")
+    pane.columnconfigure(0, weight=1, uniform="side")
+    pane.columnconfigure(2, weight=1, uniform="side")
+    tk.Frame(pane, width=1, bg=c.EDGE).grid(row=0, column=1, sticky="ns", padx=22)
     fields = {k: (tk.BooleanVar if type(v) is bool else tk.StringVar)(win, value=v) for k, v in values.items()}
     main = ttk.Frame(pane)
-    main.grid(row=0, column=0, sticky="nw", padx=(0, 30))
+    main.grid(row=0, column=0, sticky="new")
+    main.columnconfigure(0, weight=1)
     keys = ttk.Frame(pane)
-    keys.grid(row=0, column=1, sticky="ne")
+    keys.grid(row=0, column=2, sticky="new")
+    keys.columnconfigure(0, weight=1)
     label(main, "外观与代码", fg=c.MINT, bg=c.BG, bold=True).grid(row=0, column=0, sticky="w")
     for col, (mode, name) in enumerate((("dark", "黑夜"), ("light", "白天"))):
         ttk.Radiobutton(main, text=name, variable=fields["theme"], value=mode).grid(
@@ -122,11 +178,12 @@ def settings(parent, values, apply):
     ttk.Button(main, text="选择程序…", command=choose).grid(row=9, column=0, sticky="w", pady=8)
     ttk.Button(main, text="自动查找", command=lambda: fields["server"].set("")).grid(row=9, column=1, sticky="e")
     label(keys, "快捷键", bg=c.BG, fg=c.MINT, bold=True).grid(row=0, column=0, sticky="w")
-    ttk.Label(keys, text="点选后按新键", style="Dim.TLabel").grid(row=0, column=1, pady=(0, 5))
+    ttk.Label(keys, text="点选后按新键", style="Dim.TLabel").grid(row=0, column=1, sticky="e", pady=(0, 8))
     for i, (key, (name, _)) in enumerate(ACTIONS.items(), 1):
         ttk.Label(keys, text=name).grid(row=i, column=0, sticky="w", padx=(0, 16))
-        entry = ttk.Entry(keys, width=15, state="readonly", textvariable=fields[key], justify="center")
-        entry.grid(row=i, column=1, pady=2)
+        entry = ttk.Entry(keys, width=16, style="Key.TEntry", font=(MONO, -13),
+                          state="readonly", textvariable=fields[key], justify="center")
+        entry.grid(row=i, column=1, pady=3, sticky="ew")
 
         def record(event, var=fields[key]):
             if combo := keystroke(event):
@@ -149,15 +206,17 @@ def settings(parent, values, apply):
             return
         win.destroy()
 
-    foot = ttk.Frame(win, padding=(24, 0, 24, 18))
-    foot.pack(fill="x")
+    foot = ttk.Frame(win, padding=(24, 12, 24, 16))
+    foot.pack(side="bottom", fill="x", before=surface)
+    tk.Frame(win, height=1, bg=c.EDGE).pack(side="bottom", fill="x", before=surface)
+    if describe:
+        ttk.Button(foot, text="开发环境", command=lambda: environment_dialog(win, describe)).pack(
+            side="left", padx=(0, 8))
     ttk.Button(foot, text="恢复默认值", command=lambda: [v.set(DEFAULTS[k]) for k, v in fields.items()]).pack(side="left")
     ttk.Button(foot, text="应用设置", command=accept, style="Go.TButton").pack(side="right")
     ttk.Button(foot, text="取消", command=win.destroy).pack(side="right", padx=9)
     win.update_idletasks()
-    x = parent.winfo_rootx() + (parent.winfo_width() - win.winfo_reqwidth()) // 2
-    y = parent.winfo_rooty() + (parent.winfo_height() - win.winfo_reqheight()) // 2
-    win.geometry(f"+{max(0,x)}+{max(0,y)}")
+    position(win, parent, size=(684, pane.winfo_reqheight()+bar.winfo_reqheight()+foot.winfo_reqheight()+2))
     win.deiconify()
     win.grab_set()
     return win
@@ -165,6 +224,7 @@ def settings(parent, values, apply):
 
 def popup(parent, x, y, commands):
     """Windows 原生菜单忽略 Tk 的选中色。用本机字体绘制，支持方向键、回车和 Esc。"""
+    previous = parent.focus_get()
     win = tk.Toplevel(parent, bg=c.EDGE, padx=1, pady=1)
     win.withdraw()
     win.overrideredirect(True)
@@ -177,12 +237,18 @@ def popup(parent, x, y, commands):
         if win.winfo_exists():
             win.grab_release()
             win.destroy()
+            if previous and previous.winfo_exists() and event and event.keysym == "Escape":
+                previous.focus_set()
 
     def select(index):
         nonlocal active
         active = index % len(rows)
         for i, (row, _) in enumerate(rows):
-            row.configure(bg=c.ACTIVE if i == active else c.PANEL)
+            color = c.ACTIVE if i == active else c.PANEL
+            row.configure(bg=color)
+            for child in row.winfo_children():
+                child.configure(bg=color)
+            row.title.configure(fg=c.MINT if i == active and row.tone == c.INK else row.tone)
 
     def invoke(event=None):
         if active >= 0:
@@ -195,11 +261,16 @@ def popup(parent, x, y, commands):
             tk.Frame(frame, bg=c.EDGE, height=1).pack(fill="x", padx=9, pady=5)
             continue
         caption, command, tone = item
-        row = tk.Label(frame, text=caption, font=(UI, -13), width=17, anchor="w",
-                       padx=14, pady=8, bg=c.PANEL, fg=tone, cursor="hand2")
+        title, _, shortcut = caption.partition("    ")
+        row = tk.Frame(frame, bg=c.PANEL, cursor="hand2", padx=12, pady=8)
+        row.tone = tone
         row.pack(fill="x")
+        row.title = label(row, title, fg=tone, width=12)
+        row.title.pack(side="left")
+        label(row, shortcut, face=MONO, size=12, fg=c.DIM).pack(side="right", padx=(28, 0))
         row.bind("<Enter>", lambda _, i=len(rows): select(i))
-        row.bind("<ButtonRelease-1>", invoke)
+        for target in (row, *row.winfo_children()):
+            target.bind("<ButtonRelease-1>", invoke)
         rows.append((row, command))
     win.bind("<Escape>", close)
     win.bind("<Return>", invoke)
@@ -208,9 +279,7 @@ def popup(parent, x, y, commands):
     win.bind("<ButtonPress>", lambda e: close() if e.widget == win else None)
     win.bind("<FocusOut>", close)
     win.update_idletasks()
-    x = min(x, win.winfo_screenwidth() - win.winfo_reqwidth() - 6)
-    y = min(y, win.winfo_screenheight() - win.winfo_reqheight() - 6)
-    win.geometry(f"+{max(0,x)}+{max(0,y)}")
+    position(win, parent, cursor=(x, y))
     win.deiconify()
     win.grab_set()
     win.focus_force()

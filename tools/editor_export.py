@@ -6,11 +6,11 @@ from tkinter import filedialog, messagebox, ttk
 
 from editor_art import format_icon
 from editor_colors import colors as palette
-from editor_ui import Action, UI, label
+from editor_ui import Action, FormBody, UI, form_columns, label, position
 from export_game import ROOT, BUILD, OUT, check_destination, export_folder, export_game
 from export_mini import export_mini
 from export_web import FONT_FALLBACK, export_web, font_tools
-from export_android import export_android
+from export_android import export_android, validate_identity
 
 
 class ExportPanel:
@@ -44,9 +44,13 @@ class ExportPanel:
                 ("mini", "小游戏", "微信 · 抖音"),
             )
         ):
-            formats.columnconfigure(i, weight=1, uniform="formats")
+            formats.columnconfigure(i*2, weight=1, uniform="formats")
+            if i:
+                formats.columnconfigure(i*2-1, minsize=6)
             tile = tk.Frame(formats, padx=7, pady=12, highlightthickness=1, takefocus=1)
-            tile.grid(row=0, column=i, sticky="ew", padx=(0, 6 if i < 4 else 0))
+            tile.grid(row=0, column=i*2, sticky="nsew")
+            tile.bind("<Left>", lambda e, n=i: choose(n - 1))
+            tile.bind("<Right>", lambda e, n=i: choose(n + 1))
             icon = format_icon(tile, target)
             icon.pack(side="left", padx=(0, 6))
             heading = label(tile, name, bold=True, size=15, fg=palette.INK)
@@ -57,16 +61,39 @@ class ExportPanel:
                 widget.configure(cursor="hand2")
                 for event in ("<Button-1>", "<Return>", "<space>"):
                     widget.bind(event, lambda e, key=target: self.target.set(key))
+
+        def choose(index):
+            key = list(cards)[index % len(cards)]
+            self.target.set(key)
+            cards[key][0].focus_set()
+
+        def hover(key, inside):
+            tile, heading = cards[key]
+            if key == self.target.get():
+                return
+            bg = palette.HOVER if inside else palette.PANEL
+            tile.configure(bg=bg)
+            for child in tile.winfo_children():
+                child.configure(bg=bg)
+
+        for key, (tile, _) in cards.items():
+            tile.bind("<Enter>", lambda e, k=key: hover(k, True))
+            tile.bind("<Leave>", lambda e, k=key: hover(k, False))
+
         actions = tk.Frame(parent, bg=palette.BG)
         actions.pack(side="bottom", fill="x", pady=(8, 0))
         tk.Frame(actions, height=1, bg=palette.EDGE).pack(fill="x", pady=(0, 13))
         confirm = Action(actions, "选择位置并导出", self.export, 166, "\ue898", True)
         confirm.pack(side="right")
+        self.confirm = confirm
         output = label(actions, bg=palette.BG, fg=palette.DIM)
         output.pack(side="left")
-        form = ttk.Frame(parent)
-        form.pack(fill="x", pady=(12, 0))
-        form.columnconfigure(1, weight=1)
+        surface = FormBody(parent)
+        surface.pack(fill="both", expand=True, pady=(10, 0))
+        form = surface.body
+        form_columns(form, ("游戏分辨率", "目标平台", "商店链接"),
+                     ("已选签名 · 设置", "16∶9   ·   32 px / 格", "导入时可选测试号"))
+        help_cell = dict(column=2, padx=(12, 0), sticky="w")
         for row, (name, var) in enumerate(
             (
                 ("游戏标题", self.title),
@@ -76,7 +103,7 @@ class ExportPanel:
             ),
             1,
         ):
-            ttk.Label(form, text=name, style="Dim.TLabel").grid(row=row, column=0, sticky="w", padx=(0, 18))
+            ttk.Label(form, text=name, style="Form.TLabel").grid(row=row, column=0, sticky="w", padx=(0, 18))
             if row in (1, 3):
                 field = ttk.Entry(form, textvariable=var)
             else:
@@ -89,7 +116,7 @@ class ExportPanel:
                     field = ttk.Combobox(form, textvariable=var, values=["zh", "en"], state="readonly")
             field.configure(font=(UI, -14))
             field.grid(row=row, column=1, sticky="ew", pady=4)
-        ttk.Label(form, text="留空沿用卡带", style="Dim.TLabel").grid(row=1, column=2, padx=12)
+        ttk.Label(form, text="留空沿用卡带", style="Dim.TLabel").grid(row=1, **help_cell)
 
         def browse():
             name = filedialog.askopenfilename(
@@ -100,7 +127,7 @@ class ExportPanel:
             if name:
                 self.icon.set(name)
 
-        ttk.Button(form, text="选择图标", command=browse).grid(row=3, column=2, padx=12)
+        ttk.Button(form, text="选择图标", command=browse).grid(row=3, **help_cell)
         size = tk.StringVar()
 
         def resize(*_):
@@ -110,7 +137,7 @@ class ExportPanel:
 
         self.cell.trace_add("write", resize)
         resize()
-        ttk.Label(form, textvariable=size, style="Dim.TLabel").grid(row=4, column=2)
+        ttk.Label(form, textvariable=size, style="Dim.TLabel").grid(row=4, **help_cell)
         self.signature = tk.StringVar()
         mode_fields = (
             ttk.Label(form, text="构建模式", style="Dim.TLabel"),
@@ -119,7 +146,10 @@ class ExportPanel:
             ttk.Button(form, textvariable=self.signature, command=self.configure_signing),
         )
         for col, widget in enumerate(mode_fields):
-            widget.grid(row=5, column=col, sticky="ew" if col else "w", padx=(0, 12), pady=4)
+            if col == 0:
+                widget.configure(style="Form.TLabel")
+            widget.grid(row=5, column=col, sticky="ew" if col == 1 else "w",
+                        padx=(12, 0) if col == 2 else 0, pady=4)
         fullscreen = ttk.Checkbutton(form, text="全屏启动", variable=self.full)
         fullscreen.grid(row=6, column=1, sticky="w", pady=5)
         title_fields = form.grid_slaves(row=1)
@@ -130,10 +160,13 @@ class ExportPanel:
                                     state="readonly", font=(UI, -14)),
                        ttk.Label(form, text="导入时可选测试号", style="Dim.TLabel"))
         for col, widget in enumerate(mini_fields):
-            widget.grid(row=1, column=col, sticky="ew", padx=(0, 12), pady=4)
+            if col == 0:
+                widget.configure(style="Form.TLabel")
+            widget.grid(row=1, column=col, sticky="ew" if col == 1 else "w",
+                        padx=(12, 0) if col == 2 else 0, pady=4)
         mini_note = ttk.Label(form, text="生成独立工程目录。请在开发者工具中选择「小游戏 → 导入」。",
                               style="Dim.TLabel")
-        appid_label = ttk.Label(form, text="AppID", style="Dim.TLabel")
+        appid_label = ttk.Label(form, text="AppID", style="Form.TLabel")
         appid_label.grid(row=3, column=0, sticky="w")
         appid_entry = ttk.Entry(form, textvariable=self.appid, font=(UI, -14))
         appid_entry.grid(row=3, column=1, sticky="ew", pady=4)
@@ -141,19 +174,22 @@ class ExportPanel:
         self.web_format = tk.StringVar(value=next(iter(self.WEB_FORMATS)))
         self.store_url = tk.StringVar()
         web_fields = (
-            ttk.Label(form, text="导出格式", style="Dim.TLabel"),
+            ttk.Label(form, text="导出格式", style="Form.TLabel"),
             ttk.Combobox(
                 form, textvariable=self.web_format, values=list(self.WEB_FORMATS), state="readonly"
             ),
         )
         store_fields = (
-            ttk.Label(form, text="商店链接（可选）", style="Dim.TLabel"),
+            ttk.Label(form, text="商店链接", style="Form.TLabel"),
             ttk.Entry(form, textvariable=self.store_url),
         )
         for row, (caption, field) in ((3, web_fields), (5, store_fields)):
             caption.grid(row=row, column=0, sticky="w", padx=(0, 18))
             field.configure(font=(UI, -14))
-            field.grid(row=row, column=1, columnspan=2, sticky="ew", pady=4)
+            field.grid(row=row, column=1, sticky="ew", pady=4)
+        optional = ttk.Label(form, text="可选", style="Dim.TLabel")
+        optional.grid(row=5, **help_cell)
+        store_fields += (optional,)
         web = ttk.Frame(form)
         web.grid(row=6, column=1, columnspan=2, sticky="ew", pady=6)
         font_option = ttk.Checkbutton(web, text="保留完整中文字体，适合动态文本", variable=self.full_font)
@@ -245,18 +281,22 @@ class ExportPanel:
         old = self.signing[kind]
         win = tk.Toplevel(self.root)
         win.transient(self.root)
+        win.configure(bg=palette.BG)
         win.title("Android  ·  签名与版本" if apk else "Windows  ·  代码签名")
-        win.resizable(False, False)
-        form = ttk.Frame(win, padding=20)
-        form.pack(fill="both", expand=True)
+        win.withdraw()
+        win.minsize(550, 310)
+        surface = FormBody(win)
+        surface.pack(fill="both", expand=True, padx=22, pady=(14, 0))
+        form = surface.body
+        form.columnconfigure(1, weight=1)
         fields = {}
 
         def field(name, caption, default="", secret=False):
             row = len(fields)
             fields[name] = var = tk.StringVar(win, value=old.get(name, default))
-            ttk.Label(form, text=caption, style="Dim.TLabel").grid(row=row, column=0, sticky="w", padx=(0, 18))
-            ttk.Entry(form, textvariable=var, width=34, show="●" if secret else "").grid(
-                row=row, column=1, columnspan=1 if name == "keystore" else 2, sticky="ew", pady=4)
+            ttk.Label(form, text=caption, style="Form.TLabel").grid(row=row, column=0, sticky="w", padx=(0, 18))
+            ttk.Entry(form, textvariable=var, width=18, show="●" if secret else "").grid(
+                row=row, column=1, sticky="ew", pady=4)
 
         def browse():
             pattern = "*.jks *.keystore *.p12 *.pfx" if apk else "*.pfx *.p12"
@@ -294,12 +334,18 @@ class ExportPanel:
         def save():
             values = {k: v.get() if "password" in k else v.get().strip() for k, v in fields.items()}
             if apk:
-                if not values["version_code"].isascii() or not values["version_code"].isdigit():
-                    messagebox.showerror("Android", "版本号须为正整数", parent=win)
+                code = values["version_code"]
+                if not code.isascii() or not code.isdigit() or len(code) > 10:
+                    error.set("版本号须为 1 到 2100000000 之间的整数")
                     return
-                values["version_code"] = int(values["version_code"])
+                values["version_code"] = int(code)
+                try:
+                    validate_identity(values["app_id"], values["version_code"], values["version_name"])
+                except ValueError as err:
+                    error.set(str(err))
+                    return
             if not debug and values["keystore"] and not Path(values["keystore"]).is_file():
-                messagebox.showerror("签名文件", "请选择有效的签名文件", parent=win)
+                error.set("请选择有效的签名文件")
                 return
             if not debug and not values["keystore"]:
                 values["password"] = ""
@@ -307,15 +353,17 @@ class ExportPanel:
             self.refresh_signature()
             close()
 
-        actions = ttk.Frame(form)
-        actions.grid(row=10, column=0, columnspan=3, sticky="e", pady=(18, 0))
-        ttk.Button(actions, text="取消", command=close).pack(side="left", padx=8)
-        ttk.Button(actions, text="确定", style="Go.TButton", command=save).pack(side="left")
+        actions = ttk.Frame(win, padding=(22, 10, 22, 16))
+        actions.pack(side="bottom", fill="x", before=surface)
+        error = tk.StringVar(win)
+        label(actions, textvariable=error, fg=palette.FAIL, bg=palette.BG, wraplength=340).pack(side="left")
+        ttk.Button(actions, text="确定", style="Go.TButton", command=save).pack(side="right")
+        ttk.Button(actions, text="取消", command=close).pack(side="right", padx=8)
         win.protocol("WM_DELETE_WINDOW", close)
         win.bind("<Escape>", lambda e: close())
         win.update_idletasks()
-        win.geometry(f"+{max(0, self.root.winfo_rootx() + (self.root.winfo_width()-win.winfo_reqwidth())//2)}"
-                     f"+{max(0, self.root.winfo_rooty() + (self.root.winfo_height()-win.winfo_reqheight())//2)}")
+        position(win, self.root, size=(610, form.winfo_reqheight() + 92))
+        win.deiconify()
         win.grab_set()
 
     def export_kind(self):
@@ -327,6 +375,7 @@ class ExportPanel:
 
     def export(self):
         if not self.ready():
+            self.message.set("已有导出任务正在进行，请稍候")
             return
         target = self.target.get()
         kind = self.export_kind()
@@ -417,11 +466,20 @@ class ExportPanel:
                         opts["icon"] = str(copy)
                 opts["runtime"] = self.snapshot_runtime
 
+            summary = f"{kind.upper()} · {mode}" if target in ("exe", "zip", "apk") else kind.upper()
+            description = f"{summary} · {self.cell.get()} px/格 · {self.lang.get()} · {self.revision}"
+            self.destination = None
+            self.reveal.configure(state="disabled")
+            self.copy_path.configure(state="disabled", text="复制路径")
+
             def finished(out):
+                self.destination = out
+                self.reveal.configure(state="normal")
+                self.copy_path.configure(state="normal")
                 if target == "mini":
-                    self.message.set(f"已导出工程    {out}")
+                    self.message.set(f"已导出 {description}    {out}")
                     return
-                result = f"已导出    {out.stat().st_size / 1024**2:.2f} MiB    "
+                result = f"已导出 {description}    {out.stat().st_size / 1024**2:.2f} MiB    "
                 if sizes:
                     result += (
                         f"{out.name}    /    HTML 内嵌卡带 {sizes['cart'] / 1024:.0f} KiB"
@@ -429,17 +487,19 @@ class ExportPanel:
                         f"   ·   Wasm {sizes['wasm'] / 1024:.0f} KiB"
                     )
                 else:
-                    result += str(out)
+                    result += out.name
                 self.message.set(result)
 
             args = (path, name) if target == "mini" else (path, name, replace)
-            self.run("检查并导出 " + path.name, lambda: exporter(*args, **opts), finished)
+            self.run("检查并导出 · " + description, lambda: exporter(*args, **opts), finished)
 
     def run(self, label, task, done):
         if self.job:
             self.message.set("请等待当前任务完成")
             return
         self.message.set(label + " …")
+        self.confirm.configure(cursor="watch", takefocus=False)
+        self.confirm.rename("正在导出…", "\ue895")
         self.job = self.worker.submit(task)
 
         def poll():
@@ -447,6 +507,8 @@ class ExportPanel:
                 self.root.after(80, poll)
                 return
             job, self.job = self.job, None
+            self.confirm.configure(cursor="hand2", takefocus=True)
+            self.confirm.rename("选择位置并导出", "\ue898")
             try:
                 done(job.result())
             except Exception as err:

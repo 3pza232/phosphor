@@ -2,6 +2,8 @@
 
 from pathlib import Path
 from editor_files import save_file
+from editor_ui import project_title
+from editor_colors import colors as palette
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
@@ -43,20 +45,33 @@ class MapEditor(ttk.Frame):
         bar.pack(fill="x")
         for label, command in (("新建", self.new), ("打开", self.open), ("保存", self.save),
                                ("撤销", self.undo), ("重做", self.redo)):
-            ttk.Button(bar, text=label, command=command, width=5).pack(side="left", padx=(0, 4))
-        ttk.Label(bar, textvariable=self.name, style="Dim.TLabel").pack(side="right")
+            ttk.Button(bar, text=label, command=command, width=5,
+                       style="Go.TButton" if label == "保存" else "TButton").pack(side="left", padx=(0, 6))
+        project_title(bar, self.name, bg=palette.BG, fg=palette.DIM, bold=False).pack(
+            side="left", fill="x", expand=True, padx=(8, 0))
         tools = ttk.Frame(self)
         tools.pack(fill="x", pady=12)
         ttk.Label(tools, text="画笔  ").pack(side="left")
+        swatches = {}
         for ch in ("#", ".", "@", "*", "/", "\\", "X"):
-            tk.Button(tools, text=ch, bg=self.colors[ch], fg="white", relief="flat",
-                      font=("Consolas", 11, "bold"), width=3, cursor="hand2",
-                      command=lambda s=ch: self.symbol.set(s)).pack(side="left", padx=2)
+            button = tk.Button(tools, text=ch, bg=self.colors[ch], fg="#102027" if ch in "@*" else "white",
+                               relief="flat", bd=1, font=("Consolas", -15, "bold"), width=3,
+                               cursor="hand2", command=lambda s=ch: self.symbol.set(s))
+            button.pack(side="left", padx=2)
+            swatches[ch] = button
+
+        def select_brush(*_):
+            for ch, button in swatches.items():
+                button.configure(relief="sunken" if ch == self.symbol.get() else "flat")
+
+        self.symbol.trace_add("write", select_brush)
+        select_brush()
         ttk.Entry(tools, width=4, textvariable=self.symbol, justify="center").pack(side="left", padx=10)
         for text, delta in (("＋", 4), ("－", -4)):
             ttk.Button(tools, text=text, width=3,
                        command=lambda d=delta: self.zoom(d)).pack(side="right", padx=2)
-        ttk.Label(tools, text="缩放  ", style="Dim.TLabel").pack(side="right")
+        self.scale = ttk.Label(tools, text=f"{self.size} px / 格", style="Dim.TLabel")
+        self.scale.pack(side="right", padx=(0, 8))
         view = ttk.Frame(self)
         view.pack(fill="both", expand=True)
         self.canvas = c = tk.Canvas(view, bg="#0c1421", highlightthickness=0, cursor="crosshair")
@@ -156,6 +171,7 @@ class MapEditor(ttk.Frame):
 
     def zoom(self, delta):
         self.size = max(6, min(42, self.size + delta))
+        self.scale.configure(text=f"{self.size} px / 格")
         self.redraw()
 
     def redraw(self):

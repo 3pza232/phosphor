@@ -136,16 +136,20 @@ def package(tmp, cart, app_id, title, lang, full_font, icon, cell, mode, signing
     return sign(tools, exe, tmp, *signing)
 
 
+def validate_identity(app_id, version_code, version_name):
+    if app_id and (len(app_id) > 150 or not re.fullmatch(r"[a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)+", app_id, re.ASCII)):
+        raise ValueError("Android 包名至少两段，每段以英文字母开头，仅含字母、数字、下划线")
+    if not 1 <= version_code <= 2100000000 or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}", version_name):
+        raise ValueError("请检查 Android 版本号与版本名称")
+
+
 def export_android(source, output=None, force=False, *, title="", lang="zh", icon=None,
                    full_font=False, runtime=BUILD, cell=8, mode="release", keystore=None,
                    alias="", password="", key_password="", app_id="", version_code=1, version_name="1.0"):
     validate_cell(cell)
     if mode not in ("release", "debug"):
         raise ValueError("未知 Android 构建模式")
-    if app_id and (len(app_id) > 150 or not re.fullmatch(r"[a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)+", app_id, re.ASCII)):
-        raise ValueError("Android 包名至少两段，每段以英文字母开头，仅含字母、数字、下划线")
-    if not 1 <= version_code <= 2100000000 or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}", version_name):
-        raise ValueError("请检查 Android 版本号与版本名称")
+    validate_identity(app_id, version_code, version_name)
     if not keystore and (mode == "release" or alias or password or key_password):
         raise ValueError("Release APK 需要签名文件和别名。临时试玩请选 Debug。")
     if keystore and (not alias.strip() or not password or any(c in password + key_password for c in "\r\n")):

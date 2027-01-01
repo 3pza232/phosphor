@@ -13,14 +13,14 @@ class ActivityList(ttk.Treeview):
     """开发记录中的 Git 行独立更新。只刷新 SDK 事件时保留文件行和滚动位置。"""
 
     def __init__(self, parent):
-        super().__init__(parent, columns=("time", "op", "path"), show="headings")
+        super().__init__(parent, columns=("time", "op", "path"), show="headings", style="Report.Treeview")
         for key, name, width in (
             ("time", "时间", 130),
             ("op", "操作", 130),
             ("path", "文件或工具结果", 400),
         ):
-            self.heading(key, text=name)
-            self.column(key, width=width, anchor="w")
+            self.heading(key, text=name, anchor="w")
+            self.column(key, width=width, anchor="w", stretch=key == "path")
         self.tag_configure("frame", foreground=palette.MINT)
         self.tag_configure("failed", foreground=palette.FAIL)
         self.git_rows = {}

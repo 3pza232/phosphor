@@ -20,6 +20,62 @@ from editor_watch import Watch, catalog, files, git, sdk_events
 EXAMPLES = ROOT / "package/devkit/examples"
 
 
+def check_export_layout(dialog):
+    """切换模式只更换内容。真实 Tk 字体下测量外框，不依赖固定像素宽度。"""
+    window = dialog.root
+    form = dialog.resolution.master
+    targets = [("exe", None), ("zip", None), ("apk", "Debug"), ("apk", "Release")]
+    targets += [("html", fmt) for fmt in dialog.WEB_FORMATS]
+    targets += [("mini", fmt) for fmt in dialog.MINI_FORMATS]
+    for size in ("750x580", "820x590", "750x480"):
+        window.geometry(size)
+        reference = None
+        for target, mode in targets:
+            dialog.target.set(target)
+            if mode:
+                {"apk": dialog.mode, "html": dialog.web_format, "mini": dialog.mini_format}[target].set(mode)
+            window.update()
+            res = dialog.resolution
+            box = (res.winfo_rootx(), res.winfo_rooty(), res.winfo_width(), res.winfo_height(),
+                   dialog.confirm.winfo_rooty())
+            reference = reference or box
+            assert box == reference, (size, target, mode, box, reference)
+            for field in form.grid_slaves(column=1):
+                if field.winfo_class() in ("TEntry", "TCombobox"):
+                    assert (field.winfo_x(), field.winfo_width(), field.winfo_height()) == (
+                        res.winfo_x(), res.winfo_width(), res.winfo_height()), (size, target, field)
+            note = form.grid_slaves(row=4, column=2)[0]
+            assert note.winfo_x() - res.winfo_x() - res.winfo_width() == 12
+            assert note.winfo_width() >= note.winfo_reqwidth()
+            assert dialog.confirm.winfo_ismapped()
+    window.geometry("820x590")
+    dialog.target.set("exe")
+    dialog.cell.set("14")
+    dialog.target.set("html")
+    assert dialog.cell.get() == "8"
+    dialog.target.set("exe")
+    assert dialog.cell.get() == "14"
+    dialog.cell.set("12")
+    dialog.target.set("apk")
+    dialog.configure_signing()
+    signing = window.grab_current()
+    assert signing is not window
+    signing.update()
+    from export_android import validate_identity
+    for good in (1, 2100000000):
+        validate_identity("", good, "1.0")
+    for bad in (0, 2100000001):
+        try:
+            validate_identity("", bad, "1.0")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid Android version accepted")
+    signing.event_generate("<Escape>")
+    window.update()
+    assert window.grab_current() == window
+
+
 def atomic_writer(path):
     data = path.read_bytes()
     for idx in range(150):
@@ -426,6 +482,7 @@ def observe(carts, examples, base, project):
         settle()
         dialog = view.export_dialog
         assert dialog and dialog.project.name == project.name
+        check_export_layout(dialog)
         staged = dialog.project
         assert "uncommitted" not in (staged / "main.lua").read_text(encoding="utf8")
         dialog.target.set("zip")
@@ -437,6 +494,8 @@ def observe(carts, examples, base, project):
             dialog.export()
             settle()
         assert result.is_file(), dialog.message.get()
+        assert dialog.destination == result and not dialog.reveal.instate(["disabled"])
+        assert "ZIP" in dialog.message.get()
         with zipfile.ZipFile(result) as archive:
             assert "bankshot/game.phos" in archive.namelist()
         dialog.close()
