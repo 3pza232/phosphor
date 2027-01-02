@@ -11,13 +11,46 @@ from unittest.mock import patch
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
+from tkinter import ttk
 
 from editor import Editor, BUILD, ROOT, OUT
+from editor_colors import colors as palette
+from editor_ui import FormBody
 from editor_follow import Activity, Follow, HISTORY_LIMIT, TEXT_BUDGET, ScriptChange
 from project_sdk import Project, player_token
 from editor_watch import Watch, catalog, files, git, sdk_events
 
 EXAMPLES = ROOT / "package/devkit/examples"
+
+
+def check_theme(view):
+    """打开同一控件的缓存下拉列表，检查实际弹出窗口和不同状态的颜色。"""
+    root, picker = view.root, view.source_picker
+    original, geometry = view.options, root.geometry()
+    root.geometry("960x540")
+    call = root.tk.call
+    for mode in ("dark", "light", "dark"):
+        view.apply_settings(dict(original, theme=mode))
+        root.update()
+        assert view.main.winfo_width() >= 740 and view.export_btn.winfo_ismapped()
+        assert picker.winfo_height() == view.export_btn.winfo_height()
+        assert ttk.Style(root).lookup("TCombobox", "background", ("active",)) == palette.HOVER
+        call("ttk::combobox::Post", picker)
+        try:
+            root.update()
+            popup = str(call("ttk::combobox::PopdownWindow", picker))
+            assert call("winfo", "ismapped", popup)
+            box = popup + ".f.l"
+            for key, expected in (("background", palette.PANEL), ("foreground", palette.INK),
+                                  ("selectbackground", palette.SELECT), ("selectforeground", palette.INK)):
+                assert str(call(box, "cget", "-" + key)) == expected
+            assert int(call(box, "cget", "-borderwidth")) >= 6
+        finally:
+            call("ttk::combobox::Unpost", picker)
+            root.update()
+    view.apply_settings(original)
+    root.geometry(geometry)
+    root.update()
 
 
 def check_export_layout(dialog):
@@ -60,7 +93,12 @@ def check_export_layout(dialog):
     dialog.configure_signing()
     signing = window.grab_current()
     assert signing is not window
+    signing.geometry("550x310")
     signing.update()
+    area = next(child for child in signing.winfo_children() if isinstance(child, FormBody))
+    browse = area.body.grid_slaves(row=0, column=2)[0]
+    assert area.scroll.winfo_ismapped()
+    assert browse.winfo_rootx() + browse.winfo_width() < area.scroll.winfo_rootx()
     from export_android import validate_identity
     for good in (1, 2100000000):
         validate_identity("", good, "1.0")
@@ -403,6 +441,9 @@ def observe(carts, examples, base, project):
         assert not errors, errors
 
     def scan():
+        # 之前的定时任务可能在文件落盘前读完，先等它交回结果，再请求新快照。
+        if view.busy:
+            settle()
         view.schedule(0)
         settle()
 
@@ -410,6 +451,7 @@ def observe(carts, examples, base, project):
         scan()
         assert view.project == project and not view.events and view.tree.exists("main.lua")
         check_tree(view)
+        check_theme(view)
         path = project / "main.lua"
         # 模拟编辑器保存。反复替换时不能因为观察而失败。
         with ThreadPoolExecutor(1) as pool:

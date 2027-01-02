@@ -13,7 +13,7 @@ import winsound
 from PIL import ImageTk, Image
 
 from editor_colors import colors as palette
-from editor_ui import UI
+from editor_ui import UI, project_title
 from editor_watch import load_image
 
 
@@ -59,11 +59,10 @@ class Media(ttk.Frame):
         self.running = False
         self.index = 0
         self.info = tk.StringVar(value="从左侧文件树选择精灵图或 WAV 音频")
-        from editor_ui import project_title
         project_title(self, self.info, bold=False, bg=palette.BG, fg=palette.DIM).pack(
-            fill="x", pady=(4, 12))
-        self.controls = ttk.Frame(self)
-        self.gridbar = ttk.Frame(self)
+            fill="x", padx=16, pady=14)
+        self.controls = ttk.Frame(self, padding=(16, 0))
+        self.gridbar = ttk.Frame(self, padding=(16, 0))
         self.values = []
         for name, value in (("帧宽", 32), ("帧高", 32), ("FPS", 10)):
             var = tk.StringVar(value=str(value))
@@ -80,8 +79,8 @@ class Media(ttk.Frame):
             field.pack(side="left", padx=(0, 12))
             field.bind("<Return>", lambda _: self.reset())
             field.bind("<FocusOut>", lambda _: self.reset())
-        ttk.Button(self.gridbar, text="上一帧", command=lambda: self.step(-1)).pack(side="left")
-        ttk.Button(self.gridbar, text="下一帧", command=lambda: self.step(1)).pack(side="left", padx=5)
+        ttk.Button(self.gridbar, text="上一帧", width=6, command=lambda: self.step(-1)).pack(side="left")
+        ttk.Button(self.gridbar, text="下一帧", width=6, command=lambda: self.step(1)).pack(side="left", padx=(8, 0))
         self.position = tk.StringVar()
         self.play_button = ttk.Button(self.controls, text="播放", command=self.play, style="Go.TButton")
         self.play_button.pack(side="left")
@@ -122,8 +121,8 @@ class Media(ttk.Frame):
             self.info.set(f"{name.name}     /     {w} × {h}    ·    从左到右逐行切帧")
             self.values[0].set(w)
             self.values[1].set(h)
-            self.gridbar.pack(side="bottom", anchor="w", pady=(10, 0), before=self.canvas)
-        self.controls.pack(side="bottom", fill="x", pady=(12, 0), before=self.canvas)
+            self.gridbar.pack(side="bottom", anchor="w", pady=(8, 12), before=self.canvas)
+        self.controls.pack(side="bottom", fill="x", pady=(12, 0 if self.image else 12), before=self.canvas)
         self.draw()
 
     def stop(self):

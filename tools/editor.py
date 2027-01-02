@@ -11,7 +11,7 @@ import tempfile
 import time
 import sys
 import tkinter as tk
-from tkinter import filedialog, font, messagebox, simpledialog, ttk
+from tkinter import filedialog, font, messagebox, ttk
 
 from PIL import Image, ImageTk
 
@@ -32,10 +32,12 @@ from editor_ui import (
     UI,
     Action,
     AssetView,
+    Combo,
     SourceView,
     Rows,
     ProjectTree,
     Tabs,
+    ask_fields,
     fit_tail,
     project_title,
     position,
@@ -156,7 +158,7 @@ class Editor(WorkspaceFiles):
         root.geometry(
             f"{min(1380, root.winfo_screenwidth() - 64)}x{min(840, root.winfo_screenheight() - 96)}"
         )
-        root.minsize(1040, 620)
+        root.minsize(960, 540)
         theme(root)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind("<KeyPress>", self.shortcut)
@@ -177,8 +179,9 @@ class Editor(WorkspaceFiles):
         self.light = label(header, textvariable=self.live, fg=palette.MINT)
         self.light.pack(side="right", padx=18)
         tk.Frame(root, bg=palette.EDGE, height=1).pack(fill="x")
-        footer = tk.Frame(root, bg=palette.PANEL, padx=18, pady=8)
+        footer = tk.Frame(root, bg=palette.PANEL, padx=20, pady=8)
         footer.pack(side="bottom", fill="x")
+        tk.Frame(root, bg=palette.EDGE, height=1).pack(side="bottom", fill="x")
         self.shortcuts = label(footer, size=12, fg=palette.DIM)
         self.shortcuts.pack(side="right")
         project_title(footer, self.status, fg=palette.SOFT, size=12, bold=False).pack(
@@ -190,9 +193,10 @@ class Editor(WorkspaceFiles):
         self.left = left = tk.Frame(self.detail, bg=palette.PANEL, width=256)
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
+        self.detail.bind("<Configure>", lambda e: left.configure(width=max(216, min(256, e.width - 744))))
         self.tree_title = title = tk.Frame(left, bg=palette.PANEL)
         self.timeline = Timeline(left, header, self.browse_event, self.toggle_pin)
-        title.pack(fill="x", padx=15, pady=15)
+        title.pack(fill="x", padx=16, pady=(16, 12))
         label(title, "项目文件", size=15, bold=True, fg=palette.INK).pack(side="left")
         label(title, "打开目录 ↗", fg=palette.MINT, cursor="hand2").pack(side="right")
         folder = title.winfo_children()[-1]
@@ -203,8 +207,8 @@ class Editor(WorkspaceFiles):
         self.tree = ProjectTree(left)
         scroll = ttk.Scrollbar(left, command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right", fill="y")
-        self.tree.pack(fill="both", expand=True, padx=(6, 0))
+        scroll.pack(side="right", fill="y", pady=(0, 8))
+        self.tree.pack(fill="both", expand=True, padx=(10, 0), pady=(0, 8))
         self.tree.bind("<<TreeviewSelect>>", self.inspect)
         self.tree.bind("<Return>", self.inspect)
         self.tree.bind("<Double-1>", self.open_external)
@@ -217,16 +221,16 @@ class Editor(WorkspaceFiles):
         self.export_btn = Action(bar, "导出游戏", self.open_export, 113, "\ue898", True)
         self.export_btn.pack(side="right")
         self.play_btn = Action(bar, "试玩", self.play_game, 86, "\ue768")
-        self.play_btn.pack(side="right", padx=7)
+        self.play_btn.pack(side="right", padx=8)
         Action(bar, "检查", self.check, 86, "\ue73e").pack(side="right")
-        ttk.Combobox(
-            bar, values=("当前工作区", "Git 已提交"), state="readonly", width=12, textvariable=self.source
-        ).pack(side="right", padx=10)
+        self.source_picker = Combo(bar, values=("当前工作区", "Git 已提交"), state="readonly",
+                                   width=12, textvariable=self.source)
+        self.source_picker.pack(side="right", padx=(12, 8))
         project_title(bar, self.caption, fg=palette.INK, face="Segoe UI", size=23, bg=palette.BG).pack(fill="x")
         label(bar, textvariable=self.subtitle, fg=palette.DIM, size=12, bg=palette.BG).pack(anchor="w", pady=(3, 0))
         self.tabs = Tabs(main, "\ue7f4\ue943\ue9d9\ue8b7\ue91b\ue9f9", self.pin_view)
         self.tabs.pack(fill="both", expand=True)
-        stage = tk.Frame(self.tabs, bg=palette.EDGE, padx=1, pady=1)
+        stage = tk.Frame(self.tabs, bg=palette.PANEL)
         self.files_page = tk.Frame(self.tabs, bg=palette.BG)
         self.source_view = SourceView(self.files_page, self.pin_view)
         self.source_view.pack(fill="both", expand=True)
@@ -244,9 +248,9 @@ class Editor(WorkspaceFiles):
         self.media = Media(self.tabs, self.status.set)
         self.editor = None
         self.activity_page = activity = ttk.Frame(self.tabs)
-        actions = ttk.Frame(activity, padding=(12, 9))
+        actions = ttk.Frame(activity, padding=(16, 10))
         actions.pack(fill="x")
-        Action(actions, "复制 MCP 配置", self.copy_mcp, 144, "\ue8c8").pack(side="right")
+        Action(actions, "复制 MCP 配置", self.copy_mcp, 144, "\ue8c8", height=34).pack(side="right")
         label(actions, "双击高亮记录查看预览截图或逐步验收结果", bg=palette.BG, fg=palette.DIM).pack(side="left")
         self.activity = ActivityList(activity)
         self.tabs.add(self.media, text="媒体", tool=True)
@@ -258,7 +262,7 @@ class Editor(WorkspaceFiles):
         self.activity.bind("<Double-1>", lambda e: self.show_artifact(self.activity.identify_row(e.y)))
         self.activity.bind("<Return>", lambda e: self.show_artifact(self.activity.focus()))
         self.tabs.add(activity, text="开发记录")
-        info = tk.Frame(stage, bg=palette.PANEL, padx=12, pady=9)
+        info = tk.Frame(stage, bg=palette.PANEL, padx=16, pady=10)
         info.pack(side="bottom", fill="x")
         self.expand_btn = label(info, "\ue740", size=16, fg=palette.SOFT, face="Segoe MDL2 Assets", cursor="hand2")
         self.expand_btn.pack(side="right")
@@ -391,13 +395,14 @@ class Editor(WorkspaceFiles):
         self.right = right = tk.Frame(self.home_page, bg=palette.PANEL, width=288)
         right.pack(side="right", fill="y")
         right.pack_propagate(False)
+        self.home_page.bind("<Configure>", lambda e: right.configure(width=max(224, min(288, e.width - 752))))
         label(right, "文件动态", size=16, fg=palette.INK, bold=True).pack(anchor="w", padx=18, pady=(20, 6))
         label(right, "全部项目   /   双击定位文件", size=12, fg=palette.DIM).pack(
             anchor="w", padx=18, pady=(0, 12)
         )
         self.history = Rows(right, self.jump)
         self.history.pack(fill="both", expand=True)
-        home = ttk.Frame(self.home_page, padding=(28, 24))
+        home = ttk.Frame(self.home_page, padding=20)
         home.pack(fill="both", expand=True)
         self.home_title = title = ttk.Frame(home)
         label(title, "项目总览", size=23, bg=palette.BG, fg=palette.INK, bold=True).pack(side="left", padx=(0, 12))
@@ -407,7 +412,7 @@ class Editor(WorkspaceFiles):
         Action(title, "导入项目", self.import_project, 116, "\ue8e5").pack(side="right", padx=8)
         self.query = tk.StringVar()
         search = tk.Frame(title, bg=palette.PANEL, highlightbackground=palette.EDGE, highlightthickness=1)
-        search.pack(side="right", padx=(8, 8), fill="y")
+        search.pack(side="right", padx=(8, 0), fill="y")
         label(search, "\ue721", face="Segoe MDL2 Assets", fg=palette.DIM).pack(side="left", padx=9)
         self.search = tk.Entry(search, textvariable=self.query, width=14, font=(UI, -13),
                                bg=palette.PANEL, fg=palette.INK, insertbackground=palette.MINT, relief="flat", highlightthickness=0)
@@ -436,7 +441,7 @@ class Editor(WorkspaceFiles):
             ("name", "项目", 158),
             ("path", "位置", 270),
             ("git", "版本控制", 130),
-            ("updated", "最近修改", 130),
+            ("updated", "最近修改", 138),
         ):
             self.listing.heading(key, text=text, anchor="w")
             self.listing.column(key, width=width, minwidth=60, stretch=key == "path", anchor="w")
@@ -465,7 +470,7 @@ class Editor(WorkspaceFiles):
         )
         self.home_scroll = ttk.Scrollbar(home, command=self.listing.yview)
         self.listing.configure(yscrollcommand=self.home_scroll.set)
-        self.home_actions = bottom = tk.Frame(home, bg=palette.PANEL, padx=16, pady=15)
+        self.home_actions = bottom = tk.Frame(home, bg=palette.PANEL, padx=16, pady=16)
         Action(bottom, "进入并跟随", lambda: self.open_selected(follow=True), 138, "\ue7f4", True, bg=palette.PANEL).pack(side="right")
         Action(bottom, "进入项目", self.open_selected, 110, "\ue72a", bg=palette.PANEL).pack(side="right", padx=8)
         self.thumb = landscape(bottom, 1)
@@ -501,11 +506,11 @@ class Editor(WorkspaceFiles):
         self.home_summary.configure(text=detail if files else self.states.get(project, ("读取中", {}))[0])
 
     def fit_paths(self):
-        width = self.listing.column("path", "width") - 24
-        name_width = self.listing.column("name", "width") - 24
+        width = self.listing.column("path", "width") - 32
+        name_width = self.listing.column("name", "width") - 32
         for row in self.listing.get_children():
-            self.listing.set(row, "name", "  " + fit_tail(self.path_face, Path(row).name, name_width, middle=True))
-            self.listing.set(row, "path", "  " + fit_tail(self.path_face, row, width))
+            self.listing.set(row, "name", fit_tail(self.path_face, Path(row).name, name_width, middle=True))
+            self.listing.set(row, "path", fit_tail(self.path_face, row, width))
 
     def refresh_home(self):
         if not self.paths:
@@ -516,7 +521,7 @@ class Editor(WorkspaceFiles):
             self.empty.pack(fill="both", expand=True)
             return
         self.empty.pack_forget()
-        self.home_title.pack(fill="x", pady=(0, 22))
+        self.home_title.pack(fill="x", pady=(0, 16))
         self.latest.clear()
         self.file_counts.clear()
         for (project, name), (stamp, _) in (self.watch.stable or {}).items():
@@ -549,7 +554,7 @@ class Editor(WorkspaceFiles):
             updated = self.latest.get(path, 0)
             date = datetime.fromtimestamp(updated / 1e9).strftime("%m-%d  %H:%M") if updated else "—"
             state = self.states.get(path, ("读取中", {}))[0]
-            values = ("  " + path.name, "  " + str(path), "  " + state, "  " + date)
+            values = (path.name, str(path), state, date)
             tags = ("missing",) if state == "路径失效" else ("odd",) if idx % 2 else ()
             if self.listing.exists(str(path)):
                 self.listing.item(str(path), values=values, tags=tags)
@@ -594,11 +599,12 @@ class Editor(WorkspaceFiles):
                     or any(other != path and other.is_relative_to(path) for other in self.paths)
                 ):
                     raise ValueError("此目录受保护，只允许从总览移除")
-                confirm = simpledialog.askstring(
-                    "删除项目",
-                    f"将整个目录移入系统回收站，包含 Git 历史和所有文件。\n{path}\n输入项目名 {path.name} 确认",
+                confirm = ask_fields(
+                    self.root, "删除项目",
+                    f"整个目录（含 Git 历史和所有文件）将移入系统回收站。\n{path}\n请输入 {path.name} 确认。",
+                    [("项目名称", "")], "移入回收站", required=path.name,
                 )
-                if confirm != path.name:
+                if confirm != [path.name]:
                     return
                 from send2trash import send2trash
 
@@ -650,8 +656,10 @@ class Editor(WorkspaceFiles):
         parent = filedialog.askdirectory(title="选择项目存放目录", initialdir=Path.home(), mustexist=True)
         if not parent:
             return
-        name = simpledialog.askstring("新建项目", "项目 ID（小写英文开头，可含数字与连字符）")
-        if name:
+        result = ask_fields(self.root, "新建项目", "以小写英文字母开头，可含数字和连字符，最多 64 位。",
+                            [("项目 ID", "")], "创建项目")
+        if result:
+            name = result[0]
             self.launch(
                 lambda _: create_project(parent, name), lambda _, path: self.register(path), creating=True
             )
@@ -719,7 +727,7 @@ class Editor(WorkspaceFiles):
             self.tree.see(change.name.as_posix())
 
     def perf_ui(self, parent):
-        bar = ttk.Frame(parent, padding=(12, 9))
+        bar = ttk.Frame(parent, padding=(16, 10))
         bar.pack(fill="x")
         Action(bar, "打开报告", self.report, 113, "\ue8e5", height=34).pack(side="right")
         self.timings = []
@@ -733,10 +741,10 @@ class Editor(WorkspaceFiles):
         for idx, name in enumerate(cols):
             self.table.heading(name, text=name, anchor="w" if not idx else "e")
             self.table.column(
-                name, width=180 if not idx else 98, minwidth=75, anchor="w" if not idx else "e"
+                name, width=160 if not idx else 106, minwidth=92, anchor="w" if not idx else "e"
             )
         self.table.tag_configure("warn", foreground=palette.WARN)
-        self.table.tag_configure("alt", background=palette.PANEL)
+        self.table.tag_configure("alt", background=palette.ALT)
         scroll = ttk.Scrollbar(parent, command=self.table.yview)
         self.table_scroll = scroll
         self.table.configure(yscrollcommand=scroll.set)
@@ -1222,7 +1230,7 @@ class Editor(WorkspaceFiles):
                 c.create_text(w / 2, h / 2, fill=palette.DIM, text="等待当前项目的试玩画面", font=(UI, -15))
                 return
             self.origin.set("等待本仓库中已打开的游戏窗口，不会自动启动游戏")
-            c.create_text(w / 2, h / 2, fill=palette.INK, text="正在等待游戏窗口", font=("Microsoft YaHei UI", 14))
+            c.create_text(w / 2, h / 2, fill=palette.INK, text="正在等待游戏窗口", font=(UI, -15))
             return
         self.origin.set(getattr(self, "label", ""))
         if self.image is None:

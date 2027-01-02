@@ -39,21 +39,21 @@ class CodeView(SourceView):
         self.popup = tk.Frame(self.body, bg=c.BORDER, padx=1, pady=1)
         self.choices = tk.Listbox(self.popup, bg=c.SURFACE, fg=c.INK, selectbackground=c.SELECT,
                                   selectforeground=c.INK, activestyle="none", exportselection=False,
-                                  highlightthickness=0, bd=0, width=36)
-        self.choices.pack(fill="both", padx=1, pady=1)
+                                  highlightthickness=0, relief="flat", bd=5, width=36)
+        self.choices.pack(fill="both")
         self.signature = label(self.popup, fg=c.MINT, face=MONO, size=12, width=1)
         self.signature.configure(padx=10, pady=7)
         self.signature_face = font.Font(self.signature, font=self.signature["font"])
         self.signature.pack(fill="x")
         self.choices.bind("<Button-1>", self.pick)
-        self.bar = bar = tk.Frame(self, bg=c.PANEL, padx=12, pady=6)
+        self.bar = bar = tk.Frame(self, bg=c.PANEL, padx=16, pady=10)
         bar.pack(before=self.content, fill="x")
         self.save_btn = Action(bar, "保存", self.save, 88, "\ue74e", bg=c.PANEL, height=30)
         self.save_btn.pack(side="right")
-        Action(bar, "重读", self.reload, 84, "\ue72c", bg=c.PANEL, height=30).pack(side="right", padx=6)
+        Action(bar, "重读", self.reload, 84, "\ue72c", bg=c.PANEL, height=30).pack(side="right", padx=8)
         self.filename = tk.StringVar(bar)
         self.caption = project_title(bar, self.filename, fg=c.INK)
-        self.caption.pack(side="left", fill="x", expand=True)
+        self.caption.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.info = label(bar, fg=c.DIM, size=12)
         self.info.pack(side="right", padx=5)
         self.gutter.configure(width=56)
@@ -400,7 +400,7 @@ class CodeView(SourceView):
         x, y, _, h = rect
         available = self.body.winfo_height()
         below = available - y - h
-        rows = max(1, (max(y, below) - 40) // (self.face.metrics("linespace") + 1))
+        rows = max(1, (max(y, below) - 48) // (self.face.metrics("linespace") + 1))
         self.choices.configure(height=min(7, len(self.names), rows))
         self.popup.update_idletasks()
         width = min(self.body.winfo_width(), 390)
@@ -421,6 +421,8 @@ class CodeView(SourceView):
                                               min(390, self.body.winfo_width()) - 24, middle=True))
 
     def pick(self, event):
+        if event.y < 5 or event.y >= self.choices.winfo_height() - 5:
+            return "break"
         self.selected = self.choices.nearest(event.y)
         self.accept()
         return "break"

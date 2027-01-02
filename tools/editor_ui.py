@@ -4,7 +4,7 @@ import re
 import tkinter as tk
 from tkinter import font, ttk
 
-from editor_art import box, pixel_icon, rounded
+from editor_art import box, indicator, pixel_icon, rounded
 from editor_colors import colors as palette
 
 UI, MONO = "Microsoft YaHei UI", "Cascadia Mono"
@@ -50,10 +50,10 @@ def position(win, parent, *, size=None, cursor=None):
 class FormBody(ttk.Frame):
     """只有内容超高时才滚动。操作栏留在外部，焦点落到屏外时自动跟随。"""
 
-    def __init__(self, parent):
+    def __init__(self, parent, *, gutter=0):
         super().__init__(parent)
         self.canvas = tk.Canvas(self, bg=palette.BG, highlightthickness=0, width=1, height=1)
-        self.canvas.pack(fill="both", expand=True)
+        self.canvas.pack(fill="both", expand=True, padx=(0, gutter))
         self.body = ttk.Frame(self.canvas)
         self.item = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
         self.scroll = ttk.Scrollbar(self, command=self.canvas.yview)
@@ -85,7 +85,81 @@ class FormBody(ttk.Frame):
         top = self.canvas.canvasy(0)
         bottom = y + event.widget.winfo_height() - self.canvas.winfo_height()
         if y < top or bottom > top:
-            self.canvas.yview_moveto((y if y < top else bottom) / max(1, self.body.winfo_height()))
+            offset = y - 6 if y < top else bottom + 6
+            self.canvas.yview_moveto(offset / max(1, self.body.winfo_height()))
+
+
+def ask_fields(parent, title, prompt, fields, confirm, *, required=None):
+    """小型模态表单。取消始终返回 None，破坏性操作须完整输入指定名称。"""
+    win = tk.Toplevel(parent, bg=palette.BG)
+    win.withdraw()
+    win.title("PHOSPHOR    /    " + title)
+    win.transient(parent.winfo_toplevel())
+    win.resizable(False, False)
+    header = tk.Frame(win, bg=palette.PANEL, padx=20, pady=14)
+    header.pack(fill="x")
+    label(header, title, size=17, bold=True, fg=palette.FAIL if required else palette.INK).pack(anchor="w")
+    surface = FormBody(win)
+    surface.pack(fill="both", expand=True)
+    pane = surface.body
+    pane.configure(padding=(20, 16))
+    pane.columnconfigure(1, weight=1)
+    ttk.Label(pane, text=prompt, wraplength=420, justify="left", style="Dim.TLabel").grid(
+        row=0, column=0, columnspan=2, sticky="ew", pady=(0, 10))
+    values, inputs = [], []
+    for row, (caption, default) in enumerate(fields, 1):
+        ttk.Label(pane, text=caption).grid(row=row, column=0, sticky="w", padx=(0, 16))
+        var = tk.StringVar(win)
+        if isinstance(default, tuple):
+            initial, low, high = default
+            var.set(initial)
+            field = ttk.Spinbox(pane, textvariable=var, from_=low, to=high)
+        else:
+            var.set(default)
+            field = ttk.Entry(pane, textvariable=var)
+        field.grid(row=row, column=1, sticky="ew", pady=4)
+        values.append(var)
+        inputs.append(field)
+    result = None
+
+    def submit(event=None):
+        nonlocal result
+        if not accept.instate(["disabled"]):
+            result = [value.get() for value in values]
+            win.destroy()
+
+    def validate(*_):
+        for value, (_, default) in zip(values, fields):
+            text = value.get()
+            valid = text == required if required is not None else bool(text.strip())
+            if isinstance(default, tuple):
+                _, low, high = default
+                valid = text.isdecimal() and len(text) <= len(str(high)) and low <= int(text) <= high
+            if not valid:
+                accept.state(["disabled"])
+                return
+        accept.state(["!disabled"])
+
+    actions = ttk.Frame(win, padding=(20, 12, 20, 16))
+    actions.pack(side="bottom", before=surface, fill="x")
+    tk.Frame(win, height=1, bg=palette.EDGE).pack(side="bottom", before=surface, fill="x")
+    accept = ttk.Button(actions, text=confirm, command=submit, style="TButton" if required else "Go.TButton")
+    accept.pack(side="right")
+    ttk.Button(actions, text="取消", command=win.destroy).pack(side="right", padx=8)
+    for value in values:
+        value.trace_add("write", validate)
+    validate()
+    win.bind("<Escape>", lambda e: win.destroy())
+    for field in inputs:
+        field.bind("<Return>", submit)
+    win.update_idletasks()
+    position(win, parent, size=(464, header.winfo_reqheight() + pane.winfo_reqheight() + actions.winfo_reqheight() + 2))
+    win.deiconify()
+    win.grab_set()
+    inputs[0].focus_set()
+    inputs[0].selection_range(0, "end")
+    parent.wait_window(win)
+    return result
 
 
 def form_columns(form, labels, auxiliary):
@@ -96,9 +170,57 @@ def form_columns(form, labels, auxiliary):
     form.columnconfigure(2, minsize=max(map(face.measure, auxiliary)) + 48)
 
 
+class Combo(ttk.Combobox):
+    """保留 Tk 的键盘、滚轮及选择行为，弹出时同步缓存的 Tcl 列表。"""
+
+    def __init__(self, parent, **options):
+        options.setdefault("font", (UI, -14))
+        super().__init__(parent, postcommand=self._style_popup, **options)
+
+    def _style_popup(self):
+        # Tk 的弹层不是 tkinter 子控件，主题切换时遍历 winfo_children 无法触及。
+        call = self.tk.call
+        popup = str(call("ttk::combobox::PopdownWindow", self))
+        entries = popup + ".f.l"
+        if call("winfo", "exists", entries):
+            call(popup, "configure", "-background", palette.BORDER)
+            call("grid", "configure", popup + ".f", "-padx", 1, "-pady", 1)
+            call(entries, "configure", "-font", self["font"], "-relief", "flat",
+                 "-borderwidth", 7, "-highlightthickness", 0, "-selectborderwidth", 0,
+                 "-background", palette.PANEL, "-foreground", palette.INK,
+                 "-selectbackground", palette.SELECT, "-selectforeground", palette.INK)
+
+
+def _indicators(root, style):
+    # Tk 的样式元素不可重定义，按主题在当前解释器里各缓存一套。
+    if not hasattr(root, "_indicators"):
+        root._indicators = {}
+    for name in ("Checkbutton", "Radiobutton"):
+        kind = "T" + name
+        element = f"Phos.{palette.mode}.{name}.indicator"
+        if element not in root._indicators:
+            radio = name == "Radiobutton"
+            normal = indicator(root, radio, palette.SURFACE, palette.DIM)
+            hover = indicator(root, radio, palette.HOVER, palette.MINT)
+            checked = indicator(root, radio, palette.SIGNAL, palette.SIGNAL, palette.PRIMARY)
+            muted = indicator(root, radio, palette.DIM, palette.DIM, palette.BG)
+            root._indicators[element] = normal, hover, checked, muted
+            style.element_create(element, "image", normal, ("selected", "disabled", muted),
+                                 ("selected", checked), ("active", hover), ("focus", hover))
+        style.layout(kind, [
+            (element, {"side": "left", "sticky": ""}),
+            (name + ".focus", {"side": "left", "sticky": "w",
+                               "children": [(name + ".label", {"sticky": "nswe"})]}),
+        ])
+        style.configure(kind, focuscolor=palette.MINT)
+        style.map(kind, background=[("active", palette.BG)])
+
+
 def theme(root):
     root.configure(bg=palette.BG)
-    root.option_add("*TCombobox*Listbox.background", palette.SURFACE)
+    for kind in ("TEntry", "TSpinbox"):
+        root.option_add(f"*{kind}.font", (UI, -14))
+    root.option_add("*TCombobox*Listbox.background", palette.PANEL)
     root.option_add("*TCombobox*Listbox.foreground", palette.INK)
     for option, value in (("selectBackground", palette.SELECT), ("selectForeground", palette.INK),
                           ("inactiveSelectBackground", palette.ACTIVE), ("insertBackground", palette.MINT)):
@@ -117,42 +239,50 @@ def theme(root):
         lightcolor=palette.EDGE,
         darkcolor=palette.EDGE,
     )
+    style.map(".", foreground=[("disabled", palette.DIM)],
+              background=[("disabled", palette.BG), ("active", palette.HOVER)])
     style.configure("Title.TLabel", font=(UI, -22, "bold"))
     style.configure("Logo.TLabel", foreground=palette.MINT, font=("Segoe UI", -19, "bold"))
     style.configure("Dim.TLabel", foreground=palette.DIM, font=(UI, -13))
     style.configure(
-        "TButton", background=palette.SURFACE, padding=(12, 7), relief="flat", bordercolor=palette.BORDER,
+        "TButton", background=palette.SURFACE, padding=(12, 8), relief="flat", bordercolor=palette.BORDER,
         focuscolor=palette.MINT, anchor="center"
     )
-    style.map("TButton", background=[("pressed", palette.SELECT), ("active", palette.HOVER)])
+    style.map("TButton", background=[("disabled", palette.ALT), ("pressed", palette.SELECT),
+                                     ("active", palette.HOVER)],
+              bordercolor=[("disabled", palette.EDGE), ("focus", palette.MINT), ("active", palette.DIM)],
+              lightcolor=[("pressed", palette.SELECT)], darkcolor=[("pressed", palette.SELECT)])
     style.configure(
         "Go.TButton", background=palette.SIGNAL, foreground=palette.PRIMARY, focuscolor=palette.PRIMARY, font=(UI, -14, "bold")
     )
-    style.map("Go.TButton", background=[("pressed", palette.HOT), ("active", palette.HOT)])
+    style.map("Go.TButton", bordercolor=[("disabled", palette.EDGE), ("focus", palette.INK)],
+              background=[("disabled", palette.ALT), ("pressed", palette.HOT), ("active", palette.HOT)],
+              lightcolor=[("disabled", palette.ALT), ("pressed", palette.HOT)],
+              darkcolor=[("disabled", palette.ALT), ("pressed", palette.HOT)])
     style.layout("TNotebook", [("Notebook.client", {"sticky": "nswe"})])
     style.configure("TNotebook", borderwidth=0, background=palette.BG, lightcolor=palette.BG, darkcolor=palette.BG)
     style.layout("TNotebook.Tab", [])
-    style.configure(
-        "TEntry",
-        padding=(10, 7),
-        insertcolor=palette.INK,
-        bordercolor=palette.BORDER,
-        lightcolor=palette.SURFACE,
-        darkcolor=palette.SURFACE,
-        foreground=palette.INK,
-        selectbackground=palette.SELECT,
-    )
-    style.map("TEntry", bordercolor=[("focus", palette.MINT)])
-    style.configure("TCombobox", padding=(10, 7), arrowcolor=palette.SOFT, background=palette.SURFACE,
-                    arrowsize=14, bordercolor=palette.BORDER)
-    style.map("TCombobox", fieldbackground=[("readonly", palette.SURFACE)], foreground=[("readonly", palette.INK)],
-              selectbackground=[("readonly", palette.SELECT)], selectforeground=[("readonly", palette.INK)])
-    style.configure("TSpinbox", padding=(10, 7), arrowcolor=palette.INK, bordercolor=palette.BORDER)
+    # clam 默认会在按下箭头、只读或获得焦点时混入系统的灰白色与蓝色。
+    for kind in ("TEntry", "TCombobox", "TSpinbox"):
+        style.configure(kind, padding=(10, 7), insertcolor=palette.INK, foreground=palette.INK,
+                        fieldbackground=palette.SURFACE, background=palette.SURFACE,
+                        lightcolor=palette.SURFACE, darkcolor=palette.SURFACE,
+                        bordercolor=palette.BORDER, arrowcolor=palette.SOFT,
+                        selectbackground=palette.SELECT, selectforeground=palette.INK)
+        style.map(kind, fieldbackground=[("disabled", palette.ALT), ("readonly", palette.SURFACE)],
+                  foreground=[("disabled", palette.DIM), ("readonly", palette.INK)],
+                  background=[("disabled", palette.ALT), ("pressed", palette.SELECT),
+                              ("active", palette.HOVER), ("readonly", palette.SURFACE)],
+                  lightcolor=[("focus", palette.SURFACE)], darkcolor=[("focus", palette.SURFACE)],
+                  arrowcolor=[("disabled", palette.DIM), ("active", palette.MINT)],
+                  selectbackground=[("readonly", palette.SELECT)], selectforeground=[("readonly", palette.INK)],
+                  bordercolor=[("disabled", palette.EDGE), ("focus", palette.MINT), ("active", palette.DIM)])
+    style.configure("TCombobox", arrowsize=15)
+    style.configure("TSpinbox", arrowsize=15)
+    style.configure("ComboboxPopdownFrame", background=palette.PANEL, bordercolor=palette.BORDER,
+                    lightcolor=palette.PANEL, darkcolor=palette.PANEL, borderwidth=1, relief="flat")
     style.configure("Key.TEntry", padding=(8, 5), font=(MONO, -13))
     style.map("Key.TEntry", fieldbackground=[("focus", palette.ACTIVE), ("readonly", palette.PANEL)])
-    for widget in ("TCombobox", "TSpinbox", "TButton"):
-        style.map(widget, bordercolor=[("focus", palette.MINT), ("active", palette.DIM)])
-    style.configure("TEntry", selectforeground=palette.INK)
     style.configure("Compact.TButton", padding=(8, 5))
     style.configure("Go.TButton", bordercolor=palette.SIGNAL, lightcolor=palette.SIGNAL, darkcolor=palette.SIGNAL)
     style.configure("Form.TLabel", foreground=palette.SOFT, font=(UI, -14))
@@ -180,11 +310,7 @@ def theme(root):
             darkcolor=palette.PANEL,
         )
         style.map(axis + ".TScrollbar", background=[("active", palette.DIM)])
-    for kind in ("TCheckbutton", "TRadiobutton"):
-        style.configure(kind, indicatorbackground=palette.SURFACE, indicatorforeground=palette.PRIMARY,
-                        indicatormargin=(0, 2, 7, 2), bordercolor=palette.BORDER, focuscolor=palette.MINT)
-        style.map(kind, background=[("active", palette.BG)], bordercolor=[("active", palette.MINT)],
-                  indicatorbackground=[("selected", palette.SIGNAL), ("active", palette.HOVER)])
+    _indicators(root, style)
     style.configure(
         "Treeview",
         background=palette.PANEL,
@@ -205,10 +331,12 @@ def theme(root):
         font=(UI, -12, "bold"),
     )
     style.map("Treeview.Heading", background=[("active", palette.SURFACE)])
-    style.configure("Report.Treeview", padding=(10, 0), rowheight=34)
-    style.configure("Report.Treeview.Heading", padding=(2, 10))
+    # Tk 的数据单元格自带少量文字留白，独立设置表头和单元格，避免给数据补空格。
+    for name in ("Report", "Projects"):
+        style.configure(name + ".Treeview.Cell", padding=(10, 0))
+        style.configure(name + ".Treeview.Heading", padding=(14, 10))
     style.configure("Projects.Treeview", rowheight=48, font=(UI, -14))
-    style.configure("Projects.Treeview.Heading", anchor="w", padding=(9, 11))
+    style.configure("Projects.Treeview.Heading", anchor="w", padding=(14, 11))
 
 
 def label(parent, text="", *, size=13, fg=None, bg=None, bold=False, face=UI, **options):
@@ -540,15 +668,15 @@ class SourceView(tk.Frame):
     def make_diff_bar(self):
         bar = self.bar = tk.Frame(self, bg=palette.BG)
         self.count = label(bar, bg=palette.BG, fg=palette.INK, bold=True)
-        self.count.pack(side="left", padx=(15, 14))
+        self.count.pack(side="left", padx=(16, 12))
         self.added = label(bar, bg=palette.BG, fg=palette.MINT, face=MONO)
         self.removed = label(bar, bg=palette.BG, fg=palette.FAIL, face=MONO)
         self.added.pack(side="left")
         self.removed.pack(side="left", padx=12)
         self.next_btn = Action(bar, "下一处", lambda: self.jump(1), 96, "\ue70d", height=30)
         self.prev_btn = Action(bar, "上一处", lambda: self.jump(-1), 96, "\ue70e", height=30)
-        self.next_btn.pack(side="right", padx=(0, 10), pady=6)
-        self.prev_btn.pack(side="right", padx=6)
+        self.next_btn.pack(side="right", padx=(0, 16), pady=10)
+        self.prev_btn.pack(side="right", padx=8)
 
     def scrolled(self, first, last):
         self.vertical.set(first, last)
@@ -755,11 +883,11 @@ class AssetView(ttk.Frame):
     def __init__(self, parent):
         super().__init__(parent)
         self.graph = tk.Canvas(self, width=1, height=105, bg=palette.PANEL, highlightthickness=0)
-        self.graph.pack(fill="x", pady=(0, 10))
+        self.graph.pack(fill="x", pady=(0, 12))
         self.graph.bind("<Configure>", lambda _: self.draw())
         self.rows = ttk.Treeview(self, columns=("path", "type", "size", "share"), show="headings", style="Report.Treeview")
         for key, title, width in zip(
-            self.rows["columns"], ("工作区文件", "类型", "文件大小", "占比"), (218, 60, 102, 66)
+            self.rows["columns"], ("工作区文件", "类型", "文件大小", "占比"), (218, 80, 112, 88)
         ):
             self.rows.heading(key, text=title, anchor="e" if key in ("size", "share") else "w")
             self.rows.column(

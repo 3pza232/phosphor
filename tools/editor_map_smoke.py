@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import json
 import time
 import tkinter as tk
+from tkinter import ttk
 from unittest.mock import patch
 import zipfile
 
@@ -16,6 +17,7 @@ from PIL import Image
 
 from editor import Editor, OUT
 from editor_map import load_rows, map_path
+from editor_ui import FormBody
 
 WORK = OUT / "editor"
 
@@ -27,6 +29,26 @@ def wait(app):
         assert time.monotonic() < end
         time.sleep(0.03)
     app.root.update()
+
+
+def fill_form(root, values):
+    """在真正的模态窗口内检查禁用、输入和提交。即使断言失败也释放抓取。"""
+    win = root.grab_current()
+    try:
+        body = next(child.body for child in win.winfo_children() if isinstance(child, FormBody))
+        fields = [body.grid_slaves(row=i, column=1)[0] for i in range(1, len(values) + 1)]
+        button = next(w for frame in win.winfo_children() for w in frame.winfo_children()
+                      if isinstance(w, ttk.Button) and w["text"] != "取消")
+        fields[0].delete(0, "end")
+        assert button.instate(["disabled"])
+        for field, value in zip(fields, values):
+            field.delete(0, "end")
+            field.insert(0, value)
+        assert button.instate(["!disabled"])
+        button.invoke()
+    finally:
+        if win.winfo_exists():
+            win.destroy()
 
 
 def verify(tmp):
@@ -44,10 +66,8 @@ def verify(tmp):
         # 断言失败时也先释放 Windows 文件句柄，避免清理异常掩盖原始失败。
         cleanup.callback(app.library.db.close)
         root.update()
-        with (
-            patch("tkinter.simpledialog.askstring", return_value="demomap"),
-            patch("tkinter.filedialog.askdirectory", return_value=str(carts)),
-        ):
+        root.after(0, fill_form, root, ["demomap"])
+        with patch("tkinter.filedialog.askdirectory", return_value=str(carts)):
             app.create()
         wait(app)
         path = carts / "demomap"
@@ -94,6 +114,12 @@ def verify(tmp):
         assert app.editor is None and app.show_map(sample)
         editor = app.editor
         assert editor.rows == ["..", "##"] and app.map_active()
+        root.geometry("960x540")
+        root.after(0, fill_form, root, ["32", "12"])
+        editor.new()
+        root.update()
+        assert len(editor.rows) == 12 and len(editor.rows[0]) == 32, errors
+        assert editor.help.winfo_ismapped() and editor.canvas.winfo_height() > 80
         editor.reset()
         root.update()
         c = editor.canvas

@@ -88,8 +88,11 @@ def environment_dialog(parent, describe):
     header.pack(fill="x")
     label(header, "开发环境", size=17, bold=True, fg=c.INK).pack(side="left")
     label(header, "复制摘要时省略路径", fg=c.DIM).pack(side="right")
-    body = ttk.Frame(win, padding=20)
-    body.pack(fill="both", expand=True)
+    win.minsize(450, 300)
+    surface = FormBody(win)
+    surface.pack(fill="both", expand=True)
+    body = ttk.Frame(surface.body, padding=(20, 16))
+    body.pack(fill="x")
     body.columnconfigure(1, weight=1)
     try:
         versions, paths = describe()
@@ -101,6 +104,7 @@ def environment_dialog(parent, describe):
             widget = ttk.Entry(body, state="readonly")
             widget.value = tk.StringVar(win, value=value)
             widget.configure(textvariable=widget.value)
+            widget.bind("<Map>", lambda e: e.widget.xview_moveto(1))
         else:
             widget = ttk.Label(body, text=value)
         widget.grid(row=i, column=1, sticky="ew", pady=3)
@@ -115,17 +119,19 @@ def environment_dialog(parent, describe):
         parent.grab_set()
         parent.focus_set()
 
-    foot = ttk.Frame(win, padding=(20, 0, 20, 18))
-    foot.pack(fill="x")
+    foot = ttk.Frame(win, padding=(20, 12, 20, 16))
+    foot.pack(side="bottom", before=surface, fill="x")
+    tk.Frame(win, height=1, bg=c.EDGE).pack(side="bottom", fill="x", before=surface)
     copy_button = ttk.Button(foot, text="复制摘要", command=copy, state="normal" if versions else "disabled")
     copy_button.pack(side="left")
     ttk.Button(foot, text="关闭", command=close).pack(side="right")
     win.protocol("WM_DELETE_WINDOW", close)
     win.bind("<Escape>", lambda e: close())
     win.update_idletasks()
-    position(win, parent, size=(610, win.winfo_reqheight()))
+    position(win, parent, size=(610, header.winfo_reqheight() + body.winfo_reqheight() + foot.winfo_reqheight() + 2))
     win.deiconify()
     win.grab_set()
+    copy_button.focus_set()
 
 
 def settings(parent, values, apply, describe=None):
@@ -161,14 +167,14 @@ def settings(parent, values, apply, describe=None):
         ("size", "字号 · 像素", 11, 28, 1), ("indent", "缩进 · 空格", 1, 8, 1),
         ("delay", "补全延迟 · 毫秒", 0, 1000, 10)), 2):
         ttk.Label(main, text=title).grid(row=i, column=0, sticky="w", padx=(0, 18))
-        ttk.Spinbox(main, textvariable=fields[key], width=8, from_=low, to=high,
+        ttk.Spinbox(main, textvariable=fields[key], width=10, from_=low, to=high,
                     increment=step).grid(row=i, column=1, sticky="e", pady=3)
     for i, (key, title) in enumerate((("auto", "输入时自动提示"), ("lsp", "启用 Lua Language Server")), 5):
         ttk.Checkbutton(main, text=title, variable=fields[key]).grid(
             row=i, column=0, columnspan=2, sticky="w", pady=7)
     ttk.Label(main, text="LuaLS 可执行文件 · 留空自动查找", style="Dim.TLabel").grid(
         row=7, column=0, columnspan=2, sticky="w", pady=(10, 5))
-    ttk.Entry(main, textvariable=fields["server"], width=30).grid(row=8, column=0, columnspan=2, sticky="ew")
+    ttk.Entry(main, textvariable=fields["server"], width=1).grid(row=8, column=0, columnspan=2, sticky="ew")
 
     def choose():
         path = filedialog.askopenfilename(parent=win, filetypes=[("Lua Language Server", "*.exe")])
@@ -177,7 +183,7 @@ def settings(parent, values, apply, describe=None):
 
     ttk.Button(main, text="选择程序…", command=choose).grid(row=9, column=0, sticky="w", pady=8)
     ttk.Button(main, text="自动查找", command=lambda: fields["server"].set("")).grid(row=9, column=1, sticky="e")
-    label(keys, "快捷键", bg=c.BG, fg=c.MINT, bold=True).grid(row=0, column=0, sticky="w")
+    label(keys, "快捷键", bg=c.BG, fg=c.MINT, bold=True).grid(row=0, column=0, sticky="w", pady=(0, 8))
     ttk.Label(keys, text="点选后按新键", style="Dim.TLabel").grid(row=0, column=1, sticky="e", pady=(0, 8))
     for i, (key, (name, _)) in enumerate(ACTIONS.items(), 1):
         ttk.Label(keys, text=name).grid(row=i, column=0, sticky="w", padx=(0, 16))
@@ -214,11 +220,13 @@ def settings(parent, values, apply, describe=None):
             side="left", padx=(0, 8))
     ttk.Button(foot, text="恢复默认值", command=lambda: [v.set(DEFAULTS[k]) for k, v in fields.items()]).pack(side="left")
     ttk.Button(foot, text="应用设置", command=accept, style="Go.TButton").pack(side="right")
-    ttk.Button(foot, text="取消", command=win.destroy).pack(side="right", padx=9)
+    ttk.Button(foot, text="取消", command=win.destroy).pack(side="right", padx=8)
+    win.bind("<Escape>", lambda e: win.destroy())
     win.update_idletasks()
-    position(win, parent, size=(684, pane.winfo_reqheight()+bar.winfo_reqheight()+foot.winfo_reqheight()+2))
+    position(win, parent, size=(684, pane.winfo_reqheight() + bar.winfo_reqheight() + foot.winfo_reqheight() + 2))
     win.deiconify()
     win.grab_set()
+    win.focus_set()
     return win
 
 
@@ -229,7 +237,7 @@ def popup(parent, x, y, commands):
     win.withdraw()
     win.overrideredirect(True)
     frame = tk.Frame(win, bg=c.PANEL, padx=5, pady=5)
-    frame.pack()
+    frame.pack(fill="both", expand=True)
     rows = []
     active = -1
 
@@ -244,7 +252,7 @@ def popup(parent, x, y, commands):
         nonlocal active
         active = index % len(rows)
         for i, (row, _) in enumerate(rows):
-            color = c.ACTIVE if i == active else c.PANEL
+            color = (c.MINUS if row.tone == c.FAIL else c.ACTIVE) if i == active else c.PANEL
             row.configure(bg=color)
             for child in row.winfo_children():
                 child.configure(bg=color)
@@ -265,9 +273,10 @@ def popup(parent, x, y, commands):
         row = tk.Frame(frame, bg=c.PANEL, cursor="hand2", padx=12, pady=8)
         row.tone = tone
         row.pack(fill="x")
-        row.title = label(row, title, fg=tone, width=12)
+        row.title = label(row, title, fg=tone)
         row.title.pack(side="left")
-        label(row, shortcut, face=MONO, size=12, fg=c.DIM).pack(side="right", padx=(28, 0))
+        if shortcut:
+            label(row, shortcut, face=MONO, size=12, fg=c.DIM).pack(side="right", padx=(32, 0))
         row.bind("<Enter>", lambda _, i=len(rows): select(i))
         for target in (row, *row.winfo_children()):
             target.bind("<ButtonRelease-1>", invoke)
@@ -279,7 +288,7 @@ def popup(parent, x, y, commands):
     win.bind("<ButtonPress>", lambda e: close() if e.widget == win else None)
     win.bind("<FocusOut>", close)
     win.update_idletasks()
-    position(win, parent, cursor=(x, y))
+    position(win, parent, size=(max(190, win.winfo_reqwidth()), win.winfo_reqheight()), cursor=(x, y))
     win.deiconify()
     win.grab_set()
     win.focus_force()

@@ -6,7 +6,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from editor_art import format_icon
 from editor_colors import colors as palette
-from editor_ui import Action, FormBody, UI, form_columns, label, position
+from editor_ui import Action, Combo, FormBody, UI, form_columns, label, position
 from export_game import ROOT, BUILD, OUT, check_destination, export_folder, export_game
 from export_mini import export_mini
 from export_web import FONT_FALLBACK, export_web, font_tools
@@ -109,11 +109,11 @@ class ExportPanel:
             else:
                 if row == 4:
                     values = [f"{n*80} × {n*45}" for n in range(4, 33)]
-                    self.resolution = ttk.Combobox(form, values=values, state="readonly", height=10)
+                    self.resolution = Combo(form, values=values, state="readonly", height=10)
                     field = self.resolution
                     field.bind("<<ComboboxSelected>>", lambda e: self.cell.set(str(self.resolution.current() + 4)))
                 else:
-                    field = ttk.Combobox(form, textvariable=var, values=["zh", "en"], state="readonly")
+                    field = Combo(form, textvariable=var, values=["zh", "en"], state="readonly")
             field.configure(font=(UI, -14))
             field.grid(row=row, column=1, sticky="ew", pady=4)
         ttk.Label(form, text="留空沿用卡带", style="Dim.TLabel").grid(row=1, **help_cell)
@@ -141,8 +141,7 @@ class ExportPanel:
         self.signature = tk.StringVar()
         mode_fields = (
             ttk.Label(form, text="构建模式", style="Dim.TLabel"),
-            ttk.Combobox(form, textvariable=self.mode, values=("Release", "Debug"),
-                         state="readonly", font=(UI, -14)),
+            Combo(form, textvariable=self.mode, values=("Release", "Debug"), state="readonly"),
             ttk.Button(form, textvariable=self.signature, command=self.configure_signing),
         )
         for col, widget in enumerate(mode_fields):
@@ -156,8 +155,7 @@ class ExportPanel:
         icon_fields = form.grid_slaves(row=3)
         self.mini_format = tk.StringVar(value=next(iter(self.MINI_FORMATS)))
         mini_fields = (ttk.Label(form, text="目标平台", style="Dim.TLabel"),
-                       ttk.Combobox(form, textvariable=self.mini_format, values=list(self.MINI_FORMATS),
-                                    state="readonly", font=(UI, -14)),
+                       Combo(form, textvariable=self.mini_format, values=list(self.MINI_FORMATS), state="readonly"),
                        ttk.Label(form, text="导入时可选测试号", style="Dim.TLabel"))
         for col, widget in enumerate(mini_fields):
             if col == 0:
@@ -175,7 +173,7 @@ class ExportPanel:
         self.store_url = tk.StringVar()
         web_fields = (
             ttk.Label(form, text="导出格式", style="Form.TLabel"),
-            ttk.Combobox(
+            Combo(
                 form, textvariable=self.web_format, values=list(self.WEB_FORMATS), state="readonly"
             ),
         )
@@ -205,6 +203,7 @@ class ExportPanel:
             nonlocal last_target
             target = self.target.get()
             if target != last_target:
+                surface.canvas.yview_moveto(0)
                 defaults[last_target] = int(self.cell.get())
                 if {target, last_target} <= {"exe", "zip"}:
                     defaults[target] = defaults[last_target]
@@ -285,8 +284,13 @@ class ExportPanel:
         win.title("Android  ·  签名与版本" if apk else "Windows  ·  代码签名")
         win.withdraw()
         win.minsize(550, 310)
-        surface = FormBody(win)
-        surface.pack(fill="both", expand=True, padx=22, pady=(14, 0))
+        header = tk.Frame(win, bg=palette.PANEL, padx=22, pady=14)
+        header.pack(fill="x")
+        label(header, "版本设置" if debug else "签名与版本" if apk else "代码签名",
+              size=17, bold=True, fg=palette.INK).pack(side="left")
+        label(header, "Android" if apk else "Windows", fg=palette.DIM).pack(side="right")
+        surface = FormBody(win, gutter=14)
+        surface.pack(fill="both", expand=True, padx=(22, 8), pady=(12, 12))
         form = surface.body
         form.columnconfigure(1, weight=1)
         fields = {}
@@ -310,7 +314,7 @@ class ExportPanel:
 
         if not debug:
             field("keystore", "签名文件")
-            ttk.Button(form, text="浏览…", command=browse).grid(row=0, column=2, padx=(8, 0))
+            ttk.Button(form, text="浏览…", command=browse).grid(row=0, column=2, padx=(12, 0))
             field("password", "密钥库密码", secret=True)
             if apk:
                 field("alias", "密钥别名")
@@ -353,18 +357,23 @@ class ExportPanel:
             self.refresh_signature()
             close()
 
-        actions = ttk.Frame(win, padding=(22, 10, 22, 16))
+        actions = ttk.Frame(win, padding=(22, 12, 22, 16))
         actions.pack(side="bottom", fill="x", before=surface)
+        tk.Frame(win, height=1, bg=palette.EDGE).pack(side="bottom", fill="x", before=surface)
         error = tk.StringVar(win)
-        label(actions, textvariable=error, fg=palette.FAIL, bg=palette.BG, wraplength=340).pack(side="left")
         ttk.Button(actions, text="确定", style="Go.TButton", command=save).pack(side="right")
         ttk.Button(actions, text="取消", command=close).pack(side="right", padx=8)
+        notice = label(actions, textvariable=error, fg=palette.FAIL, bg=palette.BG, justify="left")
+        notice.pack(side="left", fill="x", expand=True)
+        notice.bind("<Configure>", lambda e: notice.configure(wraplength=max(100, e.width - 8)))
         win.protocol("WM_DELETE_WINDOW", close)
         win.bind("<Escape>", lambda e: close())
         win.update_idletasks()
-        position(win, self.root, size=(610, form.winfo_reqheight() + 92))
+        height = header.winfo_reqheight() + form.winfo_reqheight() + actions.winfo_reqheight() + 26
+        position(win, self.root, size=(610, height))
         win.deiconify()
         win.grab_set()
+        win.focus_set()
 
     def export_kind(self):
         if self.target.get() == "mini":

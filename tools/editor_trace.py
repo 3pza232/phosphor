@@ -7,7 +7,7 @@ from tkinter import ttk
 from PIL import Image, ImageTk
 
 from editor_colors import colors as palette
-from editor_ui import MONO, UI, label
+from editor_ui import Combo, MONO, UI, label
 from editor_watch import load_image, shared_read
 from project_scenario import LIMITS, checks_for
 
@@ -56,8 +56,8 @@ class TraceView(ttk.Frame):
         self.steps = []
         self.timer = None
         self.bind("<Unmap>", self.stop_replay)
-        top = ttk.Frame(self)
-        top.pack(fill="x", pady=(0, 12))
+        top = ttk.Frame(self, padding=(16, 10))
+        top.pack(fill="x")
         def back():
             pin()
             self.close()
@@ -69,7 +69,7 @@ class TraceView(ttk.Frame):
         self.meta = label(top, bg=palette.BG, fg=palette.DIM)
         self.meta.pack(side="right")
         left = ttk.Frame(self)
-        left.pack(side="left", fill="y", padx=(0, 14))
+        left.pack(side="left", fill="y", padx=(0, 16))
         self.rows = ttk.Treeview(
             left, columns=("frame", "keys", "result"), show="headings", selectmode="browse"
         )
@@ -85,20 +85,20 @@ class TraceView(ttk.Frame):
         self.rows.bind("<ButtonPress>", self.stop_replay)
         self.rows.bind("<KeyPress>", self.stop_replay)
         bar = ttk.Frame(self)
-        bar.pack(fill="x", pady=(0, 8))
+        bar.pack(fill="x", padx=(0, 16), pady=(0, 10))
         self.caption = label(bar, bg=palette.BG, fg=palette.INK, bold=True)
         self.caption.configure(width=1)
         self.caption.pack(side="left", fill="x", expand=True)
-        self.layer = ttk.Combobox(
+        self.layer = Combo(
             bar, values=("实际画面", "参考画面", "差异高亮"), width=10, state="readonly"
         )
         self.layer.bind("<<ComboboxSelected>>", self.select)
         self.layer.bind("<ButtonPress>", self.stop_replay)
         self.canvas = tk.Canvas(self, bg=palette.DEEP, width=1, height=1, highlightthickness=0)
-        self.canvas.pack(fill="both", expand=True)
+        self.canvas.pack(fill="both", expand=True, padx=(0, 16))
         self.canvas.bind("<Configure>", lambda _: self.draw())
         bottom = ttk.Frame(self)
-        bottom.pack(fill="x", pady=(10, 0))
+        bottom.pack(side="bottom", before=self.canvas, fill="x", padx=(0, 16), pady=(10, 12))
         self.text = tk.Text(
             bottom,
             height=5,

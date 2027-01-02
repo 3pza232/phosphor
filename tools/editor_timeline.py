@@ -80,7 +80,7 @@ class Timeline(ScrollRows):
     def __init__(self, parent, header, browse, toggle):
         self.panel = tk.Frame(parent, bg=palette.PANEL)
         bar = tk.Frame(self.panel, bg=palette.PANEL)
-        bar.pack(fill="x", padx=15, pady=(15, 9))
+        bar.pack(fill="x", padx=16, pady=(16, 10))
         label(bar, "本次跟随", size=15, bold=True, fg=palette.INK).pack(side="left")
         self.indicator = label(bar, size=12)
         self.indicator.pack(side="right")

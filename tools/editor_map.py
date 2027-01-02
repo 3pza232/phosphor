@@ -2,10 +2,10 @@
 
 from pathlib import Path
 from editor_files import save_file
-from editor_ui import project_title
+from editor_ui import ask_fields, project_title
 from editor_colors import colors as palette
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 from editor_watch import shared_read
 
@@ -34,7 +34,7 @@ class MapEditor(ttk.Frame):
               "*": "#efbf66", "/": "#7155b5", "\\": "#7155b5", "X": "#dc646d"}
 
     def __init__(self, parent, status, refresh):
-        super().__init__(parent, padding=14)
+        super().__init__(parent, padding=(16, 12))
         self.status, self.refresh = status, refresh
         self.project = self.path = self.original = None
         self.symbol = tk.StringVar(value="#")
@@ -55,6 +55,8 @@ class MapEditor(ttk.Frame):
         swatches = {}
         for ch in ("#", ".", "@", "*", "/", "\\", "X"):
             button = tk.Button(tools, text=ch, bg=self.colors[ch], fg="#102027" if ch in "@*" else "white",
+                               activebackground=self.colors[ch], activeforeground="#102027" if ch in "@*" else "white",
+                               highlightbackground=palette.BG, highlightcolor=palette.MINT,
                                relief="flat", bd=1, font=("Consolas", -15, "bold"), width=3,
                                cursor="hand2", command=lambda s=ch: self.symbol.set(s))
             button.pack(side="left", padx=2)
@@ -93,7 +95,7 @@ class MapEditor(ttk.Frame):
             c.bind(f"<B{button}-Motion>", lambda e, b=button: self.paint(e, b, False))
         c.bind("<MouseWheel>", lambda e: c.yview_scroll(-1 if e.delta > 0 else 1, "units"))
         self.help = ttk.Label(self, style="Dim.TLabel")
-        self.help.pack(anchor="w", pady=(10, 0))
+        self.help.pack(side="bottom", before=view, anchor="w", pady=(10, 0))
         self.shortcut_hint("Ctrl+S")
         self.reset()
 
@@ -120,11 +122,10 @@ class MapEditor(ttk.Frame):
     def new(self):
         if not self.confirm():
             return
-        cols = simpledialog.askinteger("新建地图", "宽度（格）", initialvalue=28, minvalue=1, maxvalue=512)
-        if cols:
-            rows = simpledialog.askinteger("新建地图", "高度（格）", initialvalue=16, minvalue=1, maxvalue=512)
-            if rows:
-                self.reset(cols, rows)
+        size = ask_fields(self, "新建地图", "宽度和高度均可设置为 1 到 512 格。",
+                          [("宽度（格）", (28, 1, 512)), ("高度（格）", (16, 1, 512))], "创建地图")
+        if size:
+            self.reset(*map(int, size))
 
     def open(self, path=None):
         if not self.project or not self.confirm():

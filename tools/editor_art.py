@@ -16,6 +16,21 @@ def rounded(parent, w, h, fill, edge):
     return ImageTk.PhotoImage(image.resize((w, h), Image.Resampling.LANCZOS), master=parent)
 
 
+def indicator(parent, radio, fill, edge, mark=None):
+    """复选框和单选框沿用原生 ttk 控件，图形右侧预留 8 px。"""
+    image = Image.new("RGBA", (72, 48))
+    pen = ImageDraw.Draw(image)
+    if radio:
+        pen.ellipse((2, 2, 45, 45), fill, edge, 4)
+        if mark:
+            pen.ellipse((15, 15, 32, 32), mark)
+    else:
+        pen.rounded_rectangle((2, 2, 45, 45), 9, fill, edge, 4)
+        if mark:
+            pen.line([(11, 24), (20, 33), (36, 15)], mark, 6, joint="curve")
+    return ImageTk.PhotoImage(image.resize((24, 16), Image.Resampling.LANCZOS), master=parent)
+
+
 def pixel_icon(parent, kind, scale=2):
     """共享小图标，透明边距留给文件名。"""
     image = Image.new("RGBA", (10, 8))
