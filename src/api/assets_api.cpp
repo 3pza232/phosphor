@@ -54,7 +54,7 @@ void register_assets_api(sol::state& lua, HostContext& host) {
 
     assets["size"] = [&host](const std::string& path) -> int {
         if (!host.cart_files) return 0;
-        // 只查大小、不读全文：于是"先问多大再决定读不读"不构成爆堆风险（见 roadmap 第 8 条）
+        // 查询只读取元数据，允许脚本在分配缓冲区前判断素材大小。
         const auto bytes = host.cart_files->size(path);
         return bytes ? static_cast<int>(*bytes) : 0;
     };

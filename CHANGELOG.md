@@ -1,6 +1,6 @@
 # CHANGELOG
 
-本文件记录面向卡带作者与发行版的**可见变化**；逐条实现细节见提交历史与 `docs/engine/acceptance.md`。
+本文件记录面向卡带作者与发行版的**可见变化**。实现细节见提交历史。
 版本号与 `phos_api` 世代以 `src/core/version.hpp` 和 `docs/api-reference.md` 为准。
 
 ## 2.1.3

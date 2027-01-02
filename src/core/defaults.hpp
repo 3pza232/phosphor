@@ -18,8 +18,7 @@ enum class Bezel { automatic, glass, flat, none };
 inline constexpr std::array<const char*, 4> kBezelNames{"auto", "glass", "flat", "none"};
 inline constexpr int kPanelMaxW = 32;   // 侧栏面板最大宽度
 inline constexpr int kMaxPadCols = 4096;  // phos.text.pad/pad_left 的列数上限：坏值不该撑爆内存
-/// 单个内容文件（卡带素材 / 音效包采样）的读取上限：整读进内存的素材不该无上限
-/// （见 roadmap 第 8 条）。卡带素材走 CartFiles::read，音效包采样在 App 侧先查大小
+/// 限制整份素材读入内存的开销。卡带素材由 CartFiles::read 校验，音效包采样在 App 侧先查大小。
 inline constexpr std::uintmax_t kMaxAssetBytes = 8u * 1024 * 1024;
 
 /// 面板宽度的唯一合法化点：负数按收起（0）算，超上限按上限算。

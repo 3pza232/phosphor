@@ -3,7 +3,7 @@
 > **本目录不随发行包发布。** 构建只同步 `docs/` 里的**发行文档**，本目录被排除
 > （见 `tools/sync_package.cmake` 的防线）。只有要读 / 改 `src/` 的 C++ 源码时才需要这里。
 
-主机（引擎）的实现文档：分层、代码规范、绘制模型、图层、联机，以及现状体检与演进路线。
+这里维护当前架构、开发规范和可重复执行的验证流程。日常协作见[仓库规范](../../AGENTS.md)，版本变化见[更新记录](../../CHANGELOG.md)。
 
 | 想知道什么 | 看哪里 |
 |---|---|
@@ -16,12 +16,7 @@
 | 绘制模型（格 / 半格 / 叠加 / 底色） | [drawing.md](drawing.md) |
 | 图层系统（合成、排序、按层读） | [layers.md](layers.md) |
 | 联机实现（传输、发现、线程模型） | [networking.md](networking.md) |
-| 1.9 系列工程评估、实测数据和改进优先级 | [review-1.9.md](review-1.9.md) |
 | Windows 维护者依赖、安装路径与迁移验收清单 | [installation.md](installation.md) |
-| 2.1.3 开发体验与 Editor 验收 | [plan-2.1.3.md](plan-2.1.3.md) |
-| 历史体检记录 | [audit.md](audit.md) |
-| 历史演进路线（阶段、UI 框架规格、验收） | [roadmap.md](roadmap.md) |
-| 历史验收清单（M0–M5） | [acceptance.md](acceptance.md) |
 | 发布检查（自动/人工/构建矩阵/限制） | [release.md](release.md) |
 
 面向玩家 / 卡带作者 / 内容包作者的**发行文档**在上一层 [`../`](../README.md)——那一份才是

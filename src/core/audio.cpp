@@ -500,8 +500,7 @@ int Audio::load_sample(const std::string& name, const std::string& bytes, bool c
         ma_decoder_uninit(&decoder);
         return 0;
     }
-    // 解码后的 PCM 体积也要设上限：压缩文件（或伪造的长度）可能解出天量样本，
-    // 8 MiB 的**编码**上限拦不住它（见 roadmap 第 8 条的精神）
+    // 压缩文件的大小无法约束解码后的样本数，分配前还要校验 PCM 体积。
     constexpr ma_uint64 kMaxDecodedBytes = 32ull * 1024 * 1024;
     if (frame_count > kMaxDecodedBytes / (2 * sizeof(float))) {
         log::warn("sample too large, refusing to decode: " + name);
