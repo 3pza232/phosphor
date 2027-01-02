@@ -41,12 +41,19 @@ def check_theme(view):
             popup = str(call("ttk::combobox::PopdownWindow", picker))
             assert call("winfo", "ismapped", popup)
             box = popup + ".f.l"
+            # 跟随事件可在弹层持有焦点时改变当前页并重绘工具栏。
+            call("focus", "-force", box)
+            root.update()
+            view.tabs.update_nav()
+            view.export_btn.paint()
+            assert str(call("focus")) == box
             for key, expected in (("background", palette.PANEL), ("foreground", palette.INK),
                                   ("selectbackground", palette.SELECT), ("selectforeground", palette.INK)):
                 assert str(call(box, "cget", "-" + key)) == expected
             assert int(call(box, "cget", "-borderwidth")) >= 6
         finally:
             call("ttk::combobox::Unpost", picker)
+            picker.focus_set()
             root.update()
     view.apply_settings(original)
     root.geometry(geometry)

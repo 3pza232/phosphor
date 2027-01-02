@@ -10,7 +10,7 @@ from editor_colors import colors as c
 from editor_files import save_file
 from editor_lsp import LuaClient, api_index, document_words, executable, suggestions
 from editor_settings import keystroke, popup
-from editor_ui import Action, SourceView, label, MONO, fit_tail, project_title
+from editor_ui import Action, SourceView, label, MONO, fit_tail, focused_widget, project_title
 from editor_watch import shared_read
 
 LIMIT = 512 * 1024
@@ -345,7 +345,7 @@ class CodeView(SourceView):
 
     def schedule_completion(self):
         self.input_job = None
-        if self.lua and self.body.focus_get() == self.body:
+        if self.lua and focused_widget(self.body) == self.body:
             self.trigger = self.after(self.options["delay"], self.request)
 
     def request(self, retries=2):

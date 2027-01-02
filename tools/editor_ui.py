@@ -10,6 +10,14 @@ from editor_colors import colors as palette
 UI, MONO = "Microsoft YaHei UI", "Cascadia Mono"
 
 
+def focused_widget(widget):
+    """下拉列表由 Tcl 创建，持有焦点时没有对应的 tkinter 对象。"""
+    try:
+        return widget.focus_get()
+    except KeyError:
+        return None
+
+
 def work_area(widget, x, y):
     """返回光标所在显示器的可用区域，保留副屏负坐标。"""
     import ctypes as ct
@@ -433,7 +441,7 @@ class Action(tk.Canvas):
             else (palette.HOVER if self.hover else palette.SURFACE)
         )
         fg = palette.PRIMARY if self.primary else palette.INK
-        edge = palette.INK if self.focus_get() == self else fill if self.primary else palette.BORDER
+        edge = palette.INK if focused_widget(self) == self else fill if self.primary else palette.BORDER
         if (fill, edge) not in self.skins:
             self.skins[fill, edge] = rounded(self, w, h, fill, edge)
         self.create_image(0, 0, anchor="nw", image=self.skins[fill, edge])
@@ -829,13 +837,14 @@ class Tabs(ttk.Notebook):
 
     def update_nav(self, hover=None):
         current = self.index("current")
+        focus = focused_widget(self)
         for idx, (icon, caption, marker) in enumerate(self.buttons):
             color = palette.MINT if idx == current else palette.INK if idx == hover else palette.DIM
             bg = palette.ACTIVE if idx == current else palette.PANEL if idx == hover else palette.BG
             caption.master.configure(bg=bg)
             icon.configure(fg=color, bg=bg)
             caption.configure(fg=color, bg=bg)
-            marker.configure(bg=palette.INK if caption.master.focus_get() == caption.master else
+            marker.configure(bg=palette.INK if focus == caption.master else
                              palette.MINT if idx == current else bg)
 
 

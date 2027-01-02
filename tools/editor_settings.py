@@ -9,7 +9,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from editor_colors import colors as c
-from editor_ui import FormBody, MONO, label, position
+from editor_ui import FormBody, MONO, focused_widget, label, position
 
 
 ACTIONS = {
@@ -232,7 +232,7 @@ def settings(parent, values, apply, describe=None):
 
 def popup(parent, x, y, commands):
     """Windows 原生菜单忽略 Tk 的选中色。用本机字体绘制，支持方向键、回车和 Esc。"""
-    previous = parent.focus_get()
+    previous = focused_widget(parent)
     win = tk.Toplevel(parent, bg=c.EDGE, padx=1, pady=1)
     win.withdraw()
     win.overrideredirect(True)

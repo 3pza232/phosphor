@@ -39,6 +39,7 @@ from editor_ui import (
     Tabs,
     ask_fields,
     fit_tail,
+    focused_widget,
     project_title,
     position,
     label,
@@ -490,7 +491,7 @@ class Editor(WorkspaceFiles):
 
     def search_hint(self):
         self.clear_query.configure(fg=palette.DIM if self.query.get() else palette.PANEL)
-        if not self.query.get() and self.root.focus_get() != self.search:
+        if not self.query.get() and focused_widget(self.root) != self.search:
             self.placeholder.place(x=0, rely=0.5, anchor="w")
         else:
             self.placeholder.place_forget()
