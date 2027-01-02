@@ -122,23 +122,41 @@ def atomic_writer(path):
         os.replace(swap, path)
 
 
-def close_window(pid):
+def close_player(player):
+    """只关闭本次启动的 GLFW 窗口。窗口可见时 Player 可能仍在初始化。"""
     import ctypes as ct
     from ctypes import wintypes as w
 
     user = ct.WinDLL("user32")
+    posted = False
 
     @ct.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
     def match(raw, _):
+        nonlocal posted
         hwnd = w.HWND(raw)
         owner = w.DWORD()
         user.GetWindowThreadProcessId(hwnd, ct.byref(owner))
-        if owner.value == pid and user.IsWindowVisible(hwnd):
-            user.PostMessageW(hwnd, 16, 0, 0)
-            return False
+        if owner.value == player.pid and user.IsWindowVisible(hwnd):
+            kind = ct.create_unicode_buffer(64)
+            user.GetClassNameW(hwnd, kind, len(kind))
+            if kind.value == "GLFW30" and user.PostMessageW(hwnd, 0x0010, 0, 0):  # WM_CLOSE
+                posted = True
+                return False
         return True
 
-    return not user.EnumWindows(match, 0)
+    try:
+        end = time.monotonic() + 10
+        while player.poll() is None and time.monotonic() < end:
+            user.EnumWindows(match, 0)
+            try:
+                player.wait(timeout=0.4 if posted else 0.05)
+            except subprocess.TimeoutExpired:
+                continue
+        assert posted and player.returncode == 0, (player.pid, posted, player.returncode)
+    finally:
+        if player.poll() is None:
+            player.terminate()
+            player.wait(timeout=5)
 
 
 def check_event_stream(project):
@@ -324,9 +342,7 @@ def check_follow(view, project, scan):
         view.toggle_follow()
         assert not view.mirror.thumb and not view.player_target and player.poll() is None
     finally:
-        if player.poll() is None and not close_window(player.pid):
-            player.terminate()
-        player.wait(timeout=10)
+        close_player(player)
     assert not player_token(player.pid), "启动器仍持有句柄，已退出的 Player 不应继续参与匹配"
     view.toggle_follow()
     scan()
@@ -546,17 +562,7 @@ def observe(carts, examples, base, project):
         settle()
         assert view.trial is not None
         player = view.trial
-        try:
-            end = time.monotonic() + 12
-            while player.poll() is None and time.monotonic() < end:
-                if close_window(player.pid):
-                    break
-                time.sleep(0.05)
-            assert player.wait(timeout=8) == 0
-        finally:
-            if player.poll() is None:
-                player.terminate()
-                player.wait()
+        close_player(player)
         while view.trial:
             root.update()
             time.sleep(0.01)
